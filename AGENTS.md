@@ -486,6 +486,11 @@ framework or runtime package, rather than user-owned starter templates.
 
 ## Conventions
 
+- Organization-wide conventions for documentation (README structure, the
+  ecosystem table), branding, tooling, CI, and dependency security are in
+  [soundor/.github](https://github.com/soundor/.github) (`standards/`,
+  `templates/`, `BRANDING.md`). Follow them; this file adds what only this
+  repository has.
 - TypeScript is formatted/linted by oxfmt/oxlint (not Prettier/ESLint); C++ by
   clang-format 18 / clang-tidy using the root `.clang-format`/`.clang-tidy`.
   The pre-commit hook runs lint-staged.
