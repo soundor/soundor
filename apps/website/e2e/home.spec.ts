@@ -39,14 +39,8 @@ test('the homepage fits a phone and its menu reaches the docs', async ({
   await expect(page).toHaveURL(/\/docs$/);
 });
 
-test('the homepage embeds a playable Orbit', async ({ page }) => {
+test('the homepage links to the plugins page', async ({ page }) => {
   await page.goto('/');
-  const demo = page.getByTitle('Orbit, playable in the browser');
-  await expect(demo).toHaveAttribute(
-    'src',
-    'https://orbit.soundor.dev/embed/index.html',
-  );
-  await expect(demo).toHaveAttribute('allow', 'autoplay; microphone');
-  await page.getByRole('link', { name: 'Try our plugin' }).click();
-  await expect(page).toHaveURL(/#orbit-demo$/);
+  await page.getByRole('link', { name: 'Explore plugins' }).click();
+  await expect(page).toHaveURL(/\/plugins\/?$/);
 });
