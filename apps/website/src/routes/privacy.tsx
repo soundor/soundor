@@ -9,6 +9,7 @@ const githubPrivacy =
   'https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement';
 const githubPages =
   'https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection';
+const umamiPrivacy = 'https://umami.is/privacy';
 
 export const Route = createFileRoute('/privacy')({
   head: () => ({
@@ -17,7 +18,7 @@ export const Route = createFileRoute('/privacy')({
       {
         name: 'description',
         content:
-          'How the official Soundor websites and software handle personal data: no analytics, no tracking cookies, no telemetry.',
+          'How the official Soundor websites and software handle personal data: cookieless visit statistics, no tracking cookies, no telemetry.',
       },
     ],
   }),
@@ -35,16 +36,16 @@ function Privacy() {
       title="Privacy Policy"
       lead={
         <p>
-          Effective <time dateTime="2026-11-23">November 23, 2026</time>
+          Effective <time dateTime="2026-11-28">November 28, 2026</time>
         </p>
       }
     >
       <p>
         Soundor collects as little about you as it can. The official websites
-        have no analytics, no advertising and no accounts, and set no tracking
-        cookies. The official software sends no telemetry. This policy explains
-        the personal data that is still processed, by whom, and what you can do
-        about it.
+        count visits with a cookieless analytics service, have no advertising
+        and no accounts, and set no cookies. The official software sends no
+        telemetry. This policy explains the personal data that is still
+        processed, by whom, and what you can do about it.
       </p>
 
       <h2 id="scope">Scope</h2>
@@ -62,12 +63,15 @@ function Privacy() {
         <li>
           <a href="https://orbit.soundor.dev/">orbit.soundor.dev</a>
         </li>
+        <li>
+          <a href="https://prism.soundor.dev/">prism.soundor.dev</a>
+        </li>
         <li>other official Soundor services that link to this policy</li>
       </ul>
       <p>
         and to the official Soundor software: the Soundor framework (its npm
         packages, CLI, runtimes and engine), Soundor Components, Soundor Icons
-        and the Soundor Orbit plugin.
+        and the Soundor Orbit and Soundor Prism plugins.
       </p>
       <p>
         It does not cover plugins and apps that other people build with Soundor;
@@ -89,6 +93,11 @@ function Privacy() {
           <strong>Visiting a website:</strong> the hosting provider, GitHub,
           processes your IP address and request details to deliver the page and
           keep the service secure. We do not receive these logs.
+        </li>
+        <li>
+          <strong>Counting visits:</strong> Umami records which pages are
+          viewed, without cookies, so that we can see how the websites are used.
+          It skips browsers that send Do Not Track.
         </li>
         <li>
           <strong>Preferences and demos:</strong> some settings are saved in
@@ -132,17 +141,49 @@ function Privacy() {
       </p>
       <p>
         Every file the websites use (scripts, styles, fonts, images and the live
-        examples) is served from the official Soundor websites themselves; the
-        soundor.dev home page, for example, shows the Orbit demo from
-        orbit.soundor.dev. The pages load nothing from other providers. Links to
-        other sites, such as GitHub or npm, take you to services with their own
+        examples) is served from the official Soundor websites themselves. The
+        one exception is Umami’s analytics script, which your browser loads from
+        Umami, as described <a href="#analytics">below</a>. Links to other
+        sites, such as GitHub or npm, take you to services with their own
         privacy policies.
+      </p>
+
+      <h2 id="analytics">Website analytics</h2>
+      <p>
+        The websites count visits with Umami Cloud, a privacy-focused analytics
+        service run by Umami Software, Inc. Each page loads Umami’s script from
+        cloud.umami.is, and your browser then sends Umami a page view: the
+        address of the page without its query string or fragment, the page that
+        linked to it, your browser, operating system, device type, screen size
+        and language, and the country and region derived from your IP address.
+      </p>
+      <p>
+        Umami sets no cookies and stores nothing in your browser. According to
+        Umami, it does not store your IP address, and it tells visits apart by a
+        one-way hash of your IP address and browser that changes every month, so
+        it cannot follow you from one month to the next or across websites. We
+        see only aggregate statistics, such as how many people viewed a page and
+        where they came from; we cannot identify you from them, and we use them
+        only to understand which pages people use and to improve the websites
+        and the software.
+      </p>
+      <p>
+        The script does nothing in a browser that sends the Do Not Track signal,
+        and only visits to the official websites themselves are counted. You can
+        also block cloud.umami.is with a content blocker; the websites work the
+        same without it. The legal basis is our legitimate interest in knowing
+        how the websites are used, in a way that interferes with your privacy as
+        little as possible (Article 6(1)(f) GDPR). Umami processes the data on
+        our behalf, as described in the{' '}
+        <a href={umamiPrivacy}>Umami Privacy Policy</a>.
       </p>
 
       <h2 id="cookies">Cookies and tracking</h2>
       <p>
-        The websites set no cookies and use no analytics, advertising, tracking
-        pixels, fingerprinting or session recording.
+        The websites set no cookies and use no advertising, tracking pixels or
+        session recording. The visit statistics described under{' '}
+        <a href="#analytics">Website analytics</a> are collected without cookies
+        or browser storage.
       </p>
       <p>
         Some features save what you chose in your browser’s own storage (local
@@ -170,9 +211,9 @@ function Privacy() {
 
       <h2 id="software">Official Soundor software</h2>
       <p>
-        The Soundor framework, Soundor Components, Soundor Icons and Soundor
-        Orbit contain no telemetry, usage analytics or crash reporting, and send
-        no information to Soundor.
+        The Soundor framework, Soundor Components, Soundor Icons, Soundor Orbit
+        and Soundor Prism contain no telemetry, usage analytics or crash
+        reporting, and send no information to Soundor.
       </p>
       <ul>
         <li>
@@ -181,8 +222,8 @@ function Privacy() {
         </li>
         <li>
           Soundor’s build tools download prebuilt parts of the toolchain, such
-          as the engine, from GitHub Releases when a build needs them, and
-          Soundor Orbit is downloaded from GitHub Releases. These requests go
+          as the engine, from GitHub Releases when a build needs them, and the
+          Soundor plugins are downloaded from GitHub Releases. These requests go
           directly to GitHub, whose privacy statement applies. GitHub shows us
           only total download counts.
         </li>
@@ -238,10 +279,14 @@ function Privacy() {
           </a>
           .
         </li>
+        <li>
+          <strong>Umami</strong> (Umami Software, Inc.): visit statistics for
+          the websites. <a href={umamiPrivacy}>Umami Privacy Policy</a>.
+        </li>
       </ul>
       <p>
-        We have no advertising, analytics or data-broker partners, and we do not
-        give personal data to anyone else unless the law requires it.
+        We have no advertising or data-broker partners, and we do not give
+        personal data to anyone else unless the law requires it.
       </p>
 
       <h2 id="retention">Data retention</h2>
@@ -249,6 +294,10 @@ function Privacy() {
         <li>
           <strong>Hosting logs:</strong> kept by GitHub under its own policy; we
           hold none.
+        </li>
+        <li>
+          <strong>Visit statistics:</strong> kept in Umami as aggregate
+          statistics, which identify no one, until we delete them.
         </li>
         <li>
           <strong>Browser storage:</strong> on your device until you or your

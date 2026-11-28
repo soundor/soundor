@@ -11,6 +11,7 @@ import { fumadocsMdx } from 'fumadocs-mdx/vite';
 import { remarkAutoTypeTable } from 'fumadocs-typescript';
 import { defineConfig } from 'vite';
 
+import { analytics } from './plugins/analytics.ts';
 import { packageManagers } from './plugins/package-managers.ts';
 import { remarkPlaceholders } from './plugins/remark-placeholders.ts';
 import { remarkSnippets } from './plugins/remark-snippets.ts';
@@ -59,6 +60,7 @@ export default defineConfig({
     __SITE_VALUES__: JSON.stringify(values),
   },
   plugins: [
+    analytics(),
     {
       // The folders the build scripts write into public/, served from disk
       // under `vite dev`: Vite's list of public files goes stale when they
