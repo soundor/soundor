@@ -21,6 +21,24 @@ export interface OfficialPlugin {
 /** The official plugins, in the order the page lists them. */
 export const officialPlugins: readonly OfficialPlugin[] = [
   {
+    name: 'Prism',
+    kind: 'Parametric equalizer',
+    description:
+      'Shape your sound with up to 24 bands across stereo, left, right, mid or side channels. Edit bands directly on the response graph, compare two settings, and inspect the signal with a spectrum analyzer, spectrogram or phase view.',
+    formats: ['VST3', 'Web'],
+    image: {
+      src: '/plugins/prism-1600.webp',
+      srcSet: '/plugins/prism-800.webp 800w, /plugins/prism-1600.webp 1600w',
+      width: 1600,
+      height: 960,
+    },
+    url: 'https://prism.soundor.dev/',
+    license: {
+      name: 'GNU AGPL v3',
+      url: 'https://github.com/soundor/prism/blob/main/LICENSE',
+    },
+  },
+  {
     name: 'Orbit',
     kind: 'Stereo delay',
     description:

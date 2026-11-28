@@ -37,13 +37,13 @@ function Plugins() {
           {officialPlugins.map((plugin, index) => (
             <li
               key={plugin.name}
-              className="grid items-center gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-12"
+              className="group grid items-center gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-12 lg:even:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
             >
               <a
                 href={plugin.url}
                 tabIndex={-1}
                 aria-hidden
-                className="block overflow-hidden rounded-xl border shadow-2xl shadow-black/10 transition-colors hover:border-fd-primary dark:shadow-black/40"
+                className="block overflow-hidden rounded-xl border shadow-2xl shadow-black/10 transition-colors group-even:lg:order-last hover:border-fd-primary dark:shadow-black/40"
               >
                 <img
                   src={plugin.image.src}
@@ -52,10 +52,10 @@ function Plugins() {
                   alt=""
                   width={plugin.image.width}
                   height={plugin.image.height}
-                  // The first image is what the page paints largest.
+                  // The first image is visible near the top of the page.
                   loading={index === 0 ? 'eager' : 'lazy'}
                   fetchPriority={index === 0 ? 'high' : 'auto'}
-                  className="aspect-[4/3] w-full object-cover"
+                  className="h-auto w-full"
                 />
               </a>
               <div>
