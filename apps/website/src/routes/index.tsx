@@ -13,9 +13,9 @@ import { HomeLayout } from 'fumadocs-ui/layouts/home';
 import {
   AppWindow,
   ArrowRight,
+  AudioLines,
   AudioWaveform,
   Globe,
-  Orbit as OrbitIcon,
   Shapes,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -23,7 +23,6 @@ import {
 import { highlightFlow } from '@/components/home/highlight';
 import { workflowSteps } from '@/components/home/steps';
 import { Workflow } from '@/components/home/workflow';
-import { OrbitDemo } from '@/components/orbit-demo';
 import { SiteFooter } from '@/components/site-footer';
 import { baseOptions } from '@/lib/layout.shared';
 import { soundorVersion } from '@/lib/shared';
@@ -139,16 +138,16 @@ function Home() {
                 Get started
                 <ArrowRight aria-hidden className="size-4" />
               </Link>
-              <a
+              <Link
                 className={buttonVariants({
                   variant: 'outline',
-                  className: 'px-4 py-2.5',
+                  className: 'gap-1.5 px-4 py-2.5',
                 })}
-                href="#orbit-demo"
+                to="/plugins"
               >
-                Try our plugin
-                <OrbitIcon aria-hidden className="ml-1.5 size-4" />
-              </a>
+                Explore plugins
+                <AudioLines aria-hidden className="size-4" />
+              </Link>
             </div>
             <Install className="mt-8 w-full max-w-lg text-left" />
           </section>
@@ -160,28 +159,6 @@ function Home() {
               text="One plugin, all the way through. Follow a gain parameter from its definition to the finished plugin."
             />
             <Workflow steps={workflowSteps(Route.useLoaderData())} />
-          </section>
-
-          <section id="orbit-demo" className="scroll-mt-20 border-t py-20">
-            <Heading
-              eyebrow="Try a plugin made with Soundor"
-              title="Meet Orbit"
-              text="A three-voice stereo delay, running right here in your browser. Press Play, drag an echo, and hear what you can build."
-            />
-            <div className="mx-auto max-w-[920px] rounded-xl shadow-2xl shadow-black/10 dark:shadow-black/40">
-              <OrbitDemo />
-            </div>
-            <p className="mx-auto mt-5 max-w-2xl text-center text-sm text-fd-muted-foreground">
-              Orbit, running live in the web runtime. The same code builds its
-              VST3.{' '}
-              <Link
-                to="/plugins"
-                className="underline underline-offset-4 hover:text-fd-foreground"
-              >
-                See the plugin
-              </Link>
-              .
-            </p>
           </section>
 
           <section className="border-t py-20">
