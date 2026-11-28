@@ -62,9 +62,16 @@ const projects = [
   },
   {
     name: 'Soundor Orbit',
-    what: 'The official audio plugin',
+    what: 'A three-voice stereo delay plugin',
     site: 'https://orbit.soundor.dev/',
     repo: 'https://github.com/soundor/orbit',
+    license: 'GNU AGPL v3',
+  },
+  {
+    name: 'Soundor Prism',
+    what: 'A 24-band parametric equalizer plugin',
+    site: 'https://prism.soundor.dev/',
+    repo: 'https://github.com/soundor/prism',
     license: 'GNU AGPL v3',
   },
 ];
@@ -218,13 +225,13 @@ function Brand() {
         </table>
       </div>
       <p>
-        Soundor Orbit’s license covers the plugin, not what is made with it:
-        music and audio you record, mix or render with Orbit are yours, to
-        release, sell or license as you like.
+        The licenses of Soundor Orbit and Soundor Prism cover the plugins, not
+        what is made with them: music and audio you record, mix or render with
+        Orbit or Prism are yours, to release, sell or license as you like.
       </p>
       <img
         src={family}
-        alt="The logos of Soundor, Soundor Orbit, Soundor Components and Soundor Icons, on light and dark backgrounds"
+        alt="The logos of Soundor, Soundor Orbit, Soundor Prism, Soundor Components and Soundor Icons, on light and dark backgrounds"
         width={1520}
         height={760}
         className="rounded-xl border"
@@ -345,8 +352,8 @@ function Brand() {
         <a href={brandFiles}>
           <code>assets/brand</code>
         </a>{' '}
-        on GitHub. Soundor Components, Soundor Icons and Soundor Orbit keep
-        their own logos in the same folder of their repositories.
+        on GitHub. Soundor Components, Soundor Icons, Soundor Orbit and Soundor
+        Prism keep their own logos in the same folder of their repositories.
       </p>
       <h3 id="colors">Colours</h3>
       <ul className="not-prose flex flex-wrap gap-3 p-0">
