@@ -347,10 +347,12 @@ jobs:
           path: ${{ runner.temp }}/clang-tidy
           key: clang-tidy-${{ github.sha }}
           restore-keys: clang-tidy-
+      # Run CMake directly so it sees the released dependency fetch hook.
       - name: Native static analysis
+        working-directory: engine
         env:
           SOUNDOR_CLANG_TIDY_CACHE: ${{ runner.temp }}/clang-tidy
-        run: pnpm turbo run lint:native --filter=@soundor/engine
+        run: cmake --workflow --preset tidy
       - name: Save clang-tidy results
         if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
