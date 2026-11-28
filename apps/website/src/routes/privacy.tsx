@@ -158,6 +158,12 @@ function Privacy() {
         and language, and the country and region derived from your IP address.
       </p>
       <p>
+        We also count clicks on GitHub links and downloads, and clicks to copy
+        installation commands. Umami receives the link destination without its
+        query string or fragment, or the package manager name for a copy click.
+        We do not send the command or read your clipboard.
+      </p>
+      <p>
         Umami sets no cookies and stores nothing in your browser. According to
         Umami, it does not store your IP address, and it tells visits apart by a
         one-way hash of your IP address and browser that changes every month, so
