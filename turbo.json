@@ -80,6 +80,7 @@
       "outputs": [".soundor/dist/web/**", ".soundor/generated/**"]
     },
     "website#build": {
+      "env": ["UMAMI_WEBSITE_ID"],
       "dependsOn": [
         "^build:web",
         "@soundor/react#build",

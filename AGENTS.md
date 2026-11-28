@@ -161,7 +161,7 @@ never their `build`, which would build the VST3 plugin.
 Its build fails on a broken internal link or anchor, or an incomplete page
 (`scripts/links.ts`). Its unit tests need nothing built (`website#test` has no
 dependencies), so the root `test` runs them. `.github/workflows/website.yml` deploys it: called
-by the release workflow after npm publishing, or run by hand.
+by the release workflow after npm publishing, or run by hand. Umami's tracker is in the pages only when the build has `UMAMI_WEBSITE_ID`, the organization's Actions variable (never hardcoded or copied into the repository), which `website.yml` passes and requires; `vite dev`, local and pull-request builds have none (`plugins/analytics.ts`, `src/components/analytics.tsx`, which also names the site's hostname).
 
 Native CI jobs follow their package and run when `turbo query affected`
 reports it (`.github/scripts/native-changes.mjs`). Each group is a reusable

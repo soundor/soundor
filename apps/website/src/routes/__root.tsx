@@ -7,6 +7,7 @@ import {
 import { RootProvider } from 'fumadocs-ui/provider/tanstack';
 import * as React from 'react';
 
+import { Analytics } from '@/components/analytics';
 import SearchDialog from '@/components/search';
 
 import appCss from '@/styles/app.css?url';
@@ -48,6 +49,7 @@ function RootComponent() {
     <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
+        <Analytics />
       </head>
       <body className="flex flex-col min-h-screen">
         <RootProvider search={{ SearchDialog }}>
