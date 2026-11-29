@@ -8,7 +8,6 @@ import { repository } from '@/lib/shared';
 import iconOnDark from '../../../../assets/brand/soundor-icon-on-dark.svg?url';
 import icon from '../../../../assets/brand/soundor-icon.svg?url';
 // The repository's brand files (assets/brand), offered here as downloads.
-import family from '../../../../assets/brand/soundor-logo-family-overview.svg?url';
 import logoOnDark from '../../../../assets/brand/soundor-logo-on-dark.svg?url';
 import logo from '../../../../assets/brand/soundor-logo.svg?url';
 
@@ -59,6 +58,13 @@ const projects = [
       text: 'The icons keep their upstream licenses',
       href: 'https://icons.soundor.dev/docs/licensing',
     },
+  },
+  {
+    name: 'Soundor Skills',
+    what: 'Agent skills for building audio plugins with Soundor',
+    site: 'https://skills.soundor.dev/',
+    repo: 'https://github.com/soundor/skills',
+    license: 'MIT',
   },
   {
     name: 'Soundor Orbit',
@@ -229,14 +235,6 @@ function Brand() {
         what is made with them: music and audio you record, mix or render with
         Orbit or Prism are yours, to release, sell or license as you like.
       </p>
-      <img
-        src={family}
-        alt="The logos of Soundor, Soundor Orbit, Soundor Prism, Soundor Components and Soundor Icons, on light and dark backgrounds"
-        width={1520}
-        height={760}
-        className="rounded-xl border"
-        loading="lazy"
-      />
 
       <h2 id="welcome">You are welcome to</h2>
       <ul className="ps-0">
@@ -352,8 +350,9 @@ function Brand() {
         <a href={brandFiles}>
           <code>assets/brand</code>
         </a>{' '}
-        on GitHub. Soundor Components, Soundor Icons, Soundor Orbit and Soundor
-        Prism keep their own logos in the same folder of their repositories.
+        on GitHub. Soundor Components, Soundor Icons, Soundor Skills, Soundor
+        Orbit and Soundor Prism keep their own logos in the same folder of their
+        repositories.
       </p>
       <h3 id="colors">Colours</h3>
       <ul className="not-prose flex flex-wrap gap-3 p-0">

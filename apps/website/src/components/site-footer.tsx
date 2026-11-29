@@ -67,6 +67,9 @@ export function SiteFooter({ children }: { children?: ReactNode }) {
             <a className={link} href="https://icons.soundor.dev/">
               Icons
             </a>
+            <a className={link} href="https://skills.soundor.dev/">
+              Skills
+            </a>
           </nav>
         </div>
         <div className="border-t pt-6">

@@ -11,6 +11,7 @@ export const siteLinks = [
     external: true,
   },
   { text: 'Icons', url: 'https://icons.soundor.dev/', external: true },
+  { text: 'Skills', url: 'https://skills.soundor.dev/', external: true },
 ] as const;
 
 /** A link to another Soundor site, marked as leaving this one. */
