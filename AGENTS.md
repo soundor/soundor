@@ -486,8 +486,8 @@ framework or runtime package, rather than user-owned starter templates.
 
 ## Conventions
 
-- Organization-wide conventions for documentation (README structure, the
-  ecosystem table), branding, tooling, CI, and dependency security are in
+- Organization-wide conventions for documentation, branding, tooling, CI, and
+  dependency security are in
   [soundor/.github](https://github.com/soundor/.github) (`standards/`,
   `templates/`, `BRANDING.md`). Follow them; this file adds what only this
   repository has.

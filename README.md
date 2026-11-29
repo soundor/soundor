@@ -129,16 +129,6 @@ Contributions, bug reports, and ideas are welcome. Open an
 large pull request, and read the
 [contributor guide](https://soundor.dev/docs/contribute).
 
-## Ecosystem
-
-| Project                                                     | Description                                                              |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------ |
-| **Soundor**                                                 | A framework for building audio plugins with React, TypeScript, and Rust. |
-| [Soundor Components](https://github.com/soundor/components) | A UI component library designed for audio applications.                  |
-| [Soundor Icons](https://github.com/soundor/icons)           | Open-source icon collections for Soundor applications.                   |
-| [Soundor Orbit](https://github.com/soundor/orbit)           | A three-voice stereo delay.                                              |
-| [Soundor Prism](https://github.com/soundor/prism)           | A parametric equalizer with real-time spectrum analysis.                 |
-
 ## License & Branding
 
 Soundor is [MIT licensed](LICENSE). Native dependencies carry their own
