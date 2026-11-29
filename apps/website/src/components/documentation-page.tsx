@@ -30,13 +30,22 @@ export async function loadDocumentation(slugs: string[]) {
 export function documentationHead({
   loaderData,
 }: {
-  loaderData?: { title: string; description: string };
+  loaderData?: { title: string; description: string; markdownUrl: string };
 }) {
   return {
     meta: loaderData
       ? [
           { title: `${loaderData.title} | Soundor` },
           { name: 'description', content: loaderData.description },
+        ]
+      : [],
+    links: loaderData
+      ? [
+          {
+            rel: 'alternate',
+            type: 'text/markdown',
+            href: loaderData.markdownUrl,
+          },
         ]
       : [],
   };

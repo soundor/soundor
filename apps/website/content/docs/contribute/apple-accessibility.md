@@ -206,5 +206,5 @@ The native macOS input adapter uses the same randomized class utility
 (`src/platform/apple/RuntimeClass.mm`) and lifetime policy. Its transparent
 child view is not an accessibility element; the editor's attachment
 continues to expose Soundor's accessibility container. See
-[Native input](./engine-reference#native-input) for responder ownership,
+[Native input](/docs/contribute/engine-reference#native-input) for responder ownership,
 text input and teardown.

@@ -1561,7 +1561,7 @@ detached before the editor destroys its runtime.
 Registered classes persist for the host process. There is no class disposal
 or deliberate binary pinning. Physical unloading can still leave class
 metadata with implementations pointing into unmapped code; input inherits
-accessibility's [runtime lifecycle limitations](./apple-accessibility#objective-c-runtime-lifecycle-and-macos-limitations).
+accessibility's [runtime lifecycle limitations](/docs/contribute/apple-accessibility#objective-c-runtime-lifecycle-and-macos-limitations).
 Closing an editor and physically unloading a module are different events.
 
 **macOS verification.** Portable translation tests cover fractional wheel
