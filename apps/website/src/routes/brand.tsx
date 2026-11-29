@@ -61,6 +61,13 @@ const projects = [
     },
   },
   {
+    name: 'Soundor Skills',
+    what: 'Agent skills for building audio plugins with Soundor',
+    site: 'https://skills.soundor.dev/',
+    repo: 'https://github.com/soundor/skills',
+    license: 'MIT',
+  },
+  {
     name: 'Soundor Orbit',
     what: 'A three-voice stereo delay plugin',
     site: 'https://orbit.soundor.dev/',
@@ -352,8 +359,9 @@ function Brand() {
         <a href={brandFiles}>
           <code>assets/brand</code>
         </a>{' '}
-        on GitHub. Soundor Components, Soundor Icons, Soundor Orbit and Soundor
-        Prism keep their own logos in the same folder of their repositories.
+        on GitHub. Soundor Components, Soundor Icons, Soundor Skills, Soundor
+        Orbit and Soundor Prism keep their own logos in the same folder of their
+        repositories.
       </p>
       <h3 id="colors">Colours</h3>
       <ul className="not-prose flex flex-wrap gap-3 p-0">

@@ -61,6 +61,9 @@ function Privacy() {
           <a href="https://icons.soundor.dev/">icons.soundor.dev</a>
         </li>
         <li>
+          <a href="https://skills.soundor.dev/">skills.soundor.dev</a>
+        </li>
+        <li>
           <a href="https://orbit.soundor.dev/">orbit.soundor.dev</a>
         </li>
         <li>
