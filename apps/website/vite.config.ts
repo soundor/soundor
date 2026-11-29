@@ -48,6 +48,7 @@ const pages = [
   { path: '/api/search' },
   { path: '/llms.txt' },
   { path: '/llms-full.txt' },
+  { path: '/sitemap.xml' },
 ];
 for await (const file of glob('**/*.{md,mdx}', { cwd: 'content/docs' })) {
   const slugs = getSlugs(file);
