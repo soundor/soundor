@@ -27,7 +27,6 @@ Files in this directory:
 - `soundor-icon-mono-white.svg`
 - `soundor-icon-on-dark.svg`
 - `soundor-icon.svg`
-- `soundor-logo-family-overview.svg`
 - `soundor-logo-mono-black.svg`
 - `soundor-logo-mono-white.svg`
 - `soundor-logo-on-dark.svg`

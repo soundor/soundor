@@ -8,7 +8,6 @@ import { repository } from '@/lib/shared';
 import iconOnDark from '../../../../assets/brand/soundor-icon-on-dark.svg?url';
 import icon from '../../../../assets/brand/soundor-icon.svg?url';
 // The repository's brand files (assets/brand), offered here as downloads.
-import family from '../../../../assets/brand/soundor-logo-family-overview.svg?url';
 import logoOnDark from '../../../../assets/brand/soundor-logo-on-dark.svg?url';
 import logo from '../../../../assets/brand/soundor-logo.svg?url';
 
@@ -236,14 +235,6 @@ function Brand() {
         what is made with them: music and audio you record, mix or render with
         Orbit or Prism are yours, to release, sell or license as you like.
       </p>
-      <img
-        src={family}
-        alt="The logos of Soundor, Soundor Orbit, Soundor Prism, Soundor Components, Soundor Icons and Soundor Skills, on light and dark backgrounds"
-        width={1520}
-        height={800}
-        className="rounded-xl border"
-        loading="lazy"
-      />
 
       <h2 id="welcome">You are welcome to</h2>
       <ul className="ps-0">
