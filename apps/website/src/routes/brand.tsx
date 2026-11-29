@@ -238,9 +238,9 @@ function Brand() {
       </p>
       <img
         src={family}
-        alt="The logos of Soundor, Soundor Orbit, Soundor Prism, Soundor Components and Soundor Icons, on light and dark backgrounds"
+        alt="The logos of Soundor, Soundor Orbit, Soundor Prism, Soundor Components, Soundor Icons and Soundor Skills, on light and dark backgrounds"
         width={1520}
-        height={760}
+        height={800}
         className="rounded-xl border"
         loading="lazy"
       />
