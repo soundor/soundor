@@ -1,0 +1,8 @@
+{
+  "extends": "../../../packages/react/tsconfig.app.json",
+  "compilerOptions": {
+    // Fumadocs creates a program per source file from the website's cwd.
+    // Resolve @soundor/environment from the React package explicitly.
+    "typeRoots": ["../../../packages/react/node_modules"]
+  }
+}

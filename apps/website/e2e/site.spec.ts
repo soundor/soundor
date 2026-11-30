@@ -305,8 +305,9 @@ test("a component's Markdown has its props table", async ({ request }) => {
   const markdown = await (
     await request.get('/docs/primitives/pressable.md')
   ).text();
+  // Fumadocs emits the full type in Markdown, including undefined.
   expect(markdown).toMatch(
-    /\| `delayLongPress\?` +\| `number` +\| Milliseconds/,
+    /\| `delayLongPress\?` +\| `number \\\| undefined` +\| Milliseconds/,
   );
   expect(markdown).not.toContain('<auto-type-table');
 });
