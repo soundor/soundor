@@ -54,17 +54,22 @@ export function CodeEditor({
   // Edits wait to be applied: running on every change would take the
   // reader's focus and the plugin's state with it while they type.
   const [changed, setChanged] = useState(false);
-  const [client, setClient] = useState<TypeScriptClient | null>(null);
+  const client = useRef<TypeScriptClient | null>(null);
   const dark = useDarkMode();
   const { status } = playground;
 
+  // Set up the worker before the view effect below. Tab, theme and Reset
+  // changes recreate the view but keep the same language service.
   useEffect(() => {
     const started = new TypeScriptClient(
       loadJson<ExampleTypes>(typesUrl),
       sources.files,
     );
-    setClient(started);
-    return () => started.dispose();
+    client.current = started;
+    return () => {
+      client.current = null;
+      started.dispose();
+    };
   }, [sources, typesUrl]);
 
   const apply = (): void => {
@@ -74,7 +79,8 @@ export function CodeEditor({
 
   // The editor for the active file, recreated when it or the theme changes.
   useEffect(() => {
-    if (host.current === null || client === null) return;
+    const started = client.current;
+    if (host.current === null || started === null) return;
     const editor = new EditorView({
       parent: host.current,
       state: EditorState.create({
@@ -82,7 +88,7 @@ export function CodeEditor({
         extensions: [
           basicSetup,
           javascript({ jsx: true, typescript: true }),
-          typescript(client, active),
+          typescript(started, active),
           ...(dark ? [oneDark] : []),
           // Before the default keymap's Mod-Enter (a new line below).
           Prec.highest(
@@ -109,9 +115,10 @@ export function CodeEditor({
       editor.destroy();
       view.current = null;
     };
-    // `apply` reads refs and props that stay for the editor's life.
+    // Sources and types URL track the worker's lifetime. `apply` reads refs
+    // and props that stay for the editor's life.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, dark, resets, client]);
+  }, [active, dark, resets, sources, typesUrl]);
 
   return (
     <div
@@ -135,7 +142,7 @@ export function CodeEditor({
           onClick={() => {
             files.current = { ...sources.files };
             for (const [file, text] of Object.entries(sources.files)) {
-              void client?.call('update', file, text);
+              void client.current?.call('update', file, text);
             }
             setChanged(false);
             setResets((count) => count + 1);

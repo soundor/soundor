@@ -161,7 +161,7 @@ it('serves browser inputs with source maps and reloads after imported source cha
     expect(
       map &&
         'sources' in map &&
-        map.sources.some((source) => source.endsWith('inputs.ts')),
+        map.sources.some((source) => source?.endsWith('inputs.ts')),
     ).toBe(true);
     await server!.transformRequest(`/@fs/${local}`);
     const send = vi.spyOn(server!.ws, 'send');

@@ -1,4 +1,10 @@
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import {
   isPlaygroundMessage,
@@ -34,7 +40,10 @@ export function usePlayground(
   const [loads, setLoads] = useState(0);
   const last = useRef<Readonly<Record<string, string>> | null>(null);
   const current = useRef(sources);
-  current.current = sources;
+  // Callbacks held by CodeMirror need the latest committed sources.
+  useLayoutEffect(() => {
+    current.current = sources;
+  }, [sources]);
 
   const run = (files: Readonly<Record<string, string>>): void => {
     const target = frame.current?.contentWindow;

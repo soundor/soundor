@@ -44,7 +44,7 @@ export const typeTableOptions: GenerateOptions & { basePath: string } = {
 
 export async function typeTableGenerator() {
   const project = await createProject({
-    tsconfigPath: join(REPOSITORY, 'packages/react/tsconfig.app.json'),
+    tsconfigPath: join(import.meta.dirname, 'tsconfig.type-tables.json'),
   });
   for (const file of RUNTIME_TYPES) {
     if (project.getSourceFile(file) === undefined) {
