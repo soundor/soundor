@@ -11,17 +11,17 @@ packages:
   - tests/*
 
 catalog:
-  '@babel/core': ^8.1.2
+  '@babel/core': ^8.1.3
   '@babel/plugin-transform-async-generator-functions': ^8.0.6
   '@babel/plugin-transform-async-to-generator': ^8.0.1
-  '@babel/plugin-transform-block-scoping': ^8.0.10
+  '@babel/plugin-transform-block-scoping': ^8.1.3
   '@babel/plugin-transform-class-properties': ^8.0.1
   '@babel/plugin-transform-class-static-block': ^8.1.2
   '@babel/plugin-transform-classes': ^8.1.0
   '@babel/plugin-transform-dynamic-import': ^8.0.1
-  '@babel/plugin-transform-modules-commonjs': ^8.1.2
+  '@babel/plugin-transform-modules-commonjs': ^8.1.3
   '@babel/plugin-transform-private-methods': ^8.0.1
-  '@babel/plugin-transform-private-property-in-object': ^8.0.5
+  '@babel/plugin-transform-private-property-in-object': ^8.1.3
   '@changesets/changelog-github': ^1.0.1
   '@changesets/cli': ^3.0.3
   '@clack/prompts': ^1.9.0
@@ -30,7 +30,7 @@ catalog:
   '@codemirror/lint': ^6.9.8
   '@codemirror/state': ^6.7.6
   '@codemirror/theme-one-dark': ^6.1.3
-  '@codemirror/view': ^6.43.15
+  '@codemirror/view': ^6.44.2
   '@fastify/cookie': ^11.1.5
   '@fastify/static': ^10.1.12
   '@fastify/websocket': ^11.3.7
@@ -42,8 +42,8 @@ catalog:
   '@testing-library/dom': ^10.4.2
   '@types/mdx': ^2.0.14
   '@types/mdast': ^4.0.4
-  '@types/node': ^24.19.2
-  '@types/react': ^19.3.0
+  '@types/node': ^24.19.4
+  '@types/react': ^19.3.3
   '@types/react-dom': ^19.3.0
   '@types/react-reconciler': ^0.34.1
   '@types/three': 0.187.0
@@ -54,22 +54,22 @@ catalog:
   fastify: ^5.12.8
   fake-indexeddb: ^6.2.8
   fumadocs-core: 16.19.4
-  fumadocs-mdx: ^15.4.9
-  fumadocs-typescript: ^5.5.2
+  fumadocs-mdx: ^15.6.4
+  fumadocs-typescript: ^5.6.2
   fumadocs-ui: npm:@fumadocs/base-ui@16.19.4
   happy-dom: ^21.0.4
   husky: ^9.1.7
-  lint-staged: ^17.6.1
-  lucide-react: ^1.77.0
+  lint-staged: ^17.6.2
+  lucide-react: ^1.82.0
   mermaid: ^12.3.0
   npm-to-yarn: ^3.2.0
-  oxfmt: ^0.79.0
-  oxlint: ^1.94.0
+  oxfmt: ^0.80.0
+  oxlint: ^1.95.0
   preact: ^11.2.0
   react: ^19.3.1
   react-dom: ^19.3.1
   react-reconciler: ^0.34.0
-  rolldown: ^1.3.3
+  rolldown: ^1.3.4
   sucrase: ^3.35.1
   tailwindcss: ^4.3.5
   three: 0.187.0
@@ -83,8 +83,8 @@ catalog:
   pixelmatch: ^8.0.0
   pngjs: ^7.0.0
   '@types/pngjs': ^6.0.5
-  vite: ^8.3.8
-  vitest: ^5.1.1
+  vite: ^8.4.0
+  vitest: ^5.1.2
   zod: ^4.6.7
   ws: ^8.23.0
   yaml: ^2.9.1
