@@ -16,6 +16,7 @@ import {
   AudioLines,
   AudioWaveform,
   Globe,
+  MessageSquareCode,
   Shapes,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -150,6 +151,37 @@ function Home() {
               </Link>
             </div>
             <Install className="mt-8 w-full max-w-lg text-left" />
+          </section>
+
+          <section aria-labelledby="start-with-ai" className="mb-14">
+            <a
+              aria-labelledby="try-soundor-skills"
+              className="group flex flex-col gap-4 rounded-xl border bg-fd-card px-5 py-5 transition-colors hover:border-fd-primary/50 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-fd-primary sm:px-6 md:flex-row md:items-center md:justify-between md:gap-8"
+              href="https://skills.soundor.dev/docs"
+            >
+              <div className="flex items-start gap-4 md:items-center">
+                <span className="grid size-10 shrink-0 place-items-center rounded-lg border bg-fd-background text-fd-primary">
+                  <MessageSquareCode aria-hidden className="size-5" />
+                </span>
+                <div>
+                  <h2 id="start-with-ai" className="text-lg font-semibold">
+                    Start easily with AI
+                  </h2>
+                  <p className="mt-1 max-w-xl text-sm text-fd-muted-foreground">
+                    Describe the audio plugin you want to build. Soundor Skills
+                    guide your coding agent through setup, implementation, and
+                    testing.
+                  </p>
+                </div>
+              </div>
+              <span
+                id="try-soundor-skills"
+                className="ms-14 inline-flex w-fit shrink-0 items-center gap-2 py-2 text-sm font-medium group-hover:underline group-focus-visible:underline md:ms-0"
+              >
+                Try Soundor Skills
+                <ArrowRight aria-hidden className="size-4 text-fd-primary" />
+              </span>
+            </a>
           </section>
 
           <section id="workflow" className="scroll-mt-20 border-t py-20">
