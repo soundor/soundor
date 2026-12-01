@@ -28,8 +28,9 @@ function fixture() {
       },
     },
     state: {
-      title: { type: 'string', default: 'Init' },
-      large: { type: 'uint64', default: 18446744073709551615n },
+      title: { type: 'string', default: 'Init', preset: true },
+      large: { type: 'uint64', default: 18446744073709551615n, preset: true },
+      view: { type: 'int32', default: 0 },
     },
     presets: [
       { id: 'init', name: 'Init' },
@@ -47,6 +48,22 @@ function fixture() {
     presets: JSON.parse(stateJson(config.presets)),
   });
 }
+it('leaves what presets do not carry, and does not count it as a change', () => {
+  const r = fixture();
+  r.state.fields.view!.set(3);
+  expect(r.presets.getSnapshot()).toEqual({
+    factoryId: 'init',
+    modified: false,
+  });
+  r.presets.factory.load('warm');
+  expect(r.state.fields.view!.get()).toBe(3);
+  expect(r.presets.getSnapshot()).toEqual({
+    factoryId: 'warm',
+    modified: false,
+  });
+  r.dispose();
+});
+
 it('loads one coherent snapshot with opt-in undo and redo, including selection', () => {
   const r = fixture();
   const gain = r.parameters.byId.gain!;

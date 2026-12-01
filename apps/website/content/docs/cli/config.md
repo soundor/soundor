@@ -153,10 +153,12 @@ transitions, latency handling, and tails in DSP.
 
 ### `presets`
 
-An optional list of factory snapshots, each with a stable `id`, display `name`,
-and optional `parameters` and `state` values. Omitted writable parameters and
-state fields resolve to config defaults; read-only parameters cannot be preset.
-Values and references are validated before generation.
+An optional list of factory presets, each with a stable `id`, display `name`,
+and optional `parameters` and `state` values. A preset carries every parameter
+except the bypass parameter, read-only ones and those declared with
+`preset: false`, and only the state fields declared with `preset: true`; what
+it carries and omits resolves to config defaults, and loading it leaves
+everything else alone. Values and references are validated before generation.
 
 ```ts
 presets: [
@@ -334,6 +336,7 @@ parameters: {
 | `type`            | `float32`; `int8`, `uint8`, `int16`, `uint16`, `int32`, `uint32`; `boolean`; `choice`. `int64`, `uint64`, `float64` are refused.                                      |
 | `label`           | What hosts show. Default: the id.                                                                                                                                     |
 | `access`          | `'automatable'` (default), `'manual'` (not automated by hosts), or `'readOnly'` (set by the processing: a meter).                                                     |
+| `preset`          | `false` leaves it out of [presets](/docs/api/presets) (default `true`). The bypass parameter and read-only ones are always out.                                       |
 | `min`, `max`      | The range of a numeric parameter. Integer values stay within ±2^24.                                                                                                   |
 | `default`         | In the range and on the step's grid; a boolean; or one of a choice's option values.                                                                                   |
 | `step`            | Values are `min + k · step`, and `max`; an integer's step divides its range.                                                                                          |
@@ -583,8 +586,9 @@ calling `parseConfig({ path })`.
 The optional top-level `state` section declares typed application data persisted
 with the plugin, independently of its editor. Types reuse `native.types`; every
 field requires a validated default. A field may set `audio: true` for the Rust
-audio processor to read it (`ctx.state`), and an array a `maxLength`, which an
-audio array requires. See [`soundor:state`](/docs/api/state) for
+audio processor to read it (`ctx.state`), `preset: true` for
+[presets](/docs/api/presets) to carry it (state is out of them by default),
+and an array a `maxLength`, which an audio array requires. See [`soundor:state`](/docs/api/state) for
 configuration and JavaScript/native examples. Runtime API 2 adds this feature;
 a runtime implementing an older API is refused when state is declared.
 

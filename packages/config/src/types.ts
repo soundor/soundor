@@ -153,7 +153,7 @@ export interface SoundorConfig<
   P extends ParameterDeclarations = ParameterDeclarations,
 > {
   plugin: PluginIdentity;
-  /** Config-defined factory snapshots, in host program order. */
+  /** Factory presets, in the order the plugin lists them. */
   presets?: readonly FactoryPresetDeclaration[];
   /** Audio buses, supported combinations and host processing metadata. */
   audio?: AudioConfig;
@@ -195,7 +195,7 @@ export interface SoundorConfig<
  */
 export interface ResolvedSoundorConfig {
   plugin: PluginIdentity;
-  /** Complete factory snapshots in host program order. */
+  /** Factory presets, complete over what presets carry, in order. */
   presets?: readonly ResolvedFactoryPreset[];
   /** Audio buses, supported combinations and host processing metadata. */
   audio?: AudioConfig;

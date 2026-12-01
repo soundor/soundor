@@ -43,6 +43,7 @@ export {
   MAX_INTEGER_PARAMETER_STEPS,
   PARAMETER_ACCESS,
   PARAMETER_TYPES,
+  inPreset,
   semanticsInputs,
 } from './parameters';
 export type {

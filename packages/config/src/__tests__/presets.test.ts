@@ -1,16 +1,32 @@
 import { expect, it } from 'vitest';
 
-import { resolveConfig } from '../index';
+import { ConfigError, resolveConfig } from '../index';
+
+function issues(config: unknown): { path: string; message: string }[] {
+  try {
+    resolveConfig(config);
+  } catch (error) {
+    if (error instanceof ConfigError)
+      return error.issues.map(({ path, message }) => ({ path, message }));
+    throw error;
+  }
+  return [];
+}
 const base = {
   plugin: { id: 'test.presets', name: 'Presets' },
   runtimes: [],
   parameters: {
     gain: { type: 'float32', min: 0, max: 1, default: 0.5, step: 0.25 },
     meter: { type: 'float32', min: 0, max: 1, default: 0, access: 'readOnly' },
+    bypass: { type: 'boolean', default: false, role: 'bypass' },
+    solo: { type: 'boolean', default: false, preset: false },
   },
-  state: { title: { type: 'string', default: 'Init' } },
+  state: {
+    title: { type: 'string', default: 'Init', preset: true },
+    view: { type: 'int32', default: 0 },
+  },
 };
-it('resolves complete detached snapshots from defaults', () => {
+it('resolves complete detached snapshots of what presets carry from defaults', () => {
   expect(
     resolveConfig({ ...base, presets: [{ id: 'init', name: ' Init ' }] })
       .presets,
@@ -22,6 +38,75 @@ it('resolves complete detached snapshots from defaults', () => {
       state: { title: 'Init' },
     },
   ]);
+});
+
+it('leaves out parameters and state that presets do not carry', () => {
+  const [preset] = resolveConfig({
+    ...base,
+    presets: [{ id: 'one', name: 'One', parameters: { gain: 0.25 } }],
+  }).presets!;
+  expect(Object.keys(preset!.parameters)).toEqual(['gain']);
+  expect(Object.keys(preset!.state)).toEqual(['title']);
+});
+
+it.each([
+  ['meter', 'a read-only parameter is never in presets'],
+  ['bypass', 'the bypass parameter is never in presets'],
+  ['solo', "'solo' declares preset: false, so presets do not carry it"],
+])('names why a preset cannot set %s', (key, message) => {
+  expect(
+    issues({
+      ...base,
+      presets: [{ id: 'bad', name: 'Bad', parameters: { [key]: false } }],
+    }),
+  ).toEqual([{ path: `presets[0].parameters.${key}`, message }]);
+});
+
+it('names the flag a preset needs to set a state field', () => {
+  expect(
+    issues({
+      ...base,
+      presets: [{ id: 'bad', name: 'Bad', state: { view: 1 } }],
+    }),
+  ).toEqual([
+    {
+      path: 'presets[0].state.view',
+      message:
+        "presets carry only state declared with preset: true, which 'view' is not",
+    },
+  ]);
+});
+
+it.each([
+  [
+    { type: 'boolean', default: false, role: 'bypass', preset: true },
+    'the bypass parameter is never in presets',
+  ],
+  [
+    {
+      type: 'float32',
+      min: 0,
+      max: 1,
+      default: 0,
+      access: 'readOnly',
+      preset: true,
+    },
+    'a read-only parameter is never in presets',
+  ],
+  [{ type: 'boolean', default: false, preset: 'yes' }, 'expected a boolean'],
+])('rejects a preset flag that cannot apply %#', (declaration, message) => {
+  expect(issues({ ...base, parameters: { flag: declaration } })).toEqual([
+    { path: 'parameters.flag.preset', message },
+  ]);
+});
+
+it('rejects a state preset flag that is not a boolean', () => {
+  expect(() =>
+    resolveConfig({
+      ...base,
+      state: { title: { type: 'string', default: '', preset: 1 } },
+    }),
+  ).toThrow('Invalid Soundor config');
 });
 it.each([
   [{ id: 'bad', name: 'Bad', parameters: { gain: 0.1 } }],
@@ -59,8 +144,13 @@ it('checks factory value types against the declared parameters and state', async
         default: 0,
         access: 'readOnly',
       },
+      bypass: { type: 'boolean', default: false, role: 'bypass' },
+      solo: { type: 'boolean', default: false, preset: false },
     },
-    state: { title: { type: 'string', default: 'Init' } },
+    state: {
+      title: { type: 'string', default: 'Init', preset: true },
+      view: { type: 'int32', default: 0 },
+    },
     presets: [
       {
         id: 'bad',
@@ -70,10 +160,16 @@ it('checks factory value types against the declared parameters and state', async
           mode: 'missing',
           // @ts-expect-error processing outputs cannot be preset
           meter: 0.5,
+          // @ts-expect-error the bypass parameter is never in presets
+          bypass: true,
+          // @ts-expect-error a parameter with preset: false is not in presets
+          solo: true,
         },
         state: {
           // @ts-expect-error preset state follows the field's declared type
           title: 1,
+          // @ts-expect-error presets carry only state with preset: true
+          view: 1,
         },
       },
     ],
@@ -91,6 +187,7 @@ it('checks a factory preset against an array field’s maxLength', () => {
         default: [1],
         audio: true,
         maxLength: 2,
+        preset: true,
       },
     },
   };

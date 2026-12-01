@@ -108,13 +108,29 @@ export function resolveParameters(
           issues.push({ path: `${at}.role`, message: "expected 'bypass'" });
         else Object.assign(parameter, { role: 'bypass' });
       }
+      const preset = declarationRecord['preset'];
+      if (preset !== undefined) {
+        if (typeof preset !== 'boolean')
+          issues.push({ path: `${at}.preset`, message: 'expected a boolean' });
+        else if (preset && parameter.role === 'bypass')
+          issues.push({
+            path: `${at}.preset`,
+            message: 'the bypass parameter is never in presets',
+          });
+        else if (preset && parameter.access === 'readOnly')
+          issues.push({
+            path: `${at}.preset`,
+            message: 'a read-only parameter is never in presets',
+          });
+        else if (!preset) Object.assign(parameter, { preset: false });
+      }
       resolved.push(parameter);
     }
   }
   return resolved;
 }
 
-const COMMON = ['type', 'label', 'access', 'group', 'role'];
+const COMMON = ['type', 'label', 'access', 'group', 'role', 'preset'];
 const NUMERIC = [
   ...COMMON,
   'min',
