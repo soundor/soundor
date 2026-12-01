@@ -1,10 +1,11 @@
 ---
 title: 'soundor:presets'
-description: 'Config-defined factory presets, what they carry, host programs, and synchronous loading with opt-in undo/redo.'
+description: 'Config-defined factory presets, what they carry, saved host presets, and synchronous loading with opt-in undo/redo.'
 ---
 
-Factory presets are declared in `soundor.config.ts`. JavaScript, native
-processing and host program selectors use the same catalog. A preset holds
+Factory presets are declared in `soundor.config.ts`. They are the plugin's
+own: JavaScript and the Rust controller use the same catalog, in every
+runtime. A preset holds
 the sound: loading one writes what presets carry and leaves the rest of the
 plugin (view settings, selections, A/B slots, bypass) as it is.
 
@@ -153,13 +154,10 @@ never in the audio callback; the processor reads its parameters as usual.
 
 ## DAW programs and saved presets
 
-When the catalog is nonempty, the VST3 runtime makes it the root unit's
-program list. A host supporting plugin program lists can show their names and
-load them, and shows the one the UI, the controller or History selected.
-Program order follows config order; preserve it after release where hosts
-store program indices.
-
-Host program changes do not create local History entries. They are not sample-accurate MIDI program changes. Host UI presentation varies.
+Factory presets are not a host program list: the plugin's UI shows and loads
+them. A program list identifies presets by index, shows only their names, and
+presents them differently in every host. Without one, MIDI Program Change
+reaches the plugin's [MIDI handler](/docs/midi) as any other message.
 
 A DAW can save and restore plugin state using its normal preset system,
 including VST3 preset files. The Soundor snapshot format is unchanged. Accepted
@@ -170,6 +168,6 @@ are not assumed to be available to the plugin.
 This API does not enumerate a DAW's preset files, generate/install `.vstpreset`
 files, or save user presets. Those are separate storage/distribution features.
 The Web and simulated runtimes use the same catalog and loading/history semantics.
-The [Web runtime's host](/docs/web-runtime#the-host-ui) has a program selector
-of its own, in its panel, which loads presets as a DAW's does: without a
-History entry, and showing the one the UI, the controller or History selected.
+The [Web runtime's host](/docs/web-runtime#the-host-ui) has a preset selector
+of its own, in its panel, a development tool which loads presets without a
+History entry, and shows the one the UI, the controller or History selected.

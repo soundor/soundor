@@ -266,9 +266,10 @@ mkdir -p ~/.vst3 && ln -sfn "$PWD/.soundor/dist/vst3/Acme Reverb.vst3" ~/.vst3/
   so it works when a host runs the component and the controller apart, and
   marks the host's project modified. After a restore, the host is told to
   read the parameters back (`restartComponent`).
-- **Presets.** [Factory presets](/docs/api/presets) are the root unit's
-  program list, so a host's program selector loads them too, and shows the
-  one the UI, the controller or History selected.
+- **Presets.** [Factory presets](/docs/api/presets) are the plugin's own,
+  shown and loaded by its UI; the plugin has no program list. A host's own
+  presets (`.vstpreset` files) save and restore the whole state, as a project
+  does.
 - **Host state.** [`soundor:host`](/docs/api/host) reports the application
   name and any channel metadata the host supplies to the controller. With a
   processor in the same process, the editor also sees the processing mode and

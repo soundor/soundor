@@ -248,10 +248,10 @@ describe('the VST3 test plugin', () => {
       readOnly: true,
       canAutomate: false,
     });
-    // The factory presets as a program list's selector; MIDI controllers as hidden parameters.
+    // No program list (factory presets are the plugin's own); MIDI controllers as hidden parameters.
     expect(
       parameters.filter((candidate) => candidate.flags.programChange),
-    ).toHaveLength(1);
+    ).toHaveLength(0);
     expect(
       parameters.filter((candidate) => candidate.flags.hidden),
     ).toHaveLength(16 * 131);
@@ -390,22 +390,6 @@ describe('the VST3 test plugin', () => {
     expect(await output(host)).toBeCloseTo(0.25);
   });
 
-  it("loads a factory preset from the host's program list", async () => {
-    const host = await open();
-    const parameters = await host.getParameters();
-    const program = parameters.find(
-      (candidate) => candidate.flags.programChange,
-    )!;
-    await host.setParameter(program.id, { normalized: 0 });
-    expect((await host.getParameter(parameterVstId('gain'))).plain).toBeCloseTo(
-      2,
-    );
-    expect((await host.getParameter(parameterVstId('mode'))).display).toBe(
-      'Invert',
-    );
-    expect(await output(host)).toBeCloseTo(-1);
-  });
-
   it('runs instances independently', async () => {
     const [first, second] = await Promise.all([open(), open()]);
     await first!.setParameter(parameterVstId('gain'), { plain: 2 });
@@ -514,15 +498,12 @@ describe('the VST3 test plugin', () => {
   );
 
   it.runIf(display)(
-    "shows the host's program selector the preset the UI loaded",
+    'tells the host the parameters of a preset the UI loaded',
     async () => {
       const host = await open(true);
-      const program = (await host.getParameters()).find(
-        (candidate) => candidate.flags.programChange,
-      )!;
       const edits: number[] = [];
       host.on('performEdit', ({ id, value }) => {
-        if (id === program.id) edits.push(value);
+        if (id === parameterVstId('gain')) edits.push(value);
       });
       await host.openEditor();
       // A restored label naming a preset makes the UI load it (src/main.ts).
@@ -537,11 +518,10 @@ describe('the VST3 test plugin', () => {
         ),
         controller: current.controller,
       });
-      await expect.poll(() => edits).toEqual([1]);
+      await expect.poll(() => edits.at(-1)).toBe(0.25);
       expect(
         (await host.getParameter(parameterVstId('gain'))).plain,
       ).toBeCloseTo(0.5);
-      expect((await host.getParameter(program.id)).normalized).toBe(1);
     },
   );
 

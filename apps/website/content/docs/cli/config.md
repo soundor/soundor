@@ -167,8 +167,8 @@ presets: [
 ],
 ```
 
-The same catalog powers [`soundor:presets`](/docs/api/presets), the Rust
-controller's presets and the VST3 runtime's program list. Loading is synchronous
+The same catalog powers [`soundor:presets`](/docs/api/presets) and the Rust
+controller's presets. Loading is synchronous
 with opt-in History; it does not change the project's state snapshot format.
 Host preset-file storage and user preset saving are separate features.
 

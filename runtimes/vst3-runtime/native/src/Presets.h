@@ -12,7 +12,6 @@
 
 #include <soundor/history/StateHistory.h>
 
-#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -45,12 +44,7 @@ namespace soundor::vst3
         // Throws std::invalid_argument for an unknown id.
         void loadFactory(std::string_view id, const history::Options& options = {});
         [[nodiscard]] Selection snapshot() const;
-        // The index of the selected preset, for the host's program list, or -1.
-        [[nodiscard]] int selectedIndex() const;
         [[nodiscard]] history::StateHistory& historyManager() { return manager; }
-        // Called when the selection changes (a load, undo, redo), after the
-        // whole change is installed; it must not throw.
-        void onSelected(std::function<void()> listener);
         // A restored project: the first factory preset its content matches is
         // selected (none: custom), as a new instance's is.
         void restored();

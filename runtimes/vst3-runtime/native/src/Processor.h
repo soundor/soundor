@@ -37,8 +37,6 @@ namespace soundor::vst3
     // program change, as VST3's ControllerNumbers number them.
     inline constexpr Vst::ParamID midiParameterBase = 0x7F000000;
     inline constexpr int midiControllersPerChannel = 131;
-    // The factory presets' program change (a host's program selector).
-    inline constexpr Vst::ParamID programParameterId = 0x7EFFFFFF;
 
     [[nodiscard]] Vst::ParamID midiParameterId(int channel, int controller) noexcept;
 
