@@ -378,6 +378,39 @@ describe('the VST3 test plugin', () => {
     });
   });
 
+  it('restores a project that no longer fits as far as it can, and tells the Rust controller', async () => {
+    const host = await open();
+    await host.setState({
+      component: new TextEncoder().encode(
+        JSON.stringify({
+          version: 1,
+          written: 'by a later release',
+          parameters: { gain: 9, mode: 'warm', removed: 1 },
+          state: {
+            label: 'Old',
+            level: 'loud',
+            pattern: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+          },
+        }),
+      ),
+      controller: new Uint8Array(),
+    });
+    // gain clamped to 2, level back to its default (0.25 is unity).
+    expect((await host.getParameter(parameterVstId('gain'))).plain).toBe(2);
+    expect(await output(host)).toBeCloseTo(1);
+    await expect
+      .poll(async () => document((await host.getState()).component).state)
+      .toMatchObject({
+        // gain, mode, steps, bypass, peak, hostSnapshot, level, pattern.
+        label: 'Repaired 8',
+        level: 0.25,
+        pattern: [1, 2, 3, 4, 5, 6, 7, 8],
+      });
+    expect(
+      document((await host.getState()).component).parameters,
+    ).toMatchObject({ gain: 2, mode: 'clean', steps: 0, bypass: false });
+  });
+
   it('refuses a state that is not its own', async () => {
     const host = await open();
     await host.setParameter(parameterVstId('gain'), { plain: 0.5 });

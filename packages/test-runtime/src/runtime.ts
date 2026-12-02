@@ -6,14 +6,22 @@ import {
   type MidiEvent,
 } from '@soundor/core/midi';
 import { FactoryPresets } from '@soundor/core/presets';
-import { StateHistory, StateStore } from '@soundor/core/state';
+import {
+  StateHistory,
+  StateStore,
+  readSnapshot,
+  restoreSnapshot,
+  stateJson,
+  type RestoreReport,
+  type SoundorSnapshot,
+} from '@soundor/core/state';
 
 import { version as runtimeVersion } from '../package.json';
 import { TestAnimation } from './animation';
 import { VirtualClock } from './clock';
 import { Listeners } from './listeners';
 import { TestNode, TestEvent } from './node';
-import { createParameterStore } from './parameters';
+import { createParameterStore, setParameterAsHost } from './parameters';
 import { semanticTree, semanticSnapshot, type SemanticNode } from './semantics';
 import {
   MemoryStorage,
@@ -160,6 +168,28 @@ export class TestRuntime {
     return Boolean(this.pointers.get(id)?.buttons);
   }
   readonly keys = new Set<string>();
+  /**
+   * Restores a saved document (its JSON text, or the object) as a host does
+   * when it loads a project: as far as it fits the plugin's declarations,
+   * every value computed before any is applied. Returns the report
+   * `onRestored` listeners receive.
+   */
+  restoreSnapshot(document: string | SoundorSnapshot): RestoreReport {
+    this.assertActive();
+    const snapshot = readSnapshot(
+      typeof document === 'string' ? document : stateJson(document),
+    );
+    const restored = restoreSnapshot(
+      snapshot,
+      this.parameters.restorable,
+      this.state.schema,
+    );
+    restored.parameters.forEach((value, index) =>
+      setParameterAsHost(this.parameters.list[index]!, value as never),
+    );
+    this.state.restore(restored.state, restored.report);
+    return restored.report;
+  }
   constructor(options: RuntimeOptions = {}) {
     this.root = new TestNode(this, 'view');
     this.overlayRoot = new TestNode(this, 'view');

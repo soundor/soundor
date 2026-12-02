@@ -34,6 +34,28 @@ namespace soundor::vst3
 
     inline constexpr std::size_t maxSnapshotBytes = std::size_t { 8 } * 1024 * 1024;
 
+    // What restoring a saved document did, as @soundor/core's RestoreReport:
+    // the values it replaced (clamped, snapped, rounded, truncated or
+    // defaulted) and why, and what the plugin no longer declares, by path
+    // (`parameters.gain`, `state.bands[2].gain`). The reasons are core's.
+    struct RestoreReport
+    {
+        struct Replaced
+        {
+            std::string path;
+            std::string reason;
+        };
+        std::vector<Replaced> replaced;
+        std::vector<std::string> ignored;
+
+        void replace(std::string path, std::string reason)
+        {
+            replaced.push_back({ std::move(path), std::move(reason) });
+        }
+        // {"replaced":[{"path":…,"reason":…}],"ignored":[…]}
+        [[nodiscard]] json::Value toJson() const;
+    };
+
     class StateSchema
     {
     public:
@@ -63,12 +85,27 @@ namespace soundor::vst3
         void writeAudio(const std::map<std::string, std::string>& values, std::span<std::byte> out) const;
 
         // The state document's "state" member as canonical values by field,
-        // the defaults for absent fields: throws std::invalid_argument.
-        [[nodiscard]] std::map<std::string, std::string> read(const json::Value* state) const;
+        // as far as it fits the declarations: a missing or unusable field is
+        // its default; inside a value, a missing or unusable struct member or
+        // array element its type's zero value; numbers out of range are
+        // clamped, fractions for integer types rounded, arrays longer than
+        // their maxLength truncated. Each replacement, and every field and
+        // struct member not declared, goes in `report`. Throws only when
+        // `state` is not an object or a value is over the resource limits.
+        [[nodiscard]] std::map<std::string, std::string> read(const json::Value* state, RestoreReport& report) const;
+        // A type's zero value: false, 0, "", an enum's first value, null, [],
+        // or a struct of them.
+        [[nodiscard]] json::Value zero(const json::Value& type) const;
         // Canonical values as the document's "state" object.
         [[nodiscard]] json::Value write(const std::map<std::string, std::string>& values) const;
 
     private:
+        // `value` repaired as a `type`, replacements nested in it reported;
+        // nullopt with `reason` when it cannot be used here at all.
+        [[nodiscard]] std::optional<json::Value> repair(const json::Value& type, const json::Value& value,
+                                                        const std::string& path, RestoreReport& report,
+                                                        std::string& reason, std::size_t depth) const;
+
         // The module's plugin, which outlives every context: the property
         // names bindings make from these strings are cached by address.
         const std::vector<StateField>& fields;
@@ -111,13 +148,20 @@ namespace soundor::vst3
         // A field's committed value.
         [[nodiscard]] std::string committed(const std::string& field) const;
         [[nodiscard]] Values snapshot() const;
-        void restored();
+        // A saved document was restored: `report` (RestoreReport's JSON)
+        // becomes the last one, and the UI hears of it.
+        void restored(std::string report);
+        // The last restore's report and its number (0: nothing restored yet).
+        [[nodiscard]] std::pair<std::uint64_t, std::string> lastRestore() const;
 
         struct Event
         {
             std::string field;
+            // A field's value; a restore's report.
             std::string value;
             bool restored = false;
+            // A restore's number, as lastRestore() counts them.
+            std::uint64_t restore = 0;
         };
         Session connect();
         void disconnect(Session owner);
@@ -140,6 +184,8 @@ namespace soundor::vst3
         std::map<std::string, std::map<Session, std::size_t>> gestures;
         std::size_t nextListener = 0;
         std::map<std::string, std::map<std::size_t, Callback>> listeners;
+        std::uint64_t restores = 0;
+        std::string lastReport;
         bool notifyingNative = false;
         std::deque<Event> nativeEvents;
         bool connected = false;

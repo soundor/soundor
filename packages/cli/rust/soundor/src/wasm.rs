@@ -667,6 +667,12 @@ macro_rules! __export_wasm_controller {
             pub extern "C" fn soundor_web_controller_resources(pointer: *mut Handle) {
                 handle(pointer).resources();
             }
+            /// The restore report's JSON is the input; 0, or 1 with the
+            /// failure's message as the output.
+            #[unsafe(no_mangle)]
+            pub extern "C" fn soundor_web_controller_restored(pointer: *mut Handle) -> i32 {
+                handle(pointer).restored()
+            }
         }
     };
 }

@@ -305,6 +305,36 @@ pub unsafe fn run<C: NativeMethods>(
     }
 }
 
+/// `soundor_controller_restored`: a saved document was restored; `report`
+/// is its restore report's JSON, which the controller's
+/// [`restored`](crate::Controller::restored) receives. A failure's message
+/// is written to `error`.
+///
+/// # Safety
+///
+/// `handle` came from [`create`]; `report` is valid for `length` bytes.
+pub unsafe fn restored<C: NativeMethods>(
+    handle: *mut ControllerHandle<C>,
+    report: *const u8,
+    length: usize,
+    error: SoundorWriter,
+) -> i32 {
+    // SAFETY: as the caller promises.
+    let Some(handle) = (unsafe { handle.as_ref() }) else {
+        return status::INVALID;
+    };
+    // SAFETY: as the caller promises.
+    let report = unsafe { bytes(report, length) };
+    match catch_unwind(AssertUnwindSafe(|| handle.instance.restored(report))) {
+        Ok(Ok(())) => status::OK,
+        Ok(Err(failure)) => {
+            error.send(failure.message().as_bytes());
+            code(&failure)
+        }
+        Err(_) => status::PANICKED,
+    }
+}
+
 /// The exported functions, for tests that call the very symbols a runtime
 /// links (see [`crate::testing::NativeController`]).
 #[derive(Clone, Copy)]
@@ -316,13 +346,14 @@ pub struct ControllerExports {
     pub start: unsafe extern "C" fn(*mut c_void, u32, u64, *const u8, usize, SoundorWriter) -> i32,
     pub cancel: unsafe extern "C" fn(*mut c_void, u64),
     pub run: unsafe extern "C" fn(*mut c_void, *mut u64, SoundorWriter) -> i32,
+    pub restored: unsafe extern "C" fn(*mut c_void, *const u8, usize, SoundorWriter) -> i32,
 }
 
 /// Defines the controller's C functions for `export!`.
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __export_controller {
-    (@symbols $present:expr, $create:expr, $destroy:expr, $call:expr, $start:expr, $cancel:expr, $run:expr) => {
+    (@symbols $present:expr, $create:expr, $destroy:expr, $call:expr, $start:expr, $cancel:expr, $run:expr, $restored:expr) => {
         /// The controller's ABI, as `soundor::export!` defines it.
         #[doc(hidden)]
         #[cfg(not(target_family = "wasm"))]
@@ -415,6 +446,19 @@ macro_rules! __export_controller {
                 unsafe { ($run)(handle, operation, out) }
             }
 
+            /// # Safety
+            /// See `soundor::ffi::controller::restored`.
+            #[unsafe(no_mangle)]
+            pub unsafe extern "C" fn soundor_controller_restored(
+                handle: *mut c_void,
+                report: *const u8,
+                length: usize,
+                error: SoundorWriter,
+            ) -> i32 {
+                // SAFETY: as the caller promises.
+                unsafe { ($restored)(handle, report, length, error) }
+            }
+
             /// The functions above, for tests.
             pub fn exports() -> $crate::ffi::controller::ControllerExports {
                 $crate::ffi::controller::ControllerExports {
@@ -425,6 +469,7 @@ macro_rules! __export_controller {
                     start: soundor_controller_start,
                     cancel: soundor_controller_cancel,
                     run: soundor_controller_run,
+                    restored: soundor_controller_restored,
                 }
             }
         }
@@ -456,6 +501,10 @@ macro_rules! __export_controller {
             |handle: *mut c_void, operation: *mut u64, out: SoundorWriter| -> i32 {
                 // SAFETY: as above.
                 unsafe { $crate::ffi::controller::run::<$controller>(handle.cast(), operation, out) }
+            },
+            |handle: *mut c_void, report: *const u8, length: usize, error: SoundorWriter| -> i32 {
+                // SAFETY: as above.
+                unsafe { $crate::ffi::controller::restored::<$controller>(handle.cast(), report, length, error) }
             }
         );
     };

@@ -98,6 +98,7 @@ pub mod wasm_controller;
 mod plugin;
 mod processor;
 mod resources;
+mod restore;
 mod schedule;
 mod state;
 mod streams;
@@ -125,6 +126,7 @@ pub use plugin::{
 };
 pub use processor::Processor;
 pub use resources::{Resource, ResourceElement, ResourcePublisher};
+pub use restore::{Replaced, RestoreReason, RestoreReport};
 pub use schedule::{Schedule, ScheduleError};
 pub use state::StateArray;
 pub use streams::{BufferStream, StreamElement, ValueStream};
@@ -143,8 +145,8 @@ pub mod prelude {
     pub use crate::{
         ActiveLayout, AsyncTaskContext, Audio, Controller, Error, MidiError, MidiEvent,
         MidiMessage, MidiSource, NativeMethods, Parameters, PrepareContext, ProcessContext,
-        Processor, Publish, ResourcePublishers, Resources, ScheduleError, StateArray,
-        StateSnapshot, Streams, TaskContext, Transport, choices, events, types,
+        Processor, Publish, ResourcePublishers, Resources, RestoreReport, ScheduleError,
+        StateArray, StateSnapshot, Streams, TaskContext, Transport, choices, events, types,
     };
 }
 

@@ -25,7 +25,7 @@
 #include <cstdint>
 
 // The version every controller structure carries, as the SDK's host.rs has it.
-inline constexpr std::uint32_t SOUNDOR_CONTROLLER_ABI_VERSION = 2;
+inline constexpr std::uint32_t SOUNDOR_CONTROLLER_ABI_VERSION = 3;
 
 extern "C"
 {
@@ -121,4 +121,9 @@ extern "C"
                                           const std::uint8_t* args, std::size_t length, SoundorWriter error);
     void soundor_controller_cancel(void* handle, std::uint64_t operation);
     std::int32_t soundor_controller_run(void* handle, std::uint64_t* operation, SoundorWriter out);
+    // A saved document was restored: `report` is its restore report as JSON
+    // (@soundor/core's RestoreReport), which the controller's `restored`
+    // receives. A soundor_controller_call status; a failure's message written.
+    std::int32_t soundor_controller_restored(void* handle, const std::uint8_t* report, std::size_t length,
+                                             SoundorWriter error);
 }

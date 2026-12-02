@@ -64,12 +64,12 @@ describe('standalone persistence', () => {
       d.parameters.byId.gain!.info.default,
     );
   });
-  it('rejects a whole invalid persisted snapshot and keeps live values on storage failure', async () => {
+  it('restores what it can of a persisted snapshot that no longer fits, and keeps live values on storage failure', async () => {
     const a = application();
     await a.ready;
     const data = {
       ...a.snapshot(),
-      state: { selected: 'Should not apply', bands: [{ gain: 'bad' }] },
+      state: { selected: 'Kept', bands: [{ gain: 'bad', q: 1 }], removed: 1 },
     };
     await transaction(
       pluginDatabase(a.manifest.plugin.id),
@@ -80,8 +80,12 @@ describe('standalone persistence', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const b = application(a.manifest.plugin.id);
     await b.ready;
-    expect(b.store.fields.selected!.get()).toBeNull();
-    expect(log).toHaveBeenCalled();
+    expect(b.store.fields.selected!.get()).toBe('Kept');
+    expect(b.store.fields.bands!.get()).toEqual([{ gain: 0 }]);
+    expect(b.store.lastRestore()).toEqual({
+      replaced: [{ path: 'state.bands[0].gain', reason: 'wrong type' }],
+      ignored: ['state.removed', 'state.bands[0].q'],
+    });
     b.store.fields.selected!.set('Keep');
     const database = await pluginDatabase(b.manifest.plugin.id);
     const failing = vi.spyOn(database, 'transaction').mockImplementation(() => {
@@ -92,27 +96,34 @@ describe('standalone persistence', () => {
     failing.mockRestore();
     log.mockRestore();
   });
-  it('validates all parameters before applying state and orders field notifications before restored', async () => {
+  it('computes every value before applying any and orders field notifications before restored', async () => {
     const a = application();
     await a.ready;
-    expect(() =>
-      a.restore(
-        readSnapshot(
-          stateJson({
-            ...a.snapshot(),
-            parameters: { gain: 999 },
-            state: { selected: 'bad' },
-          }),
-        ),
+    const gain = a.parameters.byId.gain!;
+    const report = a.restore(
+      readSnapshot(
+        stateJson({
+          ...a.snapshot(),
+          parameters: { ...a.snapshot().parameters, gain: 999 },
+          state: { selected: 'Loud', bands: [] },
+        }),
       ),
-    ).toThrow(Error);
-    expect(a.store.fields.selected!.get()).toBeNull();
+    );
+    expect(report).toEqual({
+      replaced: [{ path: 'parameters.gain', reason: 'out of range' }],
+      ignored: [],
+    });
+    expect(gain.get()).toBe((gain.info as { max: number }).max);
+    expect(a.store.fields.selected!.get()).toBe('Loud');
     const seen: string[] = [];
     a.store.fields.selected!.subscribe(() => {
       seen.push('field');
       expect(a.parameters.byId.gain!.get()).toBe(0.75);
     });
-    a.store.onRestored(() => seen.push('restored'));
+    a.store.onRestored((restored) => {
+      seen.push('restored');
+      expect(restored).toBe(a.store.lastRestore());
+    });
     a.restore(
       readSnapshot(
         stateJson({

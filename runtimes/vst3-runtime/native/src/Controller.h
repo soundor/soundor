@@ -131,6 +131,8 @@ namespace soundor::vst3
         void markChanged(std::size_t index);
         void sendState();
         void ensureRustController();
+        // Hands the last restore's report to the Rust controller.
+        void tellRestored();
 
         const Plugin& definition;
         StateSchema stateSchema;

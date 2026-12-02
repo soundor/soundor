@@ -14,11 +14,13 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>
 #include <fstream>
 #include <limits>
+#include <map>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -247,15 +249,66 @@ TEST_CASE("state: canonical values by type, the audio snapshot, documents")
     const auto read = readStateDocument(*plugin, schema, text);
     CHECK(read.parameters == parameters);
     CHECK(read.state.at("steps") == "[7,8]");
-    // Absent members take their defaults; malformed ones are refused.
+    CHECK(read.report.replaced.empty());
+    CHECK(read.report.ignored.empty());
+    // Absent members take their defaults, reported; what is not a Soundor
+    // document is refused (the corpus below has the rest).
     const auto partial = readStateDocument(*plugin, schema, R"({"version":1,"parameters":{"on":false}})");
     CHECK(partial.parameters[0] == doctest::Approx(1.0));
     CHECK(partial.parameters[1] == 0);
     CHECK(partial.state.at("level") == plugin->state[present(schema.indexOf("level"))].defaultJson);
-    CHECK_THROWS_AS(static_cast<void>(readStateDocument(*plugin, schema, R"({"version":1,"parameters":{"gain":3}})")),
-                    std::invalid_argument);
+    CHECK(partial.report.replaced.front().path == "parameters.gain");
+    CHECK(partial.report.replaced.front().reason == "missing");
+    CHECK(readStateDocument(*plugin, schema, R"({"version":1,"parameters":{"gain":3}})").parameters[0] == 2);
     CHECK_THROWS_AS(static_cast<void>(readStateDocument(*plugin, schema, R"({"version":2})")), std::invalid_argument);
     CHECK_THROWS_AS(static_cast<void>(readStateDocument(*plugin, schema, "<xml/>")), std::invalid_argument);
+}
+
+TEST_CASE("documents: the adapter restores the corpus as @soundor/core does")
+{
+    const auto corpus = json::parse(readFile(SOUNDOR_VST3_RESTORE_CORPUS));
+    const auto plugin = parseDescriptor(json::write(corpus.at("descriptor")));
+    const StateSchema schema(*plugin);
+    const auto sorted = [](std::vector<std::string> values)
+    {
+        std::sort(values.begin(), values.end());
+        return values;
+    };
+    std::size_t checked = 0;
+    for (const auto& test : corpus.at("cases").asArray())
+    {
+        INFO(test.at("name").asString());
+        const auto& text = test.at("document").asString();
+        if (const auto* refused = test.find("refused"); refused != nullptr && refused->asBoolean())
+        {
+            CHECK_THROWS_AS(static_cast<void>(readStateDocument(*plugin, schema, text)), std::invalid_argument);
+            ++checked;
+            continue;
+        }
+        const auto document = readStateDocument(*plugin, schema, text);
+        std::vector<double> parameters;
+        for (const auto& value : test.at("parameters").asArray())
+            parameters.push_back(value.asNumber());
+        CHECK(document.parameters == parameters);
+        std::map<std::string, std::string> state;
+        for (const auto& member : test.at("state").asObject())
+            state.emplace(member.first, json::write(json::parse(member.second.asString())));
+        CHECK(document.state == state);
+        std::vector<std::string> replaced;
+        replaced.reserve(document.report.replaced.size());
+        for (const auto& entry : document.report.replaced)
+            replaced.push_back(entry.path + ": " + entry.reason);
+        std::vector<std::string> expectedReplaced;
+        for (const auto& entry : test.at("report").at("replaced").asArray())
+            expectedReplaced.push_back(entry.at("path").asString() + ": " + entry.at("reason").asString());
+        CHECK(sorted(replaced) == sorted(expectedReplaced));
+        std::vector<std::string> expectedIgnored;
+        for (const auto& path : test.at("report").at("ignored").asArray())
+            expectedIgnored.push_back(path.asString());
+        CHECK(sorted(document.report.ignored) == sorted(expectedIgnored));
+        ++checked;
+    }
+    CHECK(checked >= 20);
 }
 
 TEST_CASE("state: the store's edits, History and notifications")

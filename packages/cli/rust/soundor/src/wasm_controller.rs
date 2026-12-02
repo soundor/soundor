@@ -195,6 +195,16 @@ impl<C: NativeMethods> Handle<C> {
             }
         }
     }
+    /// A saved document was restored: its report's JSON is the input.
+    pub fn restored(&mut self) -> i32 {
+        match self.instance.restored(&self.input) {
+            Ok(()) => 0,
+            Err(error) => {
+                self.output = error.message().as_bytes().to_vec();
+                1
+            }
+        }
+    }
     pub fn resources(&mut self) {
         self.output = self.slots.take_publications();
     }

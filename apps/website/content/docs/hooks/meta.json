@@ -10,6 +10,7 @@
     "use-history",
     "use-host-state",
     "use-preset-selection",
+    "use-last-restore",
     "use-animation-frame",
     "use-view-size",
     "use-editor-size",

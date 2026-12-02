@@ -117,6 +117,7 @@ export function describeState(
     if (
       [
         'onRestored',
+        'lastRestore',
         'constructor',
         'store',
         'storage',
@@ -596,16 +597,368 @@ export function readSnapshot(text: string): SoundorSnapshot {
       throw new RangeError('Soundor snapshot element limit');
   }
   const v: unknown = JSON.parse(text);
+  // Keys this version does not know are ignored, so later versions can add
+  // to the envelope; a document that is not a Soundor snapshot is refused.
   if (
     !record(v) ||
     v.version !== 1 ||
-    !record(v.parameters) ||
-    !record(v.state) ||
-    Object.keys(v).some((k) => !['version', 'parameters', 'state'].includes(k))
+    (v.parameters !== undefined && !record(v.parameters)) ||
+    (v.state !== undefined && !record(v.state))
   )
     throw new TypeError('Invalid or unsupported Soundor snapshot');
-  return v as unknown as SoundorSnapshot;
+  return {
+    version: 1,
+    parameters: (v.parameters as Record<string, unknown> | undefined) ?? {},
+    state: (v.state as Record<string, unknown> | undefined) ?? {},
+  };
 }
+
+/**
+ * Why restoring a document replaced one of its values. Every runtime
+ * reports the same reasons for the same document.
+ */
+export type RestoreReason =
+  /** The document has no value for it: the default (a struct member: its zero value). */
+  | 'missing'
+  /** A value of another type: the default. */
+  | 'wrong type'
+  /** A number outside the range: clamped. */
+  | 'out of range'
+  /** A parameter's number between its steps: snapped. */
+  | 'off the step grid'
+  /** A fraction for an integer type: rounded. */
+  | 'not an integer'
+  /** A choice, or an enum value, no longer declared: the default. */
+  | 'unknown value'
+  /** An array with more elements than its `maxLength`: truncated. */
+  | 'too long'
+  /** A string with a NUL character or invalid Unicode: the default. */
+  | 'invalid string';
+
+export interface RestoreReplacement {
+  /** Where: `parameters.gain`, `state.bands[2].gain`. */
+  readonly path: string;
+  readonly reason: RestoreReason;
+}
+
+/**
+ * What restoring a saved document did. A document that does not fit the
+ * plugin's declarations loads as far as it can: each value that cannot be
+ * used as it is is replaced (`replaced`), and what the plugin no longer
+ * declares is dropped (`ignored`). A current document's report has both
+ * empty.
+ */
+export interface RestoreReport {
+  /** Values that were clamped, snapped, rounded, truncated or defaulted. */
+  readonly replaced: readonly RestoreReplacement[];
+  /** Parameters, state fields and struct members the plugin does not declare, by path. */
+  readonly ignored: readonly string[];
+}
+
+/** A report being built: a restore's steps add to it. */
+export interface RestoreLog {
+  readonly replaced: RestoreReplacement[];
+  readonly ignored: string[];
+}
+
+export function restoreLog(): RestoreLog {
+  return { replaced: [], ignored: [] };
+}
+
+/** The finished, frozen report. */
+export function restoreReport(log: RestoreLog): RestoreReport {
+  return Object.freeze({
+    replaced: Object.freeze(
+      log.replaced.map((entry) => Object.freeze({ ...entry })),
+    ),
+    ignored: Object.freeze([...log.ignored]),
+  });
+}
+
+/** A parameter as restore reads it: its declaration and its constraint. */
+export interface RestorableParameter {
+  readonly id: string;
+  readonly type: string;
+  /** The default, as the parameter's JavaScript value. */
+  readonly default: unknown;
+  readonly min?: number;
+  readonly max?: number;
+  /** A choice's options. */
+  readonly options?: readonly { readonly value: string }[];
+  /** Any finite number → the nearest legal value (the generated behavior's). */
+  constrain(value: number): number;
+}
+
+/**
+ * The parameters' values from a document's `parameters`, in `parameters`'
+ * order, each a legal value: a missing, mistyped or unknown one is the
+ * default, a number out of range is clamped and one off the step grid
+ * snapped. Each such replacement, and every key no parameter has, goes in
+ * `log`.
+ */
+export function restoreParameters(
+  saved: Readonly<Record<string, unknown>>,
+  parameters: readonly RestorableParameter[],
+  log: RestoreLog,
+): unknown[] {
+  const known = new Set(parameters.map((p) => p.id));
+  for (const key of Object.keys(saved))
+    if (!known.has(key)) log.ignored.push(`parameters.${key}`);
+  return parameters.map((p) => {
+    const path = `parameters.${p.id}`;
+    const replace = (reason: RestoreReason, value: unknown = p.default) => {
+      log.replaced.push({ path, reason });
+      return value;
+    };
+    if (!Object.hasOwn(saved, p.id)) return replace('missing');
+    const value = saved[p.id];
+    if (p.type === 'boolean')
+      return typeof value === 'boolean' ? value : replace('wrong type');
+    if (p.type === 'choice') {
+      if (typeof value !== 'string') return replace('wrong type');
+      return p.options?.some((o) => o.value === value)
+        ? value
+        : replace('unknown value');
+    }
+    if (typeof value !== 'number' || !Number.isFinite(value))
+      return replace('wrong type');
+    const constrained = p.constrain(value);
+    if (value < (p.min ?? -Infinity) || value > (p.max ?? Infinity))
+      return replace('out of range', constrained);
+    // A float32 parameter's value as it is held: a document written with
+    // more digits than a float32 has is on the grid.
+    const held = p.type === 'float32' ? Math.fround(value) : value;
+    return p.constrain(held) === held
+      ? constrained
+      : replace('off the step grid', constrained);
+  });
+}
+
+/**
+ * Persistent state from a document's `state`, every field a valid value,
+ * as {@link StateStore.prepare} returns them: a missing or unusable field is
+ * its default, and inside a value, a missing or unusable struct member or
+ * array element is its type's zero value (false, 0, '', an enum's first
+ * value, null, [], a struct of zero values). Numbers out of range are
+ * clamped, fractions for integer types rounded, arrays longer than their
+ * `maxLength` truncated. Each such replacement, and every field and struct
+ * member the schema does not declare, goes in `log`. Only a value over the
+ * resource limits throws.
+ */
+export function restoreState(
+  schema: StateSchema,
+  saved: Readonly<Record<string, unknown>>,
+  log: RestoreLog,
+): Record<string, unknown> {
+  const known = new Set(schema.fields.map((f) => f.name));
+  for (const key of Object.keys(saved))
+    if (!known.has(key)) log.ignored.push(`state.${key}`);
+  const budget = { left: 100000 };
+  return Object.fromEntries(
+    schema.fields.map((field) => {
+      const path = `state.${field.name}`;
+      const fallback = () =>
+        stateFieldValue(schema, field, field.default, path, true);
+      if (!Object.hasOwn(saved, field.name)) {
+        log.replaced.push({ path, reason: 'missing' });
+        return [field.name, fallback()];
+      }
+      const value = repairValue(
+        schema,
+        field.type,
+        saved[field.name],
+        path,
+        log,
+        0,
+        budget,
+      );
+      if (value instanceof Rejected) {
+        log.replaced.push({ path, reason: value.reason });
+        return [field.name, fallback()];
+      }
+      if (
+        field.maxLength !== undefined &&
+        Array.isArray(value) &&
+        value.length > field.maxLength
+      ) {
+        log.replaced.push({ path, reason: 'too long' });
+        return [field.name, Object.freeze(value.slice(0, field.maxLength))];
+      }
+      return [field.name, value];
+    }),
+  );
+}
+
+/** A value that cannot be used at its place, and why. */
+class Rejected {
+  constructor(readonly reason: RestoreReason) {}
+}
+
+const FLOAT32_MAX = 3.4028234663852886e38;
+const DECIMAL = /^-?(0|[1-9][0-9]*)$/;
+
+function repairValue(
+  schema: StateSchema,
+  type: NativeType,
+  value: unknown,
+  path: string,
+  log: RestoreLog,
+  depth: number,
+  budget: { left: number },
+): unknown {
+  if (depth > 64 || --budget.left < 0)
+    throw new RangeError(`${path}: state value exceeds resource limits`);
+  const child = (t: NativeType, v: unknown, p: string) => {
+    const repaired = repairValue(schema, t, v, p, log, depth + 1, budget);
+    if (!(repaired instanceof Rejected)) return repaired;
+    log.replaced.push({ path: p, reason: repaired.reason });
+    return zeroValue(schema, t);
+  };
+  switch (type.kind) {
+    case 'nullable':
+      return value === null
+        ? null
+        : repairValue(schema, type.inner, value, path, log, depth, budget);
+    case 'array':
+      if (!Array.isArray(value)) return new Rejected('wrong type');
+      if (value.length > budget.left)
+        throw new RangeError(`${path}: state value exceeds resource limits`);
+      return Object.freeze(
+        Array.from(value, (v, i) => child(type.element, v, `${path}[${i}]`)),
+      );
+    case 'declared': {
+      const decl = schema.types.find((t) => t.name === type.name)!;
+      if (decl.kind === 'enum') {
+        if (typeof value !== 'string') return new Rejected('wrong type');
+        return decl.values.includes(value)
+          ? value
+          : new Rejected('unknown value');
+      }
+      if (!record(value)) return new Rejected('wrong type');
+      const object = value;
+      for (const key of Object.keys(object))
+        if (!decl.fields.some((f) => f.name === key))
+          log.ignored.push(`${path}.${key}`);
+      return Object.freeze(
+        Object.fromEntries(
+          decl.fields.map((f) => {
+            const at = `${path}.${f.name}`;
+            if (Object.hasOwn(object, f.name))
+              return [f.name, child(f.type, object[f.name], at)];
+            log.replaced.push({ path: at, reason: 'missing' });
+            return [f.name, zeroValue(schema, f.type)];
+          }),
+        ),
+      );
+    }
+    case 'primitive': {
+      const name = type.name;
+      if (name === 'boolean')
+        return typeof value === 'boolean' ? value : new Rejected('wrong type');
+      if (name === 'string') {
+        if (typeof value !== 'string') return new Rejected('wrong type');
+        return value.includes('\0') ||
+          Array.from(value).some((c) => {
+            const n = c.codePointAt(0)!;
+            return n >= 0xd800 && n <= 0xdfff;
+          })
+          ? new Rejected('invalid string')
+          : value;
+      }
+      if (name === 'int64' || name === 'uint64') {
+        if (typeof value === 'bigint') value = value.toString();
+        if (typeof value !== 'string' || !DECIMAL.test(value) || value === '-0')
+          return new Rejected('wrong type');
+        const min = name === 'int64' ? -(1n << 63n) : 0n;
+        const max = name === 'int64' ? (1n << 63n) - 1n : (1n << 64n) - 1n;
+        // More digits than any 64-bit integer has: out of range, by its sign.
+        const parsed =
+          value.length > 21
+            ? value.startsWith('-')
+              ? min - 1n
+              : max + 1n
+            : BigInt(value);
+        if (parsed >= min && parsed <= max) return parsed;
+        log.replaced.push({ path, reason: 'out of range' });
+        return parsed < min ? min : max;
+      }
+      if (typeof value !== 'number' || !Number.isFinite(value))
+        return new Rejected('wrong type');
+      if (name === 'float64') return value || 0;
+      if (name === 'float32') {
+        const narrowed = Math.fround(value);
+        if (Number.isFinite(narrowed)) return narrowed || 0;
+        log.replaced.push({ path, reason: 'out of range' });
+        return value < 0 ? -FLOAT32_MAX : FLOAT32_MAX;
+      }
+      const unsigned = name.startsWith('u');
+      const bits = Number(name.replace(/\D/g, ''));
+      const min = unsigned ? 0 : -(2 ** (bits - 1));
+      const max = unsigned ? 2 ** bits - 1 : 2 ** (bits - 1) - 1;
+      // Half up, as every runtime rounds: floor(x + 0.5).
+      const rounded = Number.isInteger(value) ? value : Math.floor(value + 0.5);
+      const clamped = Math.min(max, Math.max(min, rounded));
+      if (clamped !== rounded)
+        log.replaced.push({ path, reason: 'out of range' });
+      else if (rounded !== value)
+        log.replaced.push({ path, reason: 'not an integer' });
+      return clamped || 0;
+    }
+    default:
+      throw new TypeError(
+        `${path}: buffers and void are not persistent state types`,
+      );
+  }
+}
+
+/** A type's zero value: false, 0, '', an enum's first value, null, [], or a struct of them. */
+export function zeroValue(schema: StateSchema, type: NativeType): unknown {
+  switch (type.kind) {
+    case 'nullable':
+      return null;
+    case 'array':
+      return Object.freeze([]);
+    case 'declared': {
+      const decl = schema.types.find((t) => t.name === type.name)!;
+      if (decl.kind === 'enum') return decl.values[0];
+      return Object.freeze(
+        Object.fromEntries(
+          decl.fields.map((f) => [f.name, zeroValue(schema, f.type)]),
+        ),
+      );
+    }
+    case 'primitive':
+      if (type.name === 'boolean') return false;
+      if (type.name === 'string') return '';
+      if (type.name === 'int64' || type.name === 'uint64') return 0n;
+      return 0;
+    default:
+      throw new TypeError('buffers and void are not persistent state types');
+  }
+}
+
+/**
+ * Restores a document's values without applying them: the parameters' (in
+ * `parameters`' order) and the state's, with the report of what was
+ * replaced and ignored. Throws only for state over the resource limits.
+ */
+export function restoreSnapshot(
+  snapshot: SoundorSnapshot,
+  parameters: readonly RestorableParameter[],
+  schema: StateSchema,
+): {
+  readonly parameters: unknown[];
+  readonly state: Record<string, unknown>;
+  readonly report: RestoreReport;
+} {
+  const log = restoreLog();
+  const values = restoreParameters(snapshot.parameters, parameters, log);
+  const state = restoreState(schema, snapshot.state, log);
+  return { parameters: values, state, report: restoreReport(log) };
+}
+
+/** A report with nothing replaced or ignored. */
+export const CLEAN_RESTORE: RestoreReport = restoreReport(restoreLog());
 
 export interface StateCell<T = unknown> {
   get(): T;
@@ -619,7 +972,8 @@ export class StateStore {
   readonly #gestures = new Map<string, number>();
   readonly #values = new Map<string, unknown>();
   readonly #listeners = new Map<string, Set<(value: unknown) => void>>();
-  readonly #restored = new Set<() => void>();
+  readonly #restored = new Set<(report: RestoreReport) => void>();
+  #lastRestore: RestoreReport | null = null;
   // Notifications are serialized even when a listener writes another value.
   // Writes themselves still commit immediately; this queue stages no state.
   readonly #notifications: {
@@ -699,15 +1053,21 @@ export class StateStore {
       this.history.cancelGesture(`state:${field}`);
     this.#gestures.clear();
   }
-  onRestored = (fn: () => void): (() => void) => {
+  /**
+   * Calls `fn` with its report after each restore of a saved document,
+   * once every field's listeners have heard of its new value.
+   */
+  onRestored = (fn: (report: RestoreReport) => void): (() => void) => {
     if (typeof fn !== 'function')
       throw new TypeError('onRestored expects a function');
-    const entry = () => fn();
+    const entry = (report: RestoreReport) => fn(report);
     this.#restored.add(entry);
     return () => {
       this.#restored.delete(entry);
     };
   };
+  /** The last restore's report, or null before the first. */
+  lastRestore = (): RestoreReport | null => this.#lastRestore;
   snapshot(): Record<string, unknown> {
     return Object.fromEntries(this.#values);
   }
@@ -744,20 +1104,32 @@ export class StateStore {
       }),
     );
   }
-  restore(prepared: Readonly<Record<string, unknown>>): void {
+  /**
+   * Installs a restored document's values (every field, as {@link prepare}
+   * or {@link restoreState} returns them) and tells `onRestored` listeners,
+   * with `report`.
+   */
+  restore(
+    prepared: Readonly<Record<string, unknown>>,
+    report: RestoreReport = CLEAN_RESTORE,
+  ): void {
     this.resetGestures();
     const changed = this.schema.fields.filter(
       (f) =>
         stateJson(this.#values.get(f.name)) !== stateJson(prepared[f.name]),
     );
     for (const f of changed) this.#values.set(f.name, prepared[f.name]);
+    this.#lastRestore = report;
     this.history.clear();
     this.publish([
       ...changed.map((f) => ({
         listeners: [...this.#listeners.get(f.name)!],
         value: prepared[f.name],
       })),
-      { listeners: [...this.#restored], value: undefined },
+      {
+        listeners: [...this.#restored] as ((value: unknown) => void)[],
+        value: report,
+      },
     ]);
   }
   private write(

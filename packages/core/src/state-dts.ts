@@ -22,10 +22,25 @@ ${schema.types.map((t) => '  ' + renderNativeTsType(t, 'export ')).join('\n')}
     endGesture(): void;
     subscribe(listener: (value: T) => void): () => void;
   }
+  /** Why restoring a saved document replaced a value. */
+  export type RestoreReason = 'missing' | 'wrong type' | 'out of range' | 'off the step grid' | 'not an integer' | 'unknown value' | 'too long' | 'invalid string';
+  /**
+   * What restoring a saved document did. A document that does not fit the
+   * plugin's declarations loads as far as it can: unusable values are
+   * replaced, and what the plugin no longer declares is ignored.
+   */
+  export interface RestoreReport {
+    /** Values that were clamped, snapped, rounded, truncated or defaulted, by path (\`state.bands[2].gain\`). */
+    readonly replaced: readonly { readonly path: string; readonly reason: RestoreReason }[];
+    /** Parameters, state fields and struct members the plugin does not declare, by path. */
+    readonly ignored: readonly string[];
+  }
   export const state: {
 ${schema.fields.map((f) => `    readonly ${f.name}: StateField<${nativeTsType(f.type, 'result')}>;`).join('\n')}
-    /** Field notifications precede this callback. Initial hydration is available through get(). */
-    onRestored(listener: () => void): () => void;
+    /** Called after each restore of a saved document, with its report. Field notifications precede it. */
+    onRestored(listener: (report: RestoreReport) => void): () => void;
+    /** The last restore's report, or null when nothing was restored; in React, \`useLastRestore(state)\` reads it. */
+    lastRestore(): RestoreReport | null;
   };
 }
 `;

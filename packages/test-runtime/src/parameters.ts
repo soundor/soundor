@@ -10,6 +10,7 @@ import {
   StateHistory,
   type HistoryOptions,
   resolveSetter,
+  type RestorableParameter,
   type ValueOrUpdater,
 } from '@soundor/core';
 import { compileJsFunction } from '@soundor/expression/compiler/js';
@@ -323,6 +324,8 @@ export interface ParameterStore {
   readonly history: StateHistory;
   readonly list: readonly TestParameter[];
   readonly byId: Readonly<Record<string, TestParameter>>;
+  /** What restoring a saved document reads of each parameter, in `list`'s order. */
+  readonly restorable: readonly RestorableParameter[];
 }
 
 /** Creates the store for a plugin's resolved parameters. */
@@ -330,26 +333,40 @@ export function createParameterStore(
   parameters: readonly ParameterInit[],
   history = new StateHistory(),
 ): ParameterStore {
+  const restorable: RestorableParameter[] = [];
   const list = Object.freeze(
     parameters.map(({ semantics, mapping: _mapping, ...info }) => {
       if (semantics === undefined)
         throw new TypeError(
           `Parameter '${info.id}' has no resolved behavior: pass resolveConfig(...).parameters from @soundor/config`,
         );
-      return new TestParameter(
-        info as TestParameterInfo,
-        compileBehavior(semantics),
-        history,
-      );
+      const behavior = compileBehavior(semantics);
+      restorable.push(restorableParameter(info as TestParameterInfo, behavior));
+      return new TestParameter(info as TestParameterInfo, behavior, history);
     }),
   );
   return {
     history,
     list,
+    restorable: Object.freeze(restorable),
     byId: Object.freeze(
       Object.fromEntries(list.map((parameter) => [parameter.id, parameter])),
     ),
   };
+}
+
+function restorableParameter(
+  info: TestParameterInfo,
+  behavior: ParameterBehavior,
+): RestorableParameter {
+  return Object.freeze({
+    id: info.id,
+    type: info.type,
+    default: info.default,
+    ...('min' in info ? { min: info.min, max: info.max } : {}),
+    ...(info.type === 'choice' ? { options: info.options } : {}),
+    constrain: behavior.constrain,
+  });
 }
 
 function freezeInfo<Info extends TestParameterInfo>(info: Info): Info {

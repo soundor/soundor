@@ -68,27 +68,42 @@ namespace soundor::vst3
         if (version == nullptr || version->asInt64() != 1)
             throw std::invalid_argument("unsupported Soundor snapshot version");
         auto out = defaultStateDocument(plugin, schema);
+        auto& report = out.report;
         const auto* saved = document.find("parameters");
         if (saved != nullptr && ! saved->isObject())
             throw std::invalid_argument("parameters: expected an object");
-        for (std::size_t i = 0; saved != nullptr && i < plugin.parameters.size(); ++i)
+        if (saved != nullptr)
+            for (const auto& [id, value] : saved->asObject())
+            {
+                static_cast<void>(value);
+                if (! plugin.indexOf(std::string_view(id)))
+                    report.ignored.push_back("parameters." + id);
+            }
+        for (std::size_t i = 0; i < plugin.parameters.size(); ++i)
         {
             const auto& info = plugin.parameters[i].info;
-            const auto* value = saved->find(info.id);
-            if (value == nullptr)
-                continue;
             const auto where = "parameters." + info.id;
+            const auto* value = saved == nullptr ? nullptr : saved->find(info.id);
+            if (value == nullptr)
+            {
+                report.replace(where, "missing");
+                continue;
+            }
             switch (info.type)
             {
                 case parameters::Type::Boolean:
-                    if (! value->isBoolean())
-                        throw std::invalid_argument(where + ": expected boolean");
-                    out.parameters[i] = value->asBoolean() ? 1.0 : 0.0;
+                    if (value->isBoolean())
+                        out.parameters[i] = value->asBoolean() ? 1.0 : 0.0;
+                    else
+                        report.replace(where, "wrong type");
                     break;
                 case parameters::Type::Choice:
                 {
                     if (! value->isString())
-                        throw std::invalid_argument(where + ": expected choice");
+                    {
+                        report.replace(where, "wrong type");
+                        break;
+                    }
                     bool found = false;
                     for (std::size_t option = 0; option < info.choices.size(); ++option)
                         if (info.choices[option].value == value->asString())
@@ -97,23 +112,34 @@ namespace soundor::vst3
                             found = true;
                         }
                     if (! found)
-                        throw std::invalid_argument(where + ": invalid choice");
+                        report.replace(where, "unknown value");
                     break;
                 }
                 default:
                 {
-                    if (! value->isNumber())
-                        throw std::invalid_argument(where + ": expected number");
+                    if (! value->isNumber() || ! std::isfinite(value->asNumber()))
+                    {
+                        report.replace(where, "wrong type");
+                        break;
+                    }
                     const double number = value->asNumber();
-                    const bool integral = info.type != parameters::Type::Float32;
-                    if (! std::isfinite(number) || number < info.min || number > info.max
-                        || (integral && std::trunc(number) != number))
-                        throw std::invalid_argument(where + ": invalid number");
-                    out.parameters[i] = number;
+                    out.parameters[i] = plugin.constrain(i, number);
+                    if (number < info.min || number > info.max)
+                    {
+                        report.replace(where, "out of range");
+                        break;
+                    }
+                    // A float32 parameter's value as it is held: a document
+                    // written with more digits than a float32 has is on the grid.
+                    const double held = info.type == parameters::Type::Float32
+                                            ? static_cast<double>(static_cast<float>(number))
+                                            : number;
+                    if (plugin.constrain(i, held) != held)
+                        report.replace(where, "off the step grid");
                 }
             }
         }
-        out.state = schema.read(document.find("state"));
+        out.state = schema.read(document.find("state"), report);
         return out;
     }
 } // namespace soundor::vst3

@@ -213,7 +213,13 @@ namespace soundor::vst3
         try
         {
             const auto received = json::parse(std::string_view(static_cast<const char*>(data), size));
-            applyState(schema.read(&received));
+            // The controller sends every field, canonical: anything to
+            // repair means the message is not the controller's.
+            RestoreReport report;
+            auto state = schema.read(&received, report);
+            if (! report.replaced.empty() || ! report.ignored.empty())
+                throw std::invalid_argument("the values do not match the state's declarations");
+            applyState(state);
         }
         catch (const std::exception& error)
         {

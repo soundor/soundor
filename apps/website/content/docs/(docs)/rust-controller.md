@@ -321,6 +321,26 @@ callback runs after it, and no completion reaches JavaScript. An
 its `schedule()` then fails with `ShutDown`, and its resources reach no
 processor.
 
+**A restore** (the host loading a project) calls `Controller::restored` on
+the control thread, once the values are in place, with what restoring the
+saved document [replaced and ignored](/docs/api/state#restore-reports). A
+controller created after the restore gets the last report when it is. The
+default does nothing:
+
+```rust
+impl Controller for PluginController {
+    type Local = LocalStore;
+    type Shared = SharedStore;
+
+    fn restored(ctx: &mut TaskContext<'_, Self>, report: &RestoreReport) {
+        // A project saved before `mix` existed: keep its sound dry.
+        if report.replaced.iter().any(|r| r.path == "parameters.mix") {
+            ctx.params.mix.set(0.0);
+        }
+    }
+}
+```
+
 ## Types
 
 Arguments and results are owned values:
@@ -433,7 +453,8 @@ fn publishes_the_wavetable() {
 
 `controller.host()` reads what the controller did to the parameters, state
 (as JSON), History and presets; `call()` and `call_async()` call a method by
-name as the runtime does, with encoded arguments; `cancel()` and
+name as the runtime does, with encoded arguments; `restored(&report)` runs
+`Controller::restored` as a restore does; `cancel()` and
 `shutdown()` do what an editor closing and the plugin's destruction do. The
 UI's own tests mock the methods with
 [`mockNative`](/docs/testing/mock-native).

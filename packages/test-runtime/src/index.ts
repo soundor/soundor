@@ -43,3 +43,8 @@ export {
   disposeTestContext,
 } from './context';
 export { setParameterAsHost } from './parameters';
+export type {
+  RestoreReason,
+  RestoreReport,
+  SoundorSnapshot,
+} from '@soundor/core/state';

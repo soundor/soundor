@@ -32,6 +32,8 @@ impl Drop for Tracked {
 #[derive(Default)]
 struct LocalStore {
     counter: i32,
+    // What restored() heard.
+    restored: Vec<String>,
     // Not Send: the local store need not be.
     last: std::rc::Rc<std::cell::Cell<i32>>,
 }
@@ -48,6 +50,21 @@ struct PluginController;
 impl Controller for PluginController {
     type Local = LocalStore;
     type Shared = SharedStore;
+
+    fn restored(ctx: &mut TaskContext<'_, Self>, report: &soundor::RestoreReport) {
+        // Repairs what matters: a replaced gain goes back to unity.
+        if report
+            .replaced
+            .iter()
+            .any(|entry| entry.path == "parameters.gain")
+        {
+            ctx.params.gain.set(1.0);
+        }
+        ctx.store
+            .local
+            .restored
+            .extend(report.ignored.iter().cloned());
+    }
 }
 
 impl NativeMethods for PluginController {
@@ -576,4 +593,58 @@ fn the_exported_abi_describes_the_controller() {
     // SAFETY: the descriptor is static.
     let descriptor = unsafe { std::slice::from_raw_parts(info.descriptor, info.descriptor_size) };
     assert_eq!(&descriptor[..4], b"SNDC");
+}
+
+#[test]
+fn restored_hears_the_report_and_can_repair() {
+    let controller = TestController::<PluginController>::new();
+    controller.host().set_parameter("gain", 0.25);
+    controller.restored(&soundor::RestoreReport {
+        replaced: vec![soundor::Replaced {
+            path: "parameters.gain".into(),
+            reason: soundor::RestoreReason::OutOfRange,
+        }],
+        ignored: vec!["state.removed".into()],
+    });
+    assert_eq!(controller.host().parameter("gain"), 1.0);
+    assert_eq!(
+        controller.task(|ctx| ctx.store.local.restored.clone()),
+        ["state.removed"]
+    );
+}
+
+#[test]
+fn the_exported_abi_delivers_a_restore() {
+    let exports = __soundor_controller_exports::exports();
+    let controller = TestController::<PluginController>::new();
+    let host = controller.host().table();
+    // SAFETY: a valid host table, which outlives the handle.
+    let handle = unsafe { (exports.create)(&host, std::ptr::null_mut()) };
+    assert!(!handle.is_null());
+    let mut message = Vec::<u8>::new();
+    let writer = soundor::ffi::controller::SoundorWriter {
+        user: (&mut message as *mut Vec<u8>).cast(),
+        write: Some(collect),
+    };
+    let report = br#"{"replaced":[],"ignored":["state.old"]}"#;
+    // SAFETY: the handle is live; the report is valid for its length.
+    assert_eq!(
+        unsafe { (exports.restored)(handle, report.as_ptr(), report.len(), writer) },
+        0
+    );
+    // SAFETY: as above.
+    assert_ne!(
+        unsafe { (exports.restored)(handle, b"{".as_ptr(), 1, writer) },
+        0
+    );
+    assert!(String::from_utf8_lossy(&message).contains("malformed restore report"));
+    // SAFETY: the handle came from create.
+    unsafe { (exports.destroy)(handle) };
+}
+
+unsafe extern "C" fn collect(user: *mut std::ffi::c_void, data: *const u8, length: usize) {
+    // SAFETY: the test's writer points at a Vec<u8>; data is valid for length bytes.
+    unsafe {
+        (*user.cast::<Vec<u8>>()).extend_from_slice(std::slice::from_raw_parts(data, length));
+    }
 }

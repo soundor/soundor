@@ -184,6 +184,28 @@ export function usePresetSelection(presets: PresetsLike): PresetSelection {
   return useSyncExternalStore(presets.subscribe, presets.getSnapshot);
 }
 
+/** What useLastRestore needs of soundor:state's `state`. */
+export interface RestoreSource<Report> {
+  lastRestore(): Report | null;
+  onRestored(listener: (report: Report) => void): () => void;
+}
+
+/**
+ * The report of the last restore of a saved document (a project the host
+ * loaded), or null when nothing was restored, re-rendering after each
+ * restore. Its `replaced` and `ignored` say what of the document no longer
+ * fit the plugin: show a notice, or repair what matters. It takes `state`
+ * from `soundor:state`.
+ *
+ *   const report = useLastRestore(state);
+ *   if (report && report.replaced.length > 0) ...
+ */
+export function useLastRestore<Report>(
+  state: RestoreSource<Report>,
+): Report | null {
+  return useSyncExternalStore(state.onRestored, state.lastRestore);
+}
+
 /** Reactive History availability and stable undo/redo actions. Field hooks remain value subscriptions. */
 export function useHistory(): HistoryStatus & {
   undo(): void;

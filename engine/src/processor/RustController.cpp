@@ -360,7 +360,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
             return;
         }
         if (abi.info == nullptr || abi.create == nullptr || abi.destroy == nullptr || abi.call == nullptr
-            || abi.start == nullptr || abi.cancel == nullptr || abi.run == nullptr)
+            || abi.start == nullptr || abi.cancel == nullptr || abi.run == nullptr || abi.restored == nullptr)
         {
             problem = "The plugin's Rust crate is missing a function of the Soundor controller ABI.";
             return;
@@ -469,6 +469,20 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
     {
         if (completions.erase(operation) > 0 && handle != nullptr)
             abi.cancel(handle, operation);
+    }
+
+    RustController::Outcome RustController::restored(std::string_view report)
+    {
+        if (handle == nullptr)
+        {
+            Outcome skipped;
+            skipped.ok = true;
+            return skipped;
+        }
+        std::vector<std::uint8_t> error;
+        const std::int32_t status = abi.restored(handle, reinterpret_cast<const std::uint8_t*>(report.data()),
+                                                 report.size(), writerInto(error));
+        return outcomeOf(status, std::move(error));
     }
 
     bool RustController::pump(std::chrono::nanoseconds budget)

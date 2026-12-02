@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 
 import { WasmProcessor } from '@soundor/engine/web/processor';
 import { parseConfig } from '@soundor/runtime-sdk';
+import { readSnapshot, stateJson } from '@soundor/runtime-sdk/client';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 
 import { webManifest } from '../codegen';
@@ -93,6 +94,29 @@ it('uses the same parameter, state and History stores as the UI', () => {
   expect(a.context.state.store.fields['tags']!.get()).toEqual(['a', 'b']);
   a.context.parameters.history.undo();
   expect(a.context.state.store.fields['tags']!.get()).toEqual([]);
+});
+it("hands each restore's report to the controller's restored()", () => {
+  const a = instance();
+  const report = a.context.state.restore(
+    readSnapshot(
+      JSON.stringify({
+        version: 1,
+        parameters: { removed: 1 },
+        state: {
+          ...(JSON.parse(
+            stateJson(a.context.state.store.snapshot()),
+          ) as object),
+          old: true,
+        },
+      }),
+    ),
+  );
+  expect(report.ignored).toEqual(['parameters.removed', 'state.old']);
+  // The fixture's restored() keeps what was ignored in `tags`.
+  expect(a.context.state.store.fields['tags']!.get()).toEqual([
+    'parameters.removed',
+    'state.old',
+  ]);
 });
 it('encodes enums, nullable values, structs, arrays and binary buffers', () => {
   const a = instance();
