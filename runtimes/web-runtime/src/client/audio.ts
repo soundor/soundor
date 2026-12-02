@@ -289,7 +289,6 @@ export class WebAudioHost {
         );
         if (selection !== this.#selection || this.#disposed) return;
         this.#file = buffer;
-        this.#update({ fileName: file.name ?? 'audio file' });
       } catch (error) {
         if (selection !== this.#selection || this.#disposed) return;
         this.#loadingFile = false;
@@ -300,6 +299,7 @@ export class WebAudioHost {
         throw error;
       }
       this.#loadingFile = false;
+      this.#update({ fileName: file.name ?? 'audio file', inputState: 'idle' });
     }
     if (this.#host.snapshot().transport?.playing) this.#startSource();
   }
