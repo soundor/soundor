@@ -136,7 +136,6 @@ test('the host can replace an audio file without switching inputs', async ({
   }
 
   await openPlugin(page);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page
     .getByRole('button', { name: 'Host settings', exact: true })
     .click();
@@ -150,6 +149,10 @@ test('the host can replace an audio file without switching inputs', async ({
   await initialPicker.setFiles(first);
   const firstStatus = page.getByText('Audio on · first.wav', { exact: true });
   await expect(firstStatus).toBeVisible();
+  await expect(page.getByText('Loading input…', { exact: true })).toHaveCount(
+    0,
+  );
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
 
   const [cancelledPicker] = await Promise.all([
     page.waitForEvent('filechooser'),
