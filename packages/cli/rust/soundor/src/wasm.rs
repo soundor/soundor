@@ -566,7 +566,7 @@ macro_rules! __export_wasm {
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __export_wasm_controller {
-    ($controller:ty) => {
+    ($controller:ty, $migrate:expr) => {
         #[cfg(target_arch = "wasm32")]
         #[doc(hidden)]
         pub mod __soundor_wasm_controller {
@@ -672,6 +672,32 @@ macro_rules! __export_wasm_controller {
             #[unsafe(no_mangle)]
             pub extern "C" fn soundor_web_controller_restored(pointer: *mut Handle) -> i32 {
                 handle(pointer).restored()
+            }
+            /// 1 when the plugin has a `migrate` function.
+            #[unsafe(no_mangle)]
+            pub extern "C" fn soundor_web_migrate_present() -> u32 {
+                let migrate: ::core::option::Option<fn(u32, &mut $crate::Document)> = $migrate;
+                u32::from(migrate.is_some())
+            }
+            /// Room for a document of `length` bytes, which migrate reads.
+            #[unsafe(no_mangle)]
+            pub extern "C" fn soundor_web_migrate_input(length: usize) -> *mut u8 {
+                $crate::wasm_controller::migration_input(length)
+            }
+            /// Migrates the input, written with schema `from`: 0 with its JSON
+            /// as the output, 1 with the failure's message, 6 without a
+            /// migrate function.
+            #[unsafe(no_mangle)]
+            pub extern "C" fn soundor_web_migrate(from: u32) -> i32 {
+                $crate::wasm_controller::migrate($migrate, from)
+            }
+            #[unsafe(no_mangle)]
+            pub extern "C" fn soundor_web_migrate_output() -> *const u8 {
+                $crate::wasm_controller::migration_output().0
+            }
+            #[unsafe(no_mangle)]
+            pub extern "C" fn soundor_web_migrate_output_size() -> usize {
+                $crate::wasm_controller::migration_output().1
             }
         }
     };

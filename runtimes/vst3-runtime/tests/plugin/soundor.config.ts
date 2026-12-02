@@ -38,7 +38,9 @@ export default defineSoundorConfig({
     resizable: true,
   },
   runtimes: [vst3Runtime()],
+  // Schema 2 renamed the state's `caption` to `label` (lib/src/lib.rs migrates).
   schema: {
+    version: 2,
     parameterGroups: { tone: { label: 'Tone' } },
     parameters: {
       gain: {

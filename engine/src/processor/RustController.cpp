@@ -471,6 +471,23 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
             abi.cancel(handle, operation);
     }
 
+    Migration migrateDocument(const RustControllerFunctions& functions, std::uint32_t from, std::string_view document)
+    {
+        Migration migration;
+        if (functions.migrate == nullptr)
+            return migration;
+        std::vector<std::uint8_t> out;
+        const std::int32_t status = functions.migrate(from, reinterpret_cast<const std::uint8_t*>(document.data()),
+                                                      document.size(), writerInto(out));
+        if (status == SOUNDOR_CONTROLLER_ABSENT)
+            return migration;
+        migration.outcome = status == SOUNDOR_CONTROLLER_OK ? Migration::Outcome::Migrated : Migration::Outcome::Failed;
+        migration.text = text(out);
+        if (migration.outcome == Migration::Outcome::Failed && migration.text.empty())
+            migration.text = "the migration failed";
+        return migration;
+    }
+
     RustController::Outcome RustController::restored(std::string_view report)
     {
         if (handle == nullptr)

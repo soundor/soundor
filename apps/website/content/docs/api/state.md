@@ -256,7 +256,9 @@ Applications do not need multi-instance management or persistent instance IDs.
 
 ## Snapshot compatibility
 
-Version 1 is UTF-8 JSON with `version`, `parameters` and `state`. Parameters use
+Version 1 is UTF-8 JSON with `version`, `schema`, `parameters` and `state`.
+`schema` is the plugin's [`schema.version`](/docs/schema-versions) when the
+document was written; a document without it is schema version 1. Parameters use
 plain numbers, booleans and choice strings. State follows its declared shape;
 64-bit integers use canonical decimal strings on the wire to retain every bit.
 Null remains null. Save output uses stable generated field order and native
@@ -281,8 +283,13 @@ runtime:
 | Envelope keys this version does not know                                       | ignored                                                                                            |
 
 Only a document that is not a Soundor snapshot is rejected: not JSON, not an
-object, another `version`, `parameters` or `state` that is not an object, or
-one over the limits below. The previous live values then remain intact, and
+object, another `version`, a `schema` that is not an integer from 1,
+`parameters` or `state` that is not an object, or one over the limits below.
+
+A document of an older schema version is first rewritten by the plugin's Rust
+[`migrate`](/docs/schema-versions#migrate) function, when it has one. One of a
+newer schema version, saved by a later release, loads as far as it can, and
+saving returns it as it was until the first edit. The previous live values then remain intact, and
 the failure is logged.
 
 Renaming a field creates a new field with its default, and the old value is
@@ -294,6 +301,12 @@ Each restore says what it replaced and ignored:
 
 ```ts
 interface RestoreReport {
+  readonly savedVersion: number; // the document's schema version (1 without one)
+  readonly currentVersion: number; // the plugin's schema.version
+  readonly newer: boolean; // savedVersion > currentVersion
+  readonly migrated: boolean; // migrate() rewrote it first
+  readonly migrationError?: string; // why migrate() failed, when it did
+  readonly preserved: boolean; // saving returns it as it was, until the first edit
   /** Values that were clamped, snapped, rounded, truncated or defaulted. */
   readonly replaced: readonly { path: string; reason: RestoreReason }[];
   /** Parameters, state fields and struct members the plugin does not declare. */

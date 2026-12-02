@@ -127,6 +127,7 @@ export function webManifest(config: ResolvedSoundorConfig): WebManifest {
     audio = { inputChannels: count('input'), outputChannels: count('output') };
   }
   return {
+    schemaVersion: config.schemaVersion,
     plugin: {
       ...config.plugin,
       id: config.plugin.id,

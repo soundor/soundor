@@ -7,6 +7,12 @@ description: The report of the last restore of a saved project, re-rendering the
 function useLastRestore<Report>(state: RestoreSource<Report>): Report | null;
 
 interface RestoreReport {
+  readonly savedVersion: number;
+  readonly currentVersion: number;
+  readonly newer: boolean; // saved by a later release
+  readonly migrated: boolean;
+  readonly migrationError?: string;
+  readonly preserved: boolean;
   readonly replaced: readonly { path: string; reason: RestoreReason }[];
   readonly ignored: readonly string[];
 }
@@ -40,3 +46,5 @@ function RestoreNotice() {
 - **An editor opened after the restore** gets the report on its first render:
   the host restores a project before it opens the editor.
 - **A restore with nothing to report** has both lists empty.
+- **A project saved by a later release** has `newer: true`: say that some of
+  its settings may need that release.

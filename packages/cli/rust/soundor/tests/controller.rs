@@ -170,7 +170,14 @@ impl Processor for PluginProcessor {
     }
 }
 
-soundor::export!(PluginProcessor, PluginController);
+// Schema 2 renamed `level` to `gain`.
+fn migrate(from: u32, doc: &mut soundor::Document) {
+    if from < 2 {
+        doc.rename_parameter("level", "gain");
+    }
+}
+
+soundor::export!(PluginProcessor, PluginController, migrate);
 
 fn decode<T: Wire>(bytes: Vec<u8>) -> T {
     let mut reader = Reader::new(&bytes);
@@ -605,6 +612,7 @@ fn restored_hears_the_report_and_can_repair() {
             reason: soundor::RestoreReason::OutOfRange,
         }],
         ignored: vec!["state.removed".into()],
+        ..soundor::RestoreReport::default()
     });
     assert_eq!(controller.host().parameter("gain"), 1.0);
     assert_eq!(
@@ -647,4 +655,27 @@ unsafe extern "C" fn collect(user: *mut std::ffi::c_void, data: *const u8, lengt
     unsafe {
         (*user.cast::<Vec<u8>>()).extend_from_slice(std::slice::from_raw_parts(data, length));
     }
+}
+
+#[test]
+fn the_exported_abi_migrates_a_document() {
+    let exports = __soundor_controller_exports::exports();
+    let mut out = Vec::<u8>::new();
+    let writer = soundor::ffi::controller::SoundorWriter {
+        user: (&mut out as *mut Vec<u8>).cast(),
+        write: Some(collect),
+    };
+    let document = br#"{"version":1,"parameters":{"level":0.5}}"#;
+    // SAFETY: the document is valid for its length.
+    let status = unsafe { (exports.migrate)(1, document.as_ptr(), document.len(), writer) };
+    assert_eq!(status, 0);
+    assert_eq!(
+        String::from_utf8(out.clone()).unwrap(),
+        r#"{"version":1,"parameters":{"gain":0.5}}"#
+    );
+    out.clear();
+    // SAFETY: as above.
+    let status = unsafe { (exports.migrate)(1, b"[]".as_ptr(), 2, writer) };
+    assert_eq!(status, soundor::ffi::controller::status::FAILED);
+    assert!(!out.is_empty());
 }

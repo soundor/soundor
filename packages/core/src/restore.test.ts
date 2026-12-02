@@ -205,10 +205,56 @@ describe('documents', () => {
   it('ignores envelope keys a later version added and reads absent members as empty', () => {
     expect(
       readSnapshot('{"version":1,"written":"2027","parameters":{"on":true}}'),
-    ).toEqual({ version: 1, parameters: { on: true }, state: {} });
+    ).toEqual({ version: 1, schema: 1, parameters: { on: true }, state: {} });
     expect(() => readSnapshot('{"version":2}')).toThrow(TypeError);
     expect(() => readSnapshot('{"version":1,"state":[]}')).toThrow(TypeError);
     expect(() => readSnapshot('[]')).toThrow(TypeError);
+  });
+
+  it('reads the schema version a document was written with: 1 without one', () => {
+    expect(readSnapshot('{"version":1,"schema":3}').schema).toBe(3);
+    expect(readSnapshot('{"version":1}').schema).toBe(1);
+    for (const schema of ['0', '1.5', '"2"', 'null'])
+      expect(() => readSnapshot(`{"version":1,"schema":${schema}}`)).toThrow(
+        TypeError,
+      );
+  });
+
+  it('reports the versions, a newer document and what the runtime did', () => {
+    const newer = restoreSnapshot(
+      readSnapshot('{"version":1,"schema":3,"parameters":{},"state":{}}'),
+      [],
+      schema,
+      { currentVersion: 2, preserved: true },
+    ).report;
+    expect(newer).toMatchObject({
+      savedVersion: 3,
+      currentVersion: 2,
+      newer: true,
+      migrated: false,
+      preserved: true,
+    });
+    expect(newer).not.toHaveProperty('migrationError');
+    const migrated = restoreSnapshot(
+      readSnapshot('{"version":1,"parameters":{},"state":{}}'),
+      [],
+      schema,
+      { currentVersion: 2, migrated: true },
+    ).report;
+    expect(migrated).toMatchObject({
+      savedVersion: 1,
+      newer: false,
+      migrated: true,
+      preserved: false,
+    });
+    const failed = restoreSnapshot(readSnapshot('{"version":1}'), [], schema, {
+      currentVersion: 2,
+      migrationError: 'panicked: no band',
+    }).report;
+    expect(failed).toMatchObject({
+      migrated: false,
+      migrationError: 'panicked: no band',
+    });
   });
 
   it('hands the report to onRestored listeners and keeps the last one', () => {

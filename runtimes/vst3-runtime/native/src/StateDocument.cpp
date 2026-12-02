@@ -1,5 +1,6 @@
 #include "StateDocument.h"
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
@@ -32,6 +33,7 @@ namespace soundor::vst3
         }
         auto document = json::Value::object();
         document.set("version", json::Value::integer(1));
+        document.set("schema", json::Value::unsignedInteger(plugin.schemaVersion));
         document.set("parameters", std::move(values));
         document.set("state", schema.write(state));
         auto text = json::write(document);
@@ -49,26 +51,68 @@ namespace soundor::vst3
         return out;
     }
 
-    StateDocument readStateDocument(const Plugin& plugin, const StateSchema& schema, std::string_view text)
+    std::uint32_t documentSchema(const json::Value& document)
     {
-        if (text.empty() || text.size() > maxSnapshotBytes)
-            throw std::invalid_argument("invalid Soundor snapshot size");
-        json::Value document;
-        try
+        const auto* stamp = document.find("schema");
+        if (stamp == nullptr)
+            return 1;
+        constexpr double largest = 9007199254740991.0; // the largest integer a JavaScript number holds
+        const double value = stamp->isNumber() ? stamp->asNumber() : 0;
+        if (! stamp->isNumber() || ! std::isfinite(value) || std::trunc(value) != value || value < 1 || value > largest)
+            throw std::invalid_argument("invalid Soundor snapshot schema version");
+        // Any version beyond the plugin's is newer: one past 32 bits is too.
+        return static_cast<std::uint32_t>(std::min(value, 4294967295.0));
+    }
+
+    namespace
+    {
+        json::Value parseDocument(std::string_view text)
         {
-            document = json::parse(text);
+            if (text.empty() || text.size() > maxSnapshotBytes)
+                throw std::invalid_argument("invalid Soundor snapshot size");
+            json::Value document;
+            try
+            {
+                document = json::parse(text);
+            }
+            catch (const json::Error& error)
+            {
+                throw std::invalid_argument(std::string("invalid Soundor snapshot: ") + error.what());
+            }
+            if (! document.isObject())
+                throw std::invalid_argument("invalid Soundor snapshot: expected an object");
+            const auto* version = document.find("version");
+            if (version == nullptr || version->asInt64() != 1)
+                throw std::invalid_argument("unsupported Soundor snapshot version");
+            return document;
         }
-        catch (const json::Error& error)
-        {
-            throw std::invalid_argument(std::string("invalid Soundor snapshot: ") + error.what());
-        }
-        if (! document.isObject())
-            throw std::invalid_argument("invalid Soundor snapshot: expected an object");
-        const auto* version = document.find("version");
-        if (version == nullptr || version->asInt64() != 1)
-            throw std::invalid_argument("unsupported Soundor snapshot version");
+    } // namespace
+
+    StateDocument readStateDocument(const Plugin& plugin, const StateSchema& schema, std::string_view text,
+                                    const Migrate& migrate)
+    {
+        auto document = parseDocument(text);
         auto out = defaultStateDocument(plugin, schema);
         auto& report = out.report;
+        report.savedVersion = documentSchema(document);
+        report.currentVersion = plugin.schemaVersion;
+        report.preserved = report.savedVersion > report.currentVersion;
+        if (report.savedVersion < report.currentVersion && migrate)
+        {
+            auto migration = migrate(report.savedVersion, text);
+            if (migration.outcome == processor::Migration::Outcome::Failed)
+                report.migrationError = std::move(migration.text);
+            else if (migration.outcome == processor::Migration::Outcome::Migrated)
+                try
+                {
+                    document = parseDocument(migration.text);
+                    report.migrated = true;
+                }
+                catch (const std::invalid_argument& error)
+                {
+                    report.migrationError = std::string("migrate returned no Soundor document: ") + error.what();
+                }
+        }
         const auto* saved = document.find("parameters");
         if (saved != nullptr && ! saved->isObject())
             throw std::invalid_argument("parameters: expected an object");

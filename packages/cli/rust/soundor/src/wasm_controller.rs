@@ -217,3 +217,44 @@ pub fn instance_descriptor() -> &'static [u8] {
 pub fn descriptor() -> &'static [u8] {
     DESCRIPTOR
 }
+
+thread_local! {
+    // A migration's document in, and its result out: the browser calls one
+    // export at a time, on one thread.
+    static MIGRATION: std::cell::RefCell<(Vec<u8>, Vec<u8>)> = const {
+        std::cell::RefCell::new((Vec::new(), Vec::new()))
+    };
+}
+
+/// Room for a migration's document of `length` bytes.
+pub fn migration_input(length: usize) -> *mut u8 {
+    MIGRATION.with_borrow_mut(|(input, _)| {
+        input.resize(length, 0);
+        input.as_mut_ptr()
+    })
+}
+
+/// The last migration's output: its pointer and length.
+pub fn migration_output() -> (*const u8, usize) {
+    MIGRATION.with_borrow(|(_, output)| (output.as_ptr(), output.len()))
+}
+
+/// Migrates the input document, written with schema `from`.
+pub fn migrate(migrate: Option<fn(u32, &mut crate::Document)>, from: u32) -> i32 {
+    let Some(migrate) = migrate else {
+        return crate::controller_ffi::status::ABSENT;
+    };
+    MIGRATION.with_borrow_mut(|(input, output)| {
+        let text = String::from_utf8_lossy(input).into_owned();
+        match crate::document::run(migrate, from, &text) {
+            Ok(migrated) => {
+                *output = migrated.into_bytes();
+                crate::controller_ffi::status::OK
+            }
+            Err(message) => {
+                *output = message.into_bytes();
+                crate::controller_ffi::status::FAILED
+            }
+        }
+    })
+}

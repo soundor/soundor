@@ -317,13 +317,13 @@ schema: {
 },
 ```
 
-| Field             | Meaning                                                                                                          |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `version`         | The schema's version, an integer from 1 (the default). Every saved document carries the one it was written with. |
-| `types`           | The structs and enums the state uses, as `native.types` declares them.                                           |
-| `parameterGroups` | Host-visible parameter groups, by key.                                                                           |
-| `parameters`      | The parameters, by id.                                                                                           |
-| `state`           | The [persistent state](#persistent-state), by field.                                                             |
+| Field             | Meaning                                                                                                                                                        |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version`         | The schema's version, an integer from 1 (the default). Every saved document carries the one it was written with: see [Schema versions](/docs/schema-versions). |
+| `types`           | The structs and enums the state uses, as `native.types` declares them.                                                                                         |
+| `parameterGroups` | Host-visible parameter groups, by key.                                                                                                                         |
+| `parameters`      | The parameters, by id.                                                                                                                                         |
+| `state`           | The [persistent state](#persistent-state), by field.                                                                                                           |
 
 `schema.types` and `native.types` are one namespace: a name is declared once.
 Native methods, events and streams may use the schema's types; the state, and

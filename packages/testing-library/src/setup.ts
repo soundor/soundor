@@ -4,7 +4,7 @@ import {
   type EditorSize,
   type HostSnapshot,
   type RestoreReport,
-  type SoundorSnapshot,
+  type SoundorDocument,
   type ViewSizeInit,
 } from '@soundor/test-runtime';
 
@@ -30,7 +30,7 @@ export const testParameters = {
  * and check each still restores to what you expect.
  */
 export const testState = {
-  restore(document: string | SoundorSnapshot): RestoreReport {
+  restore(document: string | SoundorDocument): RestoreReport {
     return getTestRuntime().restoreSnapshot(document);
   },
 };

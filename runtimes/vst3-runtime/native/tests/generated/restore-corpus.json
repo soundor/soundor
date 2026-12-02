@@ -9,6 +9,7 @@
    "url": "",
    "email": "",
    "version": "0.1.0",
+   "schemaVersion": 1,
    "copyright": "",
    "subcategories": "Fx",
    "processorCid": "0102030405060708090A0B0C0D0E0F10",
@@ -2473,6 +2474,11 @@
     "title": "\"Mine\""
    },
    "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
     "replaced": [],
     "ignored": []
    }
@@ -2500,6 +2506,11 @@
     "title": "\"Init\""
    },
    "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
     "replaced": [
      {
       "path": "parameters.gain",
@@ -2588,6 +2599,11 @@
     "title": "\"Mine\""
    },
    "report": {
+    "savedVersion": 2,
+    "currentVersion": 1,
+    "newer": true,
+    "migrated": false,
+    "preserved": true,
     "replaced": [],
     "ignored": [
      "parameters.width",
@@ -2618,6 +2634,11 @@
     "title": "\"Mine\""
    },
    "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
     "replaced": [
      {
       "path": "parameters.gain",
@@ -2666,6 +2687,11 @@
     "title": "\"Mine\""
    },
    "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
     "replaced": [
      {
       "path": "parameters.detune",
@@ -2706,6 +2732,11 @@
     "title": "\"Mine\""
    },
    "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
     "replaced": [
      {
       "path": "state.bands[1].shape",
@@ -2753,6 +2784,11 @@
     "title": "\"Mine\""
    },
    "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
     "replaced": [
      {
       "path": "state.bands[0].gain",
@@ -2809,6 +2845,11 @@
     "title": "\"Mine\""
    },
    "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
     "replaced": [
      {
       "path": "state.count",
@@ -2857,6 +2898,11 @@
     "title": "\"Mine\""
    },
    "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
     "replaced": [
      {
       "path": "state.count",
@@ -2893,6 +2939,11 @@
     "title": "\"Mine\""
    },
    "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
     "replaced": [
      {
       "path": "state.offset",
@@ -2929,6 +2980,11 @@
     "title": "\"Mine\""
    },
    "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
     "replaced": [
      {
       "path": "state.offset",
@@ -2965,6 +3021,11 @@
     "title": "\"Mine\""
    },
    "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
     "replaced": [
      {
       "path": "state.offset",
@@ -3001,6 +3062,11 @@
     "title": "\"Mine\""
    },
    "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
     "replaced": [
      {
       "path": "state.pattern",
@@ -3033,6 +3099,11 @@
     "title": "\"Init\""
    },
    "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
     "replaced": [
      {
       "path": "state.bands",
@@ -3081,6 +3152,11 @@
     "title": "\"Init\""
    },
    "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
     "replaced": [
      {
       "path": "state.title",
@@ -3089,6 +3165,87 @@
     ],
     "ignored": []
    }
+  },
+  {
+   "name": "a document a newer schema wrote",
+   "document": "{\"version\":1,\"schema\":2,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"added\":1}}",
+   "parameters": [
+    1.5,
+    -0.75,
+    1,
+    1,
+    0
+   ],
+   "state": {
+    "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
+    "compare": "{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}",
+    "count": "-3",
+    "level": "0.5",
+    "offset": "\"-9223372036854775808\"",
+    "pattern": "[4,5,6]",
+    "precise": "0.1",
+    "seed": "\"18446744073709551615\"",
+    "shape": "\"square\"",
+    "title": "\"Mine\""
+   },
+   "report": {
+    "savedVersion": 2,
+    "currentVersion": 1,
+    "newer": true,
+    "migrated": false,
+    "preserved": true,
+    "replaced": [],
+    "ignored": [
+     "state.added"
+    ]
+   }
+  },
+  {
+   "name": "a document stamped with this schema",
+   "document": "{\"version\":1,\"schema\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}}}",
+   "parameters": [
+    1.5,
+    -0.75,
+    1,
+    1,
+    0
+   ],
+   "state": {
+    "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
+    "compare": "{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}",
+    "count": "-3",
+    "level": "0.5",
+    "offset": "\"-9223372036854775808\"",
+    "pattern": "[4,5,6]",
+    "precise": "0.1",
+    "seed": "\"18446744073709551615\"",
+    "shape": "\"square\"",
+    "title": "\"Mine\""
+   },
+   "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
+    "replaced": [],
+    "ignored": []
+   }
+  },
+  {
+   "name": "a schema version of 0",
+   "document": "{\"version\":1,\"schema\":0}",
+   "refused": true
+  },
+  {
+   "name": "a schema version that is a string",
+   "document": "{\"version\":1,\"schema\":\"2\"}",
+   "refused": true
+  },
+  {
+   "name": "a schema version that is a fraction",
+   "document": "{\"version\":1,\"schema\":1.5}",
+   "refused": true
   },
   {
    "name": "not an object",

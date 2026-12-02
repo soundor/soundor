@@ -144,6 +144,7 @@ describe('webGen', () => {
       'parameters.js',
     ]);
     expect(JSON.parse(files[0]!.contents)).toEqual({
+      schemaVersion: 1,
       midi: { input: false, output: false },
       plugin: {
         id: 'com.example.basic',

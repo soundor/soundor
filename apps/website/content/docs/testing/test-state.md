@@ -4,7 +4,7 @@ description: 'Restores a saved project in a test, as the host would, and returns
 ---
 
 ```ts
-testState.restore(document: string | SoundorSnapshot): RestoreReport;
+testState.restore(document: string | SoundorDocument): RestoreReport;
 ```
 
 Restores a saved document (its JSON text, or the object) as the host does
@@ -37,3 +37,7 @@ test('restores a 0.1.0 project', async () => {
 - **Not a Soundor document** (not JSON, not an object, another `version`)
   throws, and nothing changes.
 - **History is cleared,** as after a host's restore.
+- **No Rust runs:** a document older than `schema.version` is restored as it
+  is, without the plugin's `migrate`. Test the migration in Rust, and pass
+  this the migrated document (see
+  [Schema versions](/docs/schema-versions#testing)).

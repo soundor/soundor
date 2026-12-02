@@ -197,6 +197,8 @@ export interface RuntimeOptions {
   env?: Readonly<Record<string, string | boolean | number>>;
   /** Persistent schema, supplied by the Vitest plugin. */
   state?: StateSchema;
+  /** The config's `schema.version`, which restored documents are compared with; 1 by default. */
+  schemaVersion?: number;
   plugin?: { id: string; name: string; version?: string };
   environment?: Partial<HostEnvironment>;
   /** Resolved parameters (`resolveConfig(...).parameters`), as the Vitest plugin passes them. */

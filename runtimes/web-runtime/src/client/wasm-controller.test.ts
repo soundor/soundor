@@ -12,6 +12,7 @@ import { webManifest } from '../codegen';
 import { renderParameterBehaviors } from '../parameter-codegen';
 import { createHostContext, type WebHostContext } from './context';
 import type { WebManifest } from './manifest';
+import { loadMigration } from './migration';
 import type { ParameterBehavior } from './parameters';
 import {
   buildFixture,
@@ -22,11 +23,13 @@ import {
 import { WasmController } from './wasm-controller';
 
 let module: WebAssembly.Module;
+let bytes: Uint8Array<ArrayBuffer>;
 let manifest: WebManifest;
 let behaviors: readonly ParameterBehavior[];
 const instances: WasmController[] = [];
 beforeAll(async () => {
-  module = new WebAssembly.Module(buildFixture());
+  bytes = buildFixture();
+  module = new WebAssembly.Module(bytes);
   const config = await parseConfig({
     path: resolve('../../packages/cli/rust/fixture/soundor.config.ts'),
   });
@@ -117,6 +120,21 @@ it("hands each restore's report to the controller's restored()", () => {
     'parameters.removed',
     'state.old',
   ]);
+});
+it("runs the plugin's migrate function from its own instance of the module", async () => {
+  const migrate = await loadMigration(Buffer.from(bytes).toString('base64'));
+  expect(migrate).toBeDefined();
+  expect(
+    JSON.parse(
+      migrate!(1, '{"version":1,"state":{"legacyTags":["a"],"seed":"7"}}'),
+    ),
+  ).toEqual({ version: 1, state: { seed: '7', tags: ['a'] } });
+  expect(() => migrate!(1, '[]')).toThrow('a Soundor document is an object');
+  // A panic aborts the instance, which is used for one hydration only.
+  expect(() => migrate!(1, '{"version":1,"state":{"panic":true}}')).toThrow(
+    'migrate panicked',
+  );
+  expect(await loadMigration(undefined)).toBeUndefined();
 });
 it('encodes enums, nullable values, structs, arrays and binary buffers', () => {
   const a = instance();

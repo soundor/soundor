@@ -30,6 +30,18 @@ ${schema.types.map((t) => '  ' + renderNativeTsType(t, 'export ')).join('\n')}
    * replaced, and what the plugin no longer declares is ignored.
    */
   export interface RestoreReport {
+    /** The schema version the document was written with (1 when it has none). */
+    readonly savedVersion: number;
+    /** The plugin's schema version (\`schema.version\`). */
+    readonly currentVersion: number;
+    /** Written with a newer schema: a project saved by a later release, loaded as far as this one can. */
+    readonly newer: boolean;
+    /** The Rust \`migrate\` function rewrote the document before it was restored. */
+    readonly migrated: boolean;
+    /** Why \`migrate\` failed, when it did: the document was restored as it was. */
+    readonly migrationError?: string;
+    /** Saving returns the document as it was loaded, until the first edit. */
+    readonly preserved: boolean;
     /** Values that were clamped, snapped, rounded, truncated or defaulted, by path (\`state.bands[2].gain\`). */
     readonly replaced: readonly { readonly path: string; readonly reason: RestoreReason }[];
     /** Parameters, state fields and struct members the plugin does not declare, by path. */

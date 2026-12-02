@@ -13,7 +13,7 @@ import {
   restoreSnapshot,
   stateJson,
   type RestoreReport,
-  type SoundorSnapshot,
+  type SoundorDocument,
 } from '@soundor/core/state';
 
 import { version as runtimeVersion } from '../package.json';
@@ -98,6 +98,8 @@ export class TestRuntime {
   readonly parameters: ReturnType<typeof createParameterStore>;
   readonly storage = new MemoryStorage(() => this.assertActive());
   readonly plugin: Readonly<{ id: string; name: string; version: string }>;
+  /** The config's `schema.version`. */
+  readonly schemaVersion: number;
   readonly environment: Readonly<HostEnvironment>;
   readonly env: ReturnType<typeof resolveEnvironment>;
   readonly native: Record<string, (...args: never[]) => unknown>;
@@ -174,15 +176,18 @@ export class TestRuntime {
    * every value computed before any is applied. Returns the report
    * `onRestored` listeners receive.
    */
-  restoreSnapshot(document: string | SoundorSnapshot): RestoreReport {
+  restoreSnapshot(document: string | SoundorDocument): RestoreReport {
     this.assertActive();
     const snapshot = readSnapshot(
       typeof document === 'string' ? document : stateJson(document),
     );
+    // A JavaScript test has no Rust migrate function: an older document is
+    // restored as it is. Test migrations in Rust (soundor::Document).
     const restored = restoreSnapshot(
       snapshot,
       this.parameters.restorable,
       this.state.schema,
+      { currentVersion: this.schemaVersion },
     );
     restored.parameters.forEach((value, index) =>
       setParameterAsHost(this.parameters.list[index]!, value as never),
@@ -193,6 +198,7 @@ export class TestRuntime {
   constructor(options: RuntimeOptions = {}) {
     this.root = new TestNode(this, 'view');
     this.overlayRoot = new TestNode(this, 'view');
+    this.schemaVersion = options.schemaVersion ?? 1;
     this.parameters = createParameterStore(
       options.parameters ?? [],
       this.history,

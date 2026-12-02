@@ -174,6 +174,17 @@ const documents: Record<string, string> = {
     parameters,
     state: { ...current, title: 'a\u0000b' },
   }),
+  'a document a newer schema wrote': document(
+    { parameters, state: { ...current, added: 1 } },
+    { schema: 2 },
+  ),
+  'a document stamped with this schema': document(
+    { parameters, state: current },
+    { schema: 1 },
+  ),
+  'a schema version of 0': '{"version":1,"schema":0}',
+  'a schema version that is a string': '{"version":1,"schema":"2"}',
+  'a schema version that is a fraction': '{"version":1,"schema":1.5}',
   'not an object': '[]',
   'another version': '{"version":2,"parameters":{},"state":{}}',
   'state that is not an object': '{"version":1,"state":[]}',
@@ -219,7 +230,11 @@ export function renderRestoreCorpus(): string {
     } catch {
       return { name, document: text, refused: true };
     }
-    const restored = restoreSnapshot(snapshot, params, schema);
+    // The VST3 component saves a newer schema's document as it was.
+    const restored = restoreSnapshot(snapshot, params, schema, {
+      currentVersion: config.schemaVersion,
+      preserved: snapshot.schema > config.schemaVersion,
+    });
     return {
       name,
       document: text,

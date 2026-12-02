@@ -45,6 +45,14 @@ namespace soundor::vst3
             std::string path;
             std::string reason;
         };
+        // The schema version the document was written with, and the plugin's.
+        std::uint32_t savedVersion = 1;
+        std::uint32_t currentVersion = 1;
+        // The plugin's migrate function rewrote the document first; or why it failed.
+        bool migrated = false;
+        std::optional<std::string> migrationError;
+        // A newer schema's document, which saving returns as it was until the first edit.
+        bool preserved = false;
         std::vector<Replaced> replaced;
         std::vector<std::string> ignored;
 
@@ -52,7 +60,8 @@ namespace soundor::vst3
         {
             replaced.push_back({ std::move(path), std::move(reason) });
         }
-        // {"replaced":[{"path":…,"reason":…}],"ignored":[…]}
+        // {"savedVersion":…,"currentVersion":…,"newer":…,"migrated":…,
+        //  ("migrationError":…,)"preserved":…,"replaced":[{"path":…,"reason":…}],"ignored":[…]}
         [[nodiscard]] json::Value toJson() const;
     };
 

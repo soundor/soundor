@@ -19,10 +19,18 @@
 // ignored; the report says what was replaced and ignored. Envelope keys this
 // version does not know are ignored. Only what is not a Soundor document is
 // refused.
+//
+// A document carries the schema version it was written with ("schema"; 1
+// when absent). One older than the plugin's is first rewritten by the
+// plugin's migrate function, when it has one; one newer is read as far as it
+// can be, and the component saves it as it was until the first edit.
 
 #include "Descriptor.h"
 #include "State.h"
 
+#include <soundor/processor/RustController.h>
+
+#include <functional>
 #include <map>
 #include <span>
 #include <string>
@@ -44,10 +52,21 @@ namespace soundor::vst3
     [[nodiscard]] std::string writeStateDocument(const Plugin& plugin, const StateSchema& schema,
                                                  std::span<const double> parameters,
                                                  const std::map<std::string, std::string>& state);
+    // The plugin's migrate function: a document written with schema `from`,
+    // rewritten (processor::migrateDocument with the linked functions).
+    using Migrate = std::function<processor::Migration(std::uint32_t from, std::string_view document)>;
+
+    // The linked Rust library's migrate function, as readStateDocument takes it.
+    [[nodiscard]] processor::Migration migrateDocument(std::uint32_t from, std::string_view document);
+
+    // The schema version `document` was written with: 1 without one. Throws
+    // std::invalid_argument when it is not an integer from 1.
+    [[nodiscard]] std::uint32_t documentSchema(const json::Value& document);
+
     // Throws std::invalid_argument when `text` is not a Soundor document (not
-    // JSON, not an object, an unknown version, over the size limit).
+    // JSON, not an object, an unknown version or schema, over the size limit).
     [[nodiscard]] StateDocument readStateDocument(const Plugin& plugin, const StateSchema& schema,
-                                                  std::string_view text);
+                                                  std::string_view text, const Migrate& migrate = {});
     // The defaults: every parameter's and field's.
     [[nodiscard]] StateDocument defaultStateDocument(const Plugin& plugin, const StateSchema& schema);
 } // namespace soundor::vst3

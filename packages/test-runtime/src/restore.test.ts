@@ -48,7 +48,7 @@ it('restores a document as far as it fits and reports the rest', () => {
     { gain: 2, active: true },
     { gain: 1, active: false },
   ]);
-  expect(report).toEqual({
+  expect(report).toMatchObject({
     replaced: [
       { path: 'parameters.steps', reason: 'out of range' },
       { path: 'parameters.on', reason: 'missing' },
@@ -65,4 +65,19 @@ it('refuses what is not a Soundor document', () => {
   expect(() => runtime.restoreSnapshot('{"version":3}')).toThrow(TypeError);
   expect(() => runtime.restoreSnapshot('<xml/>')).toThrow(SyntaxError);
   expect(runtime.state.lastRestore()).toBeNull();
+});
+
+it('compares the document with the schema version, without migrating it', () => {
+  const runtime = createTestRuntime({ schemaVersion: 2 });
+  expect(runtime.restoreSnapshot('{"version":1}')).toMatchObject({
+    savedVersion: 1,
+    currentVersion: 2,
+    newer: false,
+    migrated: false,
+  });
+  expect(runtime.restoreSnapshot('{"version":1,"schema":3}')).toMatchObject({
+    savedVersion: 3,
+    newer: true,
+    preserved: false,
+  });
 });

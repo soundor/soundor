@@ -56,4 +56,15 @@ it('infers defaults from native types and validates them at build time', () => {
       },
     },
   });
+  // The state resolves through schema.types only: a native type is none of its.
+  defineSoundorConfig({
+    ...base,
+    schema: {
+      state: {
+        // @ts-expect-error 'Analysis' is declared in native.types
+        last: { type: 'Analysis', default: { peak: 0 } },
+      },
+    },
+    native: { types: { Analysis: { struct: { peak: 'float32' } } } },
+  });
 });

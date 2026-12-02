@@ -176,6 +176,7 @@ export function soundor(options: SoundorOptions = {}): Plugin {
           };
           runtime = {
             plugin: project.plugin,
+            schemaVersion: project.schemaVersion,
             presets: JSON.parse(stateJson(project.presets ?? [])),
             env: project.env,
             parameters,

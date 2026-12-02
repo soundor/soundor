@@ -385,7 +385,7 @@ namespace soundor::vst3
         StateDocument document;
         try
         {
-            document = readStateDocument(definition, stateSchema, text);
+            document = readStateDocument(definition, stateSchema, text, migrateDocument);
         }
         catch (const std::exception& error)
         {

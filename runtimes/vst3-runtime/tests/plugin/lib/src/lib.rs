@@ -92,4 +92,11 @@ impl NativeMethods for PluginController {
     }
 }
 
-soundor::export!(PluginProcessor, PluginController);
+/// Schema 2 renamed the state's `caption` to `label`.
+fn migrate(from: u32, doc: &mut Document) {
+    if from < 2 {
+        doc.rename_state("caption", "label");
+    }
+}
+
+soundor::export!(PluginProcessor, PluginController, migrate);

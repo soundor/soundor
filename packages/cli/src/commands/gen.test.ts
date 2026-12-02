@@ -79,6 +79,7 @@ describe('runGen', () => {
               status: 'created',
             },
             { path: 'rust/soundor/src/controller.rs', status: 'created' },
+            { path: 'rust/soundor/src/document.rs', status: 'created' },
             { path: 'rust/soundor/src/error.rs', status: 'created' },
             { path: 'rust/soundor/src/executor.rs', status: 'created' },
             { path: 'rust/soundor/src/ffi.rs', status: 'created' },

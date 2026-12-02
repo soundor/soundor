@@ -101,9 +101,23 @@ export const MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024;
 export const MAX_STATE_ARRAY_LENGTH = 1 << 20;
 export interface SoundorSnapshot {
   readonly version: 1;
+  /**
+   * The version of the plugin's schema the document was written with
+   * (`schema.version`): 1 for a document without one, as every document
+   * saved before versions were.
+   */
+  readonly schema: number;
   readonly parameters: Readonly<Record<string, unknown>>;
   readonly state: Readonly<Record<string, unknown>>;
 }
+
+/**
+ * A saved snapshot as a document holds it, before reading: a document
+ * written before schema versions has no `schema` (version 1).
+ */
+export type SoundorDocument = Omit<SoundorSnapshot, 'schema'> & {
+  readonly schema?: number;
+};
 
 export function describeState(
   declaration: StateDeclarations = {},
@@ -602,12 +616,17 @@ export function readSnapshot(text: string): SoundorSnapshot {
   if (
     !record(v) ||
     v.version !== 1 ||
+    (v.schema !== undefined &&
+      (typeof v.schema !== 'number' ||
+        !Number.isSafeInteger(v.schema) ||
+        v.schema < 1)) ||
     (v.parameters !== undefined && !record(v.parameters)) ||
     (v.state !== undefined && !record(v.state))
   )
     throw new TypeError('Invalid or unsupported Soundor snapshot');
   return {
     version: 1,
+    schema: (v.schema as number | undefined) ?? 1,
     parameters: (v.parameters as Record<string, unknown> | undefined) ?? {},
     state: (v.state as Record<string, unknown> | undefined) ?? {},
   };
@@ -649,10 +668,37 @@ export interface RestoreReplacement {
  * empty.
  */
 export interface RestoreReport {
+  /** The schema version the document was written with (1 when it has none). */
+  readonly savedVersion: number;
+  /** The plugin's schema version (`schema.version`). */
+  readonly currentVersion: number;
+  /**
+   * The document was written with a newer schema than the plugin's: a
+   * project saved by a later release, loaded as far as this one can.
+   */
+  readonly newer: boolean;
+  /** The plugin's Rust `migrate` function rewrote the document before it was restored. */
+  readonly migrated: boolean;
+  /** Why `migrate` failed, when it did: the document was restored as it was. */
+  readonly migrationError?: string;
+  /**
+   * Saving returns the document as it was loaded, until the first edit, so
+   * that what a newer release wrote survives a save in this one.
+   */
+  readonly preserved: boolean;
   /** Values that were clamped, snapped, rounded, truncated or defaulted. */
   readonly replaced: readonly RestoreReplacement[];
   /** Parameters, state fields and struct members the plugin does not declare, by path. */
   readonly ignored: readonly string[];
+}
+
+/** What a restore knows of versions, besides the values it replaced and ignored. */
+export interface RestoreVersions {
+  readonly savedVersion: number;
+  readonly currentVersion: number;
+  readonly migrated?: boolean;
+  readonly migrationError?: string;
+  readonly preserved?: boolean;
 }
 
 /** A report being built: a restore's steps add to it. */
@@ -666,8 +712,19 @@ export function restoreLog(): RestoreLog {
 }
 
 /** The finished, frozen report. */
-export function restoreReport(log: RestoreLog): RestoreReport {
+export function restoreReport(
+  log: RestoreLog,
+  versions: RestoreVersions = { savedVersion: 1, currentVersion: 1 },
+): RestoreReport {
   return Object.freeze({
+    savedVersion: versions.savedVersion,
+    currentVersion: versions.currentVersion,
+    newer: versions.savedVersion > versions.currentVersion,
+    migrated: versions.migrated === true,
+    ...(versions.migrationError === undefined
+      ? {}
+      : { migrationError: versions.migrationError }),
+    preserved: versions.preserved === true,
     replaced: Object.freeze(
       log.replaced.map((entry) => Object.freeze({ ...entry })),
     ),
@@ -940,12 +997,16 @@ export function zeroValue(schema: StateSchema, type: NativeType): unknown {
 /**
  * Restores a document's values without applying them: the parameters' (in
  * `parameters`' order) and the state's, with the report of what was
- * replaced and ignored. Throws only for state over the resource limits.
+ * replaced and ignored. `versions` says what the runtime did before (a
+ * migration) and does after (preserving a newer document); the document's
+ * own version is `snapshot.schema`. Throws only for state over the resource
+ * limits.
  */
 export function restoreSnapshot(
   snapshot: SoundorSnapshot,
   parameters: readonly RestorableParameter[],
   schema: StateSchema,
+  versions: Omit<RestoreVersions, 'savedVersion'> = { currentVersion: 1 },
 ): {
   readonly parameters: unknown[];
   readonly state: Record<string, unknown>;
@@ -954,11 +1015,23 @@ export function restoreSnapshot(
   const log = restoreLog();
   const values = restoreParameters(snapshot.parameters, parameters, log);
   const state = restoreState(schema, snapshot.state, log);
-  return { parameters: values, state, report: restoreReport(log) };
+  return {
+    parameters: values,
+    state,
+    report: restoreReport(log, { ...versions, savedVersion: snapshot.schema }),
+  };
 }
 
-/** A report with nothing replaced or ignored. */
-export const CLEAN_RESTORE: RestoreReport = restoreReport(restoreLog());
+/** A report with nothing replaced or ignored, of a document of schema `version`. */
+export function cleanRestore(version = 1): RestoreReport {
+  return restoreReport(restoreLog(), {
+    savedVersion: version,
+    currentVersion: version,
+  });
+}
+
+/** A report with nothing replaced or ignored, of schema 1. */
+export const CLEAN_RESTORE: RestoreReport = cleanRestore();
 
 export interface StateCell<T = unknown> {
   get(): T;

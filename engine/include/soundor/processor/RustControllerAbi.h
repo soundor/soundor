@@ -41,6 +41,8 @@ extern "C"
         // A call during one of the controller's own calls.
         SOUNDOR_CONTROLLER_REENTRANT = 4,
         SOUNDOR_CONTROLLER_SHUT_DOWN = 5,
+        // soundor_controller_migrate: the plugin has no migrate function.
+        SOUNDOR_CONTROLLER_ABSENT = 6,
     };
 
     // What soundor_controller_run did.
@@ -126,4 +128,10 @@ extern "C"
     // receives. A soundor_controller_call status; a failure's message written.
     std::int32_t soundor_controller_restored(void* handle, const std::uint8_t* report, std::size_t length,
                                              SoundorWriter error);
+    // A saved document written with schema version `from`, rewritten by the
+    // plugin's migrate function (`export!(..., migrate)`): OK with its JSON
+    // written to `out`, FAILED with the reason, or ABSENT without one. No
+    // controller instance is needed: the processor calls it too.
+    std::int32_t soundor_controller_migrate(std::uint32_t from, const std::uint8_t* document, std::size_t length,
+                                            SoundorWriter out);
 }

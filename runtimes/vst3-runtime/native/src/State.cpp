@@ -245,8 +245,18 @@ namespace soundor::vst3
         paths.reserve(ignored.size());
         for (const auto& path : ignored)
             paths.push_back(json::Value::string(path));
-        return json::Value::object({ { "replaced", json::Value::array(std::move(values)) },
-                                     { "ignored", json::Value::array(std::move(paths)) } });
+        std::vector<json::Value::Member> out {
+            { "savedVersion", json::Value::unsignedInteger(savedVersion) },
+            { "currentVersion", json::Value::unsignedInteger(currentVersion) },
+            { "newer", json::Value::boolean(savedVersion > currentVersion) },
+            { "migrated", json::Value::boolean(migrated) },
+        };
+        if (migrationError)
+            out.emplace_back("migrationError", json::Value::string(*migrationError));
+        out.emplace_back("preserved", json::Value::boolean(preserved));
+        out.emplace_back("replaced", json::Value::array(std::move(values)));
+        out.emplace_back("ignored", json::Value::array(std::move(paths)));
+        return json::Value::object(std::move(out));
     }
 
     json::Value StateSchema::zero(const json::Value& type) const

@@ -46,5 +46,6 @@ export { setParameterAsHost } from './parameters';
 export type {
   RestoreReason,
   RestoreReport,
+  SoundorDocument,
   SoundorSnapshot,
 } from '@soundor/core/state';

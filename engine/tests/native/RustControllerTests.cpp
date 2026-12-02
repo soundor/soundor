@@ -454,6 +454,33 @@ TEST_SUITE("Rust controller")
         CHECK(incomplete.error().find("missing a function") != std::string::npos);
     }
 
+    TEST_CASE("a saved document is migrated by the plugin's function, without a controller")
+    {
+        processor::RustControllerFunctions functions;
+        CHECK(processor::migrateDocument(functions, 1, "{}").outcome == processor::Migration::Outcome::Absent);
+        functions.migrate = [](std::uint32_t from, const std::uint8_t* document, std::size_t length,
+                               SoundorWriter out) -> std::int32_t
+        {
+            const std::string text(reinterpret_cast<const char*>(document), length);
+            if (from == 9)
+                return SOUNDOR_CONTROLLER_ABSENT;
+            if (text == "[]")
+            {
+                send(out, "a Soundor document is an object");
+                return SOUNDOR_CONTROLLER_FAILED;
+            }
+            send(out, "{\"from\":" + std::to_string(from) + "}");
+            return SOUNDOR_CONTROLLER_OK;
+        };
+        const auto migrated = processor::migrateDocument(functions, 1, "{}");
+        CHECK(migrated.outcome == processor::Migration::Outcome::Migrated);
+        CHECK(migrated.text == R"({"from":1})");
+        const auto failed = processor::migrateDocument(functions, 1, "[]");
+        CHECK(failed.outcome == processor::Migration::Outcome::Failed);
+        CHECK(failed.text == "a Soundor document is an object");
+        CHECK(processor::migrateDocument(functions, 9, "{}").outcome == processor::Migration::Outcome::Absent);
+    }
+
     TEST_CASE("a restore's report reaches the controller")
     {
         exported() = {};

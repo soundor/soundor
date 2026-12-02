@@ -219,6 +219,7 @@ namespace soundor::vst3
             auto state = schema.read(&received, report);
             if (! report.replaced.empty() || ! report.ignored.empty())
                 throw std::invalid_argument("the values do not match the state's declarations");
+            edited.store(true, std::memory_order_relaxed);
             applyState(state);
         }
         catch (const std::exception& error)
@@ -470,7 +471,10 @@ namespace soundor::vst3
             if (queue->getPoint(points - 1, offset, normalized) != kResultOk)
                 continue;
             const double plain = definition.toValue(*index, std::clamp(normalized, 0.0, 1.0));
-            values[*index].store(plain, std::memory_order_relaxed);
+            // A change ends a preserved document's life: getState writes the
+            // values from then on.
+            if (values[*index].exchange(plain, std::memory_order_relaxed) != plain)
+                edited.store(true, std::memory_order_relaxed);
         }
     }
 
@@ -821,6 +825,11 @@ namespace soundor::vst3
         return kResultOk;
     }
 
+    processor::Migration migrateDocument(std::uint32_t from, std::string_view document)
+    {
+        return processor::migrateDocument(processor::linkedRustController(), from, document);
+    }
+
     void Processor::applyState(const std::map<std::string, std::string>& state)
     {
         const std::lock_guard guard(stateLock);
@@ -834,10 +843,15 @@ namespace soundor::vst3
         const auto text = readAll(state);
         try
         {
-            const auto document = readStateDocument(definition, schema, text);
+            const auto document = readStateDocument(definition, schema, text, migrateDocument);
             for (std::size_t i = 0; i < document.parameters.size(); ++i)
                 values[i].store(definition.constrain(i, document.parameters[i]), std::memory_order_relaxed);
             applyState(document.state);
+            // A newer schema's document is saved as it was until the first
+            // edit, so that a newer release's data survives a save here.
+            const std::lock_guard guard(stateLock);
+            preserved = document.report.preserved ? text : std::string();
+            edited.store(false, std::memory_order_relaxed);
         }
         catch (const std::exception& error)
         {
@@ -858,7 +872,9 @@ namespace soundor::vst3
         try
         {
             const std::lock_guard guard(stateLock);
-            text = writeStateDocument(definition, schema, plain, stateValues);
+            text = ! preserved.empty() && ! edited.load(std::memory_order_relaxed)
+                       ? preserved
+                       : writeStateDocument(definition, schema, plain, stateValues);
         }
         catch (const std::exception& error)
         {
