@@ -17,16 +17,16 @@ import { defineSoundorConfig } from '@soundor/config';
 
 export default defineSoundorConfig({
   plugin: { id: 'com.acme.equalizer', name: 'Equalizer' },
-  runtimes: [], // add your runtime factories
-  native: {
+  runtimes: [],
+  schema: {
     types: {
       Band: { struct: { frequency: 'float32', gain: 'float32', q: 'float32' } },
     },
-  },
-  state: {
-    selectedPreset: { type: 'string?', default: null },
-    enabled: { type: 'boolean', default: true },
-    bands: { type: 'Band[]', default: [] },
+    state: {
+      selectedPreset: { type: 'string?', default: null },
+      enabled: { type: 'boolean', default: true },
+      bands: { type: 'Band[]', default: [] },
+    },
   },
 });
 ```
@@ -54,9 +54,11 @@ a field that is part of the sound but cannot be a fixed set of parameters,
 such as a step pattern, a curve or a table:
 
 ```ts
-state: {
-  zoom: { type: 'float32', default: 1 }, // the editor's view: not in presets
-  pattern: { type: 'int32[]', default: [], audio: true, maxLength: 16, preset: true },
+schema: {
+  state: {
+    zoom: { type: 'float32', default: 1 }, // the editor's view: not in presets
+    pattern: { type: 'int32[]', default: [], audio: true, maxLength: 16, preset: true },
+  },
 },
 ```
 
@@ -75,10 +77,12 @@ and native code as before.
 `ctx.state.selected_tab` is a compile error.
 
 ```ts
-state: {
-  selectedTab: { type: 'int32', default: 0 }, // the UI's own
-  processingMode: { type: 'int32', default: 0, audio: true },
-  pattern: { type: 'int32[]', default: [60, 64, 67], audio: true, maxLength: 128 },
+schema: {
+  state: {
+    selectedTab: { type: 'int32', default: 0 }, // the UI's own
+    processingMode: { type: 'int32', default: 0, audio: true },
+    pattern: { type: 'int32[]', default: [60, 64, 67], audio: true, maxLength: 128 },
+  },
 },
 ```
 

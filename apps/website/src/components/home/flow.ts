@@ -25,13 +25,15 @@ import { webRuntime } from '@soundor/web-runtime';
 export default defineSoundorConfig({
   plugin: { id: 'com.example.plugin', name: 'My Plugin' },
   runtimes: [vst3Runtime(), webRuntime()],
-  parameters: {
-    gain: {
-      type: 'float32',
-      label: 'Gain',
-      min: 0,
-      max: 1,
-      default: 0.5,
+  schema: {
+    parameters: {
+      gain: {
+        type: 'float32',
+        label: 'Gain',
+        min: 0,
+        max: 1,
+        default: 0.5,
+      },
     },
   },
 });`,

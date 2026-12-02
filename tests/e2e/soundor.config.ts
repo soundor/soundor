@@ -33,29 +33,31 @@ export default defineSoundorConfig({
     resizable: true,
   },
   runtimes: [vst3Runtime(), webRuntime({ inputs: './web/inputs.ts' })],
-  parameters: {
-    gain: { type: 'float32', label: 'Gain', min: 0, max: 2, default: 1 },
-    mode: {
-      type: 'choice',
-      label: 'Mode',
-      options: [
-        { value: 'clean', label: 'Clean' },
-        { value: 'invert', label: 'Invert' },
-      ],
-      default: 'clean',
+  schema: {
+    parameters: {
+      gain: { type: 'float32', label: 'Gain', min: 0, max: 2, default: 1 },
+      mode: {
+        type: 'choice',
+        label: 'Mode',
+        options: [
+          { value: 'clean', label: 'Clean' },
+          { value: 'invert', label: 'Invert' },
+        ],
+        default: 'clean',
+      },
+      bypass: {
+        type: 'boolean',
+        label: 'Bypass',
+        default: false,
+        role: 'bypass',
+      },
     },
-    bypass: {
-      type: 'boolean',
-      label: 'Bypass',
-      default: false,
-      role: 'bypass',
+    // `note` is the UI's, saved with the session; `level` the processor's too.
+    // Both are in presets, which carry no state otherwise.
+    state: {
+      note: { type: 'string', default: '', preset: true },
+      level: { type: 'float32', default: 1, audio: true, preset: true },
     },
-  },
-  // `note` is the UI's, saved with the session; `level` the processor's too.
-  // Both are in presets, which carry no state otherwise.
-  state: {
-    note: { type: 'string', default: '', preset: true },
-    level: { type: 'float32', default: 1, audio: true, preset: true },
   },
   presets: [
     { id: 'unity', name: 'Unity' },

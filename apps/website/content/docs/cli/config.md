@@ -21,7 +21,9 @@ import { defineSoundorConfig } from '@soundor/config';
 export default defineSoundorConfig({
   plugin: { id: 'com.acme.reverb', name: 'Acme Reverb' },
   runtimes: [],
-  parameters: {},
+  schema: {
+    parameters: {},
+  },
 });
 ```
 
@@ -138,19 +140,6 @@ Latency and tail declarations are native host metadata; the browser has no
 corresponding plugin-host reporting mechanism. A browser may mix plugin output
 into the device's speaker arrangement.
 
-### Parameter groups and bypass
-
-`parameterGroups` declares groups by stable key, each with a `label`.
-A parameter's optional `group` references that key. The VST3 runtime makes them
-VST3 units; the Web host groups its parameter controls. Grouping may change the
-host's flattened parameter order; saved parameter identities remain their keys.
-`parameter.info.group` exposes the group key in every runtime.
-
-A single writable boolean parameter may declare `role: 'bypass'`. The VST3 runtime exposes
-it as VST3's bypass parameter, and `parameter.info.role` reports the role.
-The declaration identifies the parameter; implement bypass audio processing,
-transitions, latency handling, and tails in DSP.
-
 ### `presets`
 
 An optional list of factory presets, each with a stable `id`, display `name`,
@@ -191,7 +180,9 @@ export default defineSoundorConfig({
     resizable: true,
   },
   runtimes: [vst3Runtime(), webRuntime()],
-  parameters: {},
+  schema: {
+    parameters: {},
+  },
 });
 ```
 
@@ -303,7 +294,48 @@ beyond it to fill. `fit` is only allowed with `resizable: true`, and
 `keepAspectRatio` with `resize: 'scale'`: the config's types reject them
 elsewhere, and so does validation of a config that is not type-checked.
 
-### `parameters`
+### `schema`
+
+What a saved document (a project, a host preset) depends on: the parameters,
+the persistent state, the types the state uses, and the version of their
+shape. Changing anything here is the signal to think about the documents
+earlier releases saved: see [Snapshot compatibility](/docs/api/state#snapshot-compatibility).
+
+```ts
+schema: {
+  version: 2, // an integer; 1 if omitted
+  types: {
+    Band: { struct: { frequency: 'float32', gain: 'float32' } },
+  },
+  parameterGroups: { output: { label: 'Output' } },
+  parameters: {
+    gain: { type: 'float32', min: -24, max: 24, default: 0, group: 'output' },
+  },
+  state: {
+    bands: { type: 'Band[]', default: [] },
+  },
+},
+```
+
+| Field             | Meaning                                                                                                          |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `version`         | The schema's version, an integer from 1 (the default). Every saved document carries the one it was written with. |
+| `types`           | The structs and enums the state uses, as `native.types` declares them.                                           |
+| `parameterGroups` | Host-visible parameter groups, by key.                                                                           |
+| `parameters`      | The parameters, by id.                                                                                           |
+| `state`           | The [persistent state](#persistent-state), by field.                                                             |
+
+`schema.types` and `native.types` are one namespace: a name is declared once.
+Native methods, events and streams may use the schema's types; the state, and
+the schema's types themselves, may only use `schema.types`, so saved data
+never depends on a type outside the versioned schema. A state field that uses a
+type declared in `native.types` is an error that says to move it. Moving a type
+from `native.types` to `schema.types` is always safe: it was not saved before.
+
+`parameters`, `parameterGroups` and `state` at the config's top level, where
+they were before `schema`, are errors naming their place in `schema`.
+
+#### `schema.parameters`
 
 The plugin's parameters, by id: the key is the stable identity hosts store in
 sessions and automation, so never rename one after release.
@@ -349,6 +381,19 @@ Loading the config checks each parameter and reports every problem with its
 path, custom mappings and `format`/`parse` round trips included. See
 [Parameters](/docs/parameters) for what each field does.
 
+#### Parameter groups and bypass
+
+`schema.parameterGroups` declares groups by stable key, each with a `label`.
+A parameter's optional `group` references that key. The VST3 runtime makes them
+VST3 units; the Web host groups its parameter controls. Grouping may change the
+host's flattened parameter order; saved parameter identities remain their keys.
+`parameter.info.group` exposes the group key in every runtime.
+
+A single writable boolean parameter may declare `role: 'bypass'`. The VST3 runtime exposes
+it as VST3's bypass parameter, and `parameter.info.role` reports the role.
+The declaration identifies the parameter; implement bypass audio processing,
+transitions, latency handling, and tails in DSP.
+
 ### `native`
 
 The plugin's typed native API, implemented by the plugin's
@@ -380,6 +425,10 @@ const { rms } = analyze(samples);
 const preset = await loadPreset('/presets/warm.json'); // Preset | null
 setSolo(null);
 ```
+
+`native.types` declares the types only methods, events and streams use. They
+may also use [`schema.types`](#schema), the types the state uses, which share
+one namespace with them.
 
 Methods take positional arguments in the order declared and return `returns`
 (default `void`); `async: true` methods return a `Promise`. The types say what
@@ -583,9 +632,9 @@ calling `parseConfig({ path })`.
 
 ## Persistent state
 
-The optional top-level `state` section declares typed application data persisted
-with the plugin, independently of its editor. Types reuse `native.types`; every
-field requires a validated default. A field may set `audio: true` for the Rust
+The optional `schema.state` section declares typed application data persisted
+with the plugin, independently of its editor. Its types are `schema.types`'s
+and the built-in ones; every field requires a validated default. A field may set `audio: true` for the Rust
 audio processor to read it (`ctx.state`), `preset: true` for
 [presets](/docs/api/presets) to carry it (state is out of them by default),
 and an array a `maxLength`, which an audio array requires. See [`soundor:state`](/docs/api/state) for

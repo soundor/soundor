@@ -27,53 +27,57 @@ export default defineSoundorConfig({
     defaultLayout: 'stereo',
     defaultBuses: { sidechain: 'disabled' },
   },
-  parameters: {
-    gain: { type: 'float32', label: 'Gain', min: 0, max: 2, default: 1 },
-    bypass: { type: 'boolean', label: 'Bypass', default: false },
-    mode: {
-      type: 'choice',
-      label: 'Mode',
-      options: [
-        { value: 'clean', label: 'Clean' },
-        { value: 'warm', label: 'Warm' },
-        { value: 'hard-clip', label: 'Hard clip' },
-      ],
-      default: 'warm',
+  schema: {
+    types: {
+      Curve: { enum: ['linear', 'ease-in'] },
     },
-    steps: { type: 'int32', label: 'Steps', min: -4, max: 4, default: 0 },
-    peak: {
-      type: 'float32',
-      label: 'Peak',
-      min: -96,
-      max: 0,
-      default: -96,
-      access: 'readOnly',
+    parameters: {
+      gain: { type: 'float32', label: 'Gain', min: 0, max: 2, default: 1 },
+      bypass: { type: 'boolean', label: 'Bypass', default: false },
+      mode: {
+        type: 'choice',
+        label: 'Mode',
+        options: [
+          { value: 'clean', label: 'Clean' },
+          { value: 'warm', label: 'Warm' },
+          { value: 'hard-clip', label: 'Hard clip' },
+        ],
+        default: 'warm',
+      },
+      steps: { type: 'int32', label: 'Steps', min: -4, max: 4, default: 0 },
+      peak: {
+        type: 'float32',
+        label: 'Peak',
+        min: -96,
+        max: 0,
+        default: -96,
+        access: 'readOnly',
+      },
     },
-  },
-  state: {
-    // UI-only: not in the processing's StateSnapshot.
-    selectedTab: { type: 'int32', default: 0 },
-    processingMode: { type: 'int32', default: 1, audio: true },
-    enabled: { type: 'boolean', default: true, audio: true },
-    depth: { type: 'float64', default: 0.25, audio: true },
-    seed: { type: 'uint64', default: 7n, audio: true },
-    pattern: {
-      type: 'int32[]',
-      default: [60, 64, 67],
-      audio: true,
-      maxLength: 8,
+    state: {
+      // UI-only: not in the processing's StateSnapshot.
+      selectedTab: { type: 'int32', default: 0 },
+      processingMode: { type: 'int32', default: 1, audio: true },
+      enabled: { type: 'boolean', default: true, audio: true },
+      depth: { type: 'float64', default: 0.25, audio: true },
+      seed: { type: 'uint64', default: 7n, audio: true },
+      pattern: {
+        type: 'int32[]',
+        default: [60, 64, 67],
+        audio: true,
+        maxLength: 8,
+      },
+      weights: { type: 'float32[]', default: [], audio: true, maxLength: 3 },
+      selectedPreset: { type: 'string?', default: null },
+      curve: { type: 'Curve', default: 'linear' },
+      tags: { type: 'string[]', default: [], maxLength: 4 },
     },
-    weights: { type: 'float32[]', default: [], audio: true, maxLength: 3 },
-    selectedPreset: { type: 'string?', default: null },
-    curve: { type: 'Curve', default: 'linear' },
-    tags: { type: 'string[]', default: [], maxLength: 4 },
   },
   presets: [
     { id: 'warm', name: 'Warm', parameters: { mode: 'warm', gain: 1.5 } },
   ],
   native: {
     types: {
-      Curve: { enum: ['linear', 'ease-in'] },
       Point: { struct: { x: 'float64', y: 'float64' } },
       Analysis: {
         struct: { peak: 'float32', points: 'Point[]', label: 'string?' },

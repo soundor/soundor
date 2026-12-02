@@ -87,14 +87,16 @@ describe('unknown config properties', () => {
       validateConfig({
         plugin: { id: 'com.example.test', name: 'Test', vendor: 'Acme' },
         runtimes: [],
-        parameters: {
-          gain: {
-            type: 'float32',
-            label: 'Gain',
-            min: 0,
-            max: 1,
-            default: 0.5,
-            smoothing: 0.01,
+        schema: {
+          parameters: {
+            gain: {
+              type: 'float32',
+              label: 'Gain',
+              min: 0,
+              max: 1,
+              default: 0.5,
+              smoothing: 0.01,
+            },
           },
         },
         editor: { width: 400, height: 300, scale: 2 },
@@ -103,13 +105,14 @@ describe('unknown config properties', () => {
     ) as { issues: { path: string; message: string }[] };
     expect(error.issues.map((issue) => issue.path).sort()).toEqual([
       'editor.scale',
-      'parameters.gain.smoothing',
       'plugin.vendor',
       'presetz',
+      'schema.parameters.gain.smoothing',
     ]);
     expect(
-      error.issues.find((issue) => issue.path === 'parameters.gain.smoothing')
-        ?.message,
+      error.issues.find(
+        (issue) => issue.path === 'schema.parameters.gain.smoothing',
+      )?.message,
     ).toBe(
       `unknown property 'smoothing' in @soundor/config ${CONFIG_VERSION}; check its spelling, or upgrade soundor and @soundor/config together if it is from a newer release`,
     );

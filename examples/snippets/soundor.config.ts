@@ -10,19 +10,21 @@ export default defineSoundorConfig({
     name: 'Soundor Snippets',
   },
   runtimes: [webRuntime()],
-  parameters: {
-    gain: { type: 'float32', label: 'Gain', min: 0, max: 1, default: 0.5 },
-    voices: { type: 'int32', label: 'Voices', min: 1, max: 8, default: 4 },
-    bypass: { type: 'boolean', label: 'Bypass', default: false },
-    mode: {
-      type: 'choice',
-      label: 'Mode',
-      options: [
-        { value: 'clean', label: 'Clean' },
-        { value: 'warm', label: 'Warm' },
-        { value: 'bright', label: 'Bright' },
-      ],
-      default: 'clean',
+  schema: {
+    parameters: {
+      gain: { type: 'float32', label: 'Gain', min: 0, max: 1, default: 0.5 },
+      voices: { type: 'int32', label: 'Voices', min: 1, max: 8, default: 4 },
+      bypass: { type: 'boolean', label: 'Bypass', default: false },
+      mode: {
+        type: 'choice',
+        label: 'Mode',
+        options: [
+          { value: 'clean', label: 'Clean' },
+          { value: 'warm', label: 'Warm' },
+          { value: 'bright', label: 'Bright' },
+        ],
+        default: 'clean',
+      },
     },
   },
 });

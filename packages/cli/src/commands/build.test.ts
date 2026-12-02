@@ -327,7 +327,7 @@ export default defineSoundorConfig({
         `{ id: ${JSON.stringify(id)}, options: {}, runtime: runtime(${JSON.stringify(id)}) }`,
     )
     .join(', ')}],
-  parameters: {},
+  schema: { parameters: {} },
   plugin: { id: 'com.example.test', name: 'Test' },
 });
 `,

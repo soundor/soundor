@@ -330,13 +330,15 @@ const runtime = {
 
 export default defineSoundorConfig({
   runtimes: [{ id: 'test', options: {}, runtime }],
-  parameters: {
-    '${parameterId}': {
-      type: 'float32',
-      label: '${parameterId}',
-      min: 0,
-      max: 1,
-      default: 0.5,
+  schema: {
+    parameters: {
+      '${parameterId}': {
+        type: 'float32',
+        label: '${parameterId}',
+        min: 0,
+        max: 1,
+        default: 0.5,
+      },
     },
   },
   plugin: { id: 'com.example.test', name: 'Test' },
@@ -353,7 +355,7 @@ async function writeInvalidConfig(root: string): Promise<void> {
 
 export default defineSoundorConfig({
   runtimes: [{ id: 'test' }],
-  parameters: {},
+  schema: { parameters: {} },
   plugin: { id: 'com.example.test', name: 'Test' },
 });
 `,

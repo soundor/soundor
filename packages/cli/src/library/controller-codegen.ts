@@ -428,7 +428,7 @@ function renderStateAccess(state: StateSchema, names: RustNames): string {
     rust: names.field(field.name),
     type: rustValueType(field.type, names),
   }));
-  return `/// The persistent state (soundor.config's \`state\`), as a controller
+  return `/// The persistent state (soundor.config's \`schema.state\`), as a controller
 /// reaches it on the control thread: every field, typed as declared, through
 /// the runtime's state store.
 pub struct StateAccess<'a> {

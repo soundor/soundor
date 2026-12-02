@@ -61,27 +61,31 @@ describe('audio contract', () => {
         },
       },
     };
-    expect(resolve(config).parameters[0]).toMatchObject({
+    expect(resolve({ schema: config }).parameters[0]).toMatchObject({
       group: 'output',
       role: 'bypass',
     });
-    expect(() => resolve({ ...config, parameterGroups: {} })).toThrow(
-      'Invalid Soundor config',
-    );
+    expect(() =>
+      resolve({ schema: { ...config, parameterGroups: {} } }),
+    ).toThrow('Invalid Soundor config');
     expect(() =>
       resolve({
-        parameters: { ...config.parameters, other: config.parameters.bypass },
-        parameterGroups: config.parameterGroups,
+        schema: {
+          parameters: { ...config.parameters, other: config.parameters.bypass },
+          parameterGroups: config.parameterGroups,
+        },
       }),
     ).toThrow('Invalid Soundor config');
     expect(() =>
       resolve({
-        parameters: {
-          bypass: {
-            type: 'boolean',
-            default: false,
-            access: 'readOnly',
-            role: 'bypass',
+        schema: {
+          parameters: {
+            bypass: {
+              type: 'boolean',
+              default: false,
+              access: 'readOnly',
+              role: 'bypass',
+            },
           },
         },
       }),

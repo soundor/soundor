@@ -18,8 +18,10 @@ const runtime = createTestRuntime({
   parameters: resolveConfig({
     plugin: { id: 'com.example.test', name: 'Test' },
     runtimes: [],
-    parameters: {
-      gain: { type: 'float32', label: 'Gain', min: 0, max: 1, default: 0.5 },
+    schema: {
+      parameters: {
+        gain: { type: 'float32', label: 'Gain', min: 0, max: 1, default: 0.5 },
+      },
     },
   }).parameters,
 });

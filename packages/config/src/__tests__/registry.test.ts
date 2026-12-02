@@ -53,6 +53,7 @@ function descriptor(
 
 function config(...runtimes: RuntimeDescriptor[]): ResolvedSoundorConfig {
   return {
+    schemaVersion: 1,
     plugin: { id: 'com.example.test', name: 'Test' },
     editor: resolveEditor(undefined),
     runtimes,

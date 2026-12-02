@@ -8,8 +8,10 @@ historyConformance(() => {
   const config = resolveConfig({
     plugin: { id: 'test.history', name: 'History' },
     runtimes: [],
-    parameters: {
-      bypass: { type: 'boolean', label: 'Bypass', default: false },
+    schema: {
+      parameters: {
+        bypass: { type: 'boolean', label: 'Bypass', default: false },
+      },
     },
   });
   const runtime = createTestRuntime({

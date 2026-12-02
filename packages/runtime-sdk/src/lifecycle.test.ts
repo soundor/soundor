@@ -114,6 +114,7 @@ describe('runtime lifecycle', () => {
     });
 
     const config: ResolvedSoundorConfig = {
+      schemaVersion: 1,
       plugin: { id: 'com.example.test', name: 'Test' },
       runtimes: [vst3Runtime({ format: 'vst3' })],
       parameters: [],
@@ -181,6 +182,7 @@ describe('runtime lifecycle', () => {
       doctor: async () => ({ checks: [] }),
     });
     const config: ResolvedSoundorConfig = {
+      schemaVersion: 1,
       plugin: { id: 'com.example.test', name: 'Test' },
       runtimes: [runtime()],
       parameters: [],

@@ -26,23 +26,27 @@ export default defineSoundorConfig({
   },
   editor: { width: 560, height: 420 },
   runtimes: [vst3Runtime(), webRuntime()],
-  parameters: {
-    rate: {
-      type: 'float32',
-      label: 'Rate',
-      min: 1,
-      max: 2000,
-      default: 30,
-      unit: 'Hz',
-    },
-    depth: { type: 'float32', label: 'Depth', min: 0, max: 1, default: 1 },
-  },
-  // Saved with the plugin, in History: the wavetable's shape, which the
-  // controller sets once it published one.
-  state: { shape: { type: 'Shape', default: 'sine' } },
-  native: {
+  schema: {
     types: {
       Shape: { enum: ['sine', 'triangle', 'square', 'saw'] },
+    },
+    parameters: {
+      rate: {
+        type: 'float32',
+        label: 'Rate',
+        min: 1,
+        max: 2000,
+        default: 30,
+        unit: 'Hz',
+      },
+      depth: { type: 'float32', label: 'Depth', min: 0, max: 1, default: 1 },
+    },
+    // Saved with the plugin, in History: the wavetable's shape, which the
+    // controller sets once it published one.
+    state: { shape: { type: 'Shape', default: 'sine' } },
+  },
+  native: {
+    types: {
       Stats: {
         struct: { clicks: 'int32', loads: 'uint64', lastShape: 'Shape?' },
       },

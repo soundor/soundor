@@ -8,17 +8,19 @@ function fixture() {
   const config = resolveConfig({
     plugin: { id: 'test.restore', name: 'Restore' },
     runtimes: [],
-    parameters: {
-      gain: { type: 'float32', min: 0, max: 1, default: 0.5 },
-      steps: { type: 'int8', min: -4, max: 4, default: 0 },
-      on: { type: 'boolean', default: true },
-    },
-    native: {
-      types: { Band: { struct: { gain: 'float32', active: 'boolean' } } },
-    },
-    state: {
-      title: { type: 'string', default: 'Init' },
-      bands: { type: 'Band[]', default: [], maxLength: 2 },
+    schema: {
+      types: {
+        Band: { struct: { gain: 'float32', active: 'boolean' } },
+      },
+      parameters: {
+        gain: { type: 'float32', min: 0, max: 1, default: 0.5 },
+        steps: { type: 'int8', min: -4, max: 4, default: 0 },
+        on: { type: 'boolean', default: true },
+      },
+      state: {
+        title: { type: 'string', default: 'Init' },
+        bands: { type: 'Band[]', default: [], maxLength: 2 },
+      },
     },
   });
   return createTestRuntime({

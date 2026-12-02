@@ -15,29 +15,29 @@ const config = resolveConfig({
   runtimes: [],
   plugin: { id: 'dev.soundor.test.native', name: 'Test' },
   midi: { input: true },
-  parameters: {
-    gain: {
-      type: 'float32',
-      label: 'Gain',
-      min: 0,
-      max: 2,
-      default: 1,
-      unit: 'x',
-    },
-    on: { type: 'boolean', label: 'On', default: true },
-  },
-  native: {
+  schema: {
     types: {
       Shape: { enum: ['sine', 'saw'] },
       Band: { struct: { gain: 'float32', shape: 'Shape' } },
     },
-  },
-  state: {
-    label: { type: 'string', default: 'Init' },
-    level: { type: 'float32', default: 0.25, audio: true },
-    seed: { type: 'uint64', default: 3n },
-    band: { type: 'Band', default: { gain: 1, shape: 'sine' } },
-    steps: { type: 'int32[]', default: [1], audio: true, maxLength: 4 },
+    parameters: {
+      gain: {
+        type: 'float32',
+        label: 'Gain',
+        min: 0,
+        max: 2,
+        default: 1,
+        unit: 'x',
+      },
+      on: { type: 'boolean', label: 'On', default: true },
+    },
+    state: {
+      label: { type: 'string', default: 'Init' },
+      level: { type: 'float32', default: 0.25, audio: true },
+      seed: { type: 'uint64', default: 3n },
+      band: { type: 'Band', default: { gain: 1, shape: 'sine' } },
+      steps: { type: 'int32[]', default: [1], audio: true, maxLength: 4 },
+    },
   },
   presets: [{ id: 'up', name: 'Up', parameters: { gain: 2 } }],
 });

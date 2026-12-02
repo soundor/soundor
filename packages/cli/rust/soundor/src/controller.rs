@@ -67,7 +67,7 @@ use crate::schedule::{ControlItem, ControlQueue, Schedule, ScheduleError};
 ///
 /// Neither store is persistent: nothing in them is saved with the plugin,
 /// recorded in History or seen by the processor. Persistent data belongs in
-/// soundor.config's `state`, which [`TaskContext::state`] reads and writes.
+/// soundor.config's `schema.state`, which [`TaskContext::state`] reads and writes.
 pub trait Controller: 'static {
     /// Opts into explicitly published processor MIDI. Called through the
     /// existing controller task pump on the control thread, without an editor.

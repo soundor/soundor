@@ -280,7 +280,9 @@ function resolveParameters(
       resolveConfig({
         plugin: { id: 'soundor.test', name: 'Soundor Test' },
         runtimes: [],
-        parameters: declarations,
+        schema: {
+          parameters: declarations,
+        },
       }).parameters,
     ),
   ) as NonNullable<RuntimeOptions['parameters']>;

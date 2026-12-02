@@ -26,21 +26,7 @@ import { resolveVst3Options } from '../src/options';
 const config = resolveConfig({
   runtimes: [],
   plugin: { id: 'dev.soundor.test.restore', name: 'Restore' },
-  parameters: {
-    gain: { type: 'float32', min: 0, max: 2, default: 1 },
-    detune: { type: 'float32', min: -1, max: 1, default: 0, step: 0.25 },
-    octave: { type: 'int8', min: -2, max: 2, default: 0 },
-    mode: {
-      type: 'choice',
-      options: [
-        { value: 'clean', label: 'Clean' },
-        { value: 'warm', label: 'Warm' },
-      ],
-      default: 'clean',
-    },
-    on: { type: 'boolean', default: true },
-  },
-  native: {
+  schema: {
     types: {
       Shape: { enum: ['sine', 'saw', 'square'] },
       Band: {
@@ -48,21 +34,35 @@ const config = resolveConfig({
       },
       Snapshot: { struct: { bands: 'Band[]', label: 'string?' } },
     },
-  },
-  state: {
-    title: { type: 'string', default: 'Init' },
-    level: { type: 'float32', default: 0.25 },
-    count: { type: 'int8', default: 1 },
-    seed: { type: 'uint64', default: 3n },
-    offset: { type: 'int64', default: 0n },
-    precise: { type: 'float64', default: 0.5 },
-    shape: { type: 'Shape', default: 'saw' },
-    pattern: { type: 'int32[]', default: [1, 2], maxLength: 3 },
-    bands: {
-      type: 'Band[]',
-      default: [{ gain: 1, shape: 'sine', solo: false }],
+    parameters: {
+      gain: { type: 'float32', min: 0, max: 2, default: 1 },
+      detune: { type: 'float32', min: -1, max: 1, default: 0, step: 0.25 },
+      octave: { type: 'int8', min: -2, max: 2, default: 0 },
+      mode: {
+        type: 'choice',
+        options: [
+          { value: 'clean', label: 'Clean' },
+          { value: 'warm', label: 'Warm' },
+        ],
+        default: 'clean',
+      },
+      on: { type: 'boolean', default: true },
     },
-    compare: { type: 'Snapshot?', default: null },
+    state: {
+      title: { type: 'string', default: 'Init' },
+      level: { type: 'float32', default: 0.25 },
+      count: { type: 'int8', default: 1 },
+      seed: { type: 'uint64', default: 3n },
+      offset: { type: 'int64', default: 0n },
+      precise: { type: 'float64', default: 0.5 },
+      shape: { type: 'Shape', default: 'saw' },
+      pattern: { type: 'int32[]', default: [1, 2], maxLength: 3 },
+      bands: {
+        type: 'Band[]',
+        default: [{ gain: 1, shape: 'sine', solo: false }],
+      },
+      compare: { type: 'Snapshot?', default: null },
+    },
   },
 });
 

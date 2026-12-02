@@ -33,8 +33,10 @@ export const SOURCE_CLIENT_DIR = fileURLToPath(
 export const testConfig: ResolvedSoundorConfig = resolveConfig({
   plugin: { id: 'com.example.basic', name: 'Soundor Basic' },
   runtimes: [],
-  parameters: {
-    gain: { type: 'float32', label: 'Gain', min: 0, max: 1, default: 0.5 },
+  schema: {
+    parameters: {
+      gain: { type: 'float32', label: 'Gain', min: 0, max: 1, default: 0.5 },
+    },
   },
 });
 

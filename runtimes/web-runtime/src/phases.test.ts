@@ -103,32 +103,34 @@ describe('webGen', () => {
     const config = resolveConfig({
       plugin: testConfig.plugin,
       runtimes: [],
-      parameters: {
-        gain: {
-          type: 'float32',
-          label: 'Gain',
-          min: 0,
-          max: 1,
-          default: 0.5,
-          unit: 'dB',
-        },
-        steps: {
-          type: 'int32',
-          label: 'Steps',
-          min: 1,
-          max: 8,
-          default: 4,
-          access: 'manual',
-        },
-        bypass: { type: 'boolean', label: 'Bypass', default: false },
-        mode: {
-          type: 'choice',
-          label: 'Mode',
-          options: [
-            { value: 'clean', label: 'Clean' },
-            { value: 'warm', label: 'Warm' },
-          ],
-          default: 'warm',
+      schema: {
+        parameters: {
+          gain: {
+            type: 'float32',
+            label: 'Gain',
+            min: 0,
+            max: 1,
+            default: 0.5,
+            unit: 'dB',
+          },
+          steps: {
+            type: 'int32',
+            label: 'Steps',
+            min: 1,
+            max: 8,
+            default: 4,
+            access: 'manual',
+          },
+          bypass: { type: 'boolean', label: 'Bypass', default: false },
+          mode: {
+            type: 'choice',
+            label: 'Mode',
+            options: [
+              { value: 'clean', label: 'Clean' },
+              { value: 'warm', label: 'Warm' },
+            ],
+            default: 'warm',
+          },
         },
       },
     });

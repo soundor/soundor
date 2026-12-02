@@ -28,13 +28,15 @@ The [controller example](/docs/examples/controller) is a complete plugin.
 plugin with a `gain` parameter:
 
 ```ts
-state: {
-  shape: { type: 'Shape', default: 'sine' },
-},
-native: {
+schema: {
   types: {
     Shape: { enum: ['sine', 'square'] },
   },
+  state: {
+    shape: { type: 'Shape', default: 'sine' },
+  },
+},
+native: {
   methods: {
     reset: {},
     increment: { returns: 'int32' },
@@ -148,7 +150,7 @@ destroyed. Instances never share them.
 
 Neither store is saved with the plugin, recorded in History, part of a
 preset, or seen by the processor. Data that should last belongs in the
-config's `state`, which `ctx.state` reads and writes; data the processing
+config's `schema.state`, which `ctx.state` reads and writes; data the processing
 reads, in `state` with `audio: true` or in a resource. Ordinary methods on
 the store types work as usual.
 
