@@ -109,9 +109,8 @@ build's UI directory and log file.
   needs one process would be lost, so hosts are not invited to split them.
 - **What the host is told.** A state change is `setDirty(true)` (parameters
   speak for themselves); a restore ends with
-  `restartComponent(kParamValuesChanged)`; a selected factory preset moves the
-  program list's parameter (`beginEdit`, `performEdit`, `endEdit`), unless
-  the host chose it.
+  `restartComponent(kParamValuesChanged)`; a factory preset load tells the
+  host the parameters it changed, as any edit does. There is no program list.
 - **The editor** owns a native window (`NativeWindow`) and the engine's
   `editor::Editor`: the runtime
   (`DevSession` in development), placing the UI, the compositor, native
@@ -254,8 +253,8 @@ treat warnings as errors; Soundor's own (`build:native`, CI) do.
   test plugin it checks, in the VST3 host: classes and buses, parameters and
   their text, audio and automation, the published parameter, MIDI in and
   out, state round trips in a new instance (and the restart after one), refused
-  state, presets from the program list, the class flags, the project marked
-  modified and the program selector following the UI (with a display), independent instances, the three exported symbols (Linux, macOS), the editor
+  state, no program list, the class flags, the project marked modified and a
+  preset the UI loaded reaching the host (with a display), independent instances, the three exported symbols (Linux, macOS), the editor
   (open, resize within limits, close, twice; on Linux it needs a display),
   and on Linux `Instances.cpp`: four instances of two builds of the plugin in
   one process.

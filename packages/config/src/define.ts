@@ -36,9 +36,10 @@ export function defineSoundorConfig<
       'parameters' | 'state'
     > & {
       parameters?: {
-        readonly [K in keyof NoInfer<P>]?: NoInfer<P>[K] extends {
-          access: 'readOnly';
-        }
+        readonly [K in keyof NoInfer<P>]?: NoInfer<P>[K] extends
+          | { access: 'readOnly' }
+          | { role: 'bypass' }
+          | { preset: false }
           ? never
           : NoInfer<P>[K] extends { type: 'boolean' }
             ? boolean
@@ -50,10 +51,11 @@ export function defineSoundorConfig<
               : number;
       };
       state?: {
-        readonly [K in keyof NoInfer<S>]?: StateValue<
-          NoInfer<S>[K]['type'],
-          NonNullable<N['types']>
-        >;
+        readonly [K in keyof NoInfer<S>]?: NoInfer<S>[K] extends {
+          preset: true;
+        }
+          ? StateValue<NoInfer<S>[K]['type'], NonNullable<N['types']>>
+          : never;
       };
     })[];
   },

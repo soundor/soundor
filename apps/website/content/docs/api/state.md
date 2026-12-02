@@ -46,12 +46,31 @@ A field's name is its persistent identity. Keep it stable after releasing a
 plugin. Names used by the state infrastructure, including `onRestored`, are
 reserved and rejected during validation.
 
+## State in presets
+
+State is the plugin's own: a [factory preset](/docs/api/presets) load leaves
+it as it is, and it does not mark a preset modified. Declare `preset: true` on
+a field that is part of the sound but cannot be a fixed set of parameters,
+such as a step pattern, a curve or a table:
+
+```ts
+state: {
+  zoom: { type: 'float32', default: 1 }, // the editor's view: not in presets
+  pattern: { type: 'int32[]', default: [], audio: true, maxLength: 16, preset: true },
+},
+```
+
+A factory preset may then set `pattern`; an entry that omits it resets it to
+its default when loaded. A saved project holds every field, whatever its
+`preset`.
+
 ## State the audio processor reads
 
 A field declared with `audio: true` is also visible to the
 [Rust audio processor](/docs/rust-processor), as `ctx.state` in `prepare()`
-and `process()`. It stays an ordinary state field: persisted, restored, part of
-presets and History, and written by the UI and native code as before.
+and `process()`. It stays an ordinary state field: persisted, restored, in
+History, in presets when it declares `preset: true`, and written by the UI
+and native code as before.
 `audio` defaults to `false`, and the processor cannot read a field without it:
 `ctx.state.selected_tab` is a compile error.
 

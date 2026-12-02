@@ -536,9 +536,9 @@ docs, a phone, the panel open). The host stays out of its way:
 - **Panel:** the transport's tempo, time signature and loop (four bars); the
   input source (an oscillator, an audio file, a microphone, a custom input, or no input; a source
   plays while the transport does), the audio format and status; the
-  [factory presets](/docs/api/presets), when the config declares any, as a
-  DAW's program selector shows them (the selected one, marked modified once
-  its values change, or Custom), loading one without a History entry; and a
+  [factory presets](/docs/api/presets), when the config declares any (the
+  selected one, marked modified once its values change, or Custom), loading
+  one without a History entry; and a
   control per parameter, moving the same values the plugin does. The transport drives
   the same `WebHost` that `soundor:host` reports to the plugin; the plugin
   observes the transport and never controls it.

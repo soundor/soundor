@@ -171,8 +171,9 @@ Internal messages continue to work when both MIDI flags are false.
 The adapter preserves host sample offsets. VST3 has note-on, note-off and polyphonic-pressure
 events; legacy CC output also represents CC, pitch bend, channel pressure and
 program output where the receiving host supports it. CC/bend/channel-pressure
-input relies on VST3 `IMidiMapping` parameter mapping. Program changes may select
-host programs instead of reaching a raw MIDI handler. A DAW can filter messages
+input relies on VST3 `IMidiMapping` parameter mapping, and so does Program
+Change, which reaches the MIDI handler: the plugin has no host program list
+for a host to select instead. A DAW can filter messages
 or refuse routing between MIDI effects. Soundor does not map every CC to an
 author parameter or guarantee all seven types through every VST3 host.
 

@@ -8,7 +8,7 @@ function usePresetSelection(presets: PresetsLike): PresetSelection;
 
 interface PresetSelection {
   readonly factoryId: string | null; // null for custom or restored content
-  readonly modified: boolean; // preset-controlled values differ from the snapshot
+  readonly modified: boolean; // what presets carry differs from the preset
 }
 ```
 

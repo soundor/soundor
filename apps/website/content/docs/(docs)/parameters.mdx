@@ -195,6 +195,19 @@ and their exact semantics is in the
 - `'readOnly'`: only the plugin's audio processing, which publishes it. Hosts
   show it as a meter and the UI reads it; writing it from the UI throws.
 
+### Presets
+
+[Factory presets](/docs/api/presets) carry every parameter by default. Declare
+`preset: false` on one that is not part of the sound, such as a solo or an
+editing mode, so that loading a preset leaves it as it is:
+
+```ts
+solo: { type: 'boolean', default: false, access: 'manual', preset: false },
+```
+
+The bypass parameter (`role: 'bypass'`) and read-only parameters are never in
+presets.
+
 ## Read, write, and subscribe
 
 ```ts

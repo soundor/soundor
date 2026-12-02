@@ -52,9 +52,10 @@ export default defineSoundorConfig({
     },
   },
   // `note` is the UI's, saved with the session; `level` the processor's too.
+  // Both are in presets, which carry no state otherwise.
   state: {
-    note: { type: 'string', default: '' },
-    level: { type: 'float32', default: 1, audio: true },
+    note: { type: 'string', default: '', preset: true },
+    level: { type: 'float32', default: 1, audio: true, preset: true },
   },
   presets: [
     { id: 'unity', name: 'Unity' },

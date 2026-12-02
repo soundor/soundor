@@ -5,7 +5,7 @@ import {
 } from './history';
 import { stateJson, type StateStore } from './state';
 
-/** Portable config-resolved factory snapshot. State values use the snapshot wire representation. */
+/** A config-resolved factory preset: only what presets carry. State values use the snapshot wire representation. */
 export interface FactoryPreset {
   readonly id: string;
   readonly name: string;
@@ -44,10 +44,12 @@ export class FactoryPresets {
     readonly state: StateStore,
     readonly history: StateHistory = state.history,
   ) {
+    // Only the fields a preset holds: a load writes those and leaves the
+    // rest of the state alone.
     this.#catalog = catalog.map((preset) => ({
       ...preset,
       parameters: { ...preset.parameters },
-      state: state.prepare(preset.state),
+      state: state.prepareFields(preset.state),
     }));
     const list = Object.freeze(
       catalog.map(({ id, name }) => Object.freeze({ id, name })),

@@ -26,6 +26,13 @@ export interface StateDeclaration {
    * whose storage is allocated for it.
    */
   readonly maxLength?: number;
+  /**
+   * Whether presets carry this field. Defaults to `false`: state is the
+   * plugin's own (view settings, selections, A/B slots), and a preset load
+   * leaves it alone. Set it for sound-defining data that fixed parameters
+   * cannot hold, such as a pattern, a curve or a table.
+   */
+  readonly preset?: boolean;
 }
 export type StateDeclarations = Readonly<Record<string, StateDeclaration>>;
 export interface StateField {
@@ -36,6 +43,8 @@ export interface StateField {
   readonly audio?: boolean;
   /** An array's capacity (`maxLength`). */
   readonly maxLength?: number;
+  /** Presets carry it (`preset: true`). */
+  readonly preset?: boolean;
 }
 export interface StateSchema {
   readonly fields: readonly StateField[];
@@ -84,6 +93,7 @@ export type CheckedState<
     readonly default: StateValue<S[K]['type'], NonNullable<N['types']>>;
     readonly audio?: boolean;
     readonly maxLength?: number;
+    readonly preset?: boolean;
   };
 };
 export const MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024;
@@ -124,12 +134,14 @@ export function describeState(
       throw new TypeError(`state.${name}: requires type and default`);
     if (
       Object.keys(field).some(
-        (k) => !['type', 'default', 'audio', 'maxLength'].includes(k),
+        (k) => !['type', 'default', 'audio', 'maxLength', 'preset'].includes(k),
       )
     )
       throw new TypeError(`state.${name}: unknown declaration property`);
     if (field.audio !== undefined && typeof field.audio !== 'boolean')
       throw new TypeError(`state.${name}.audio: expected a boolean`);
+    if (field.preset !== undefined && typeof field.preset !== 'boolean')
+      throw new TypeError(`state.${name}.preset: expected a boolean`);
     if (
       field.maxLength !== undefined &&
       (typeof field.maxLength !== 'number' ||
@@ -158,12 +170,13 @@ export function describeState(
     );
   const schema: StateSchema = {
     fields: result.model.methods[0]!.args.map((f) => {
-      const { audio, maxLength } = declaration[f.name]!;
+      const { audio, maxLength, preset } = declaration[f.name]!;
       return {
         ...f,
         default: declaration[f.name]!.default,
         ...(audio === true ? { audio } : {}),
         ...(maxLength !== undefined ? { maxLength } : {}),
+        ...(preset === true ? { preset } : {}),
       };
     }),
     types: result.model.types,
@@ -710,6 +723,25 @@ export class StateStore {
           Object.hasOwn(values, f.name),
         ),
       ]),
+    );
+  }
+  /**
+   * Checks and decodes the wire values of some fields, as {@link prepare}
+   * does, without completing the others: what a preset load writes.
+   */
+  prepareFields(
+    values: Readonly<Record<string, unknown>>,
+  ): Record<string, unknown> {
+    return Object.fromEntries(
+      Object.entries(values).map(([name, value]) => {
+        const field = this.schema.fields.find((f) => f.name === name);
+        if (!field)
+          throw new TypeError(`state.${name}: unknown persistent state field`);
+        return [
+          name,
+          stateFieldValue(this.schema, field, value, `state.${name}`, true),
+        ];
+      }),
     );
   }
   restore(prepared: Readonly<Record<string, unknown>>): void {

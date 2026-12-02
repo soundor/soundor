@@ -113,8 +113,6 @@ namespace soundor::vst3
             }
             return out;
         }
-
-        constexpr Vst::ProgramListID presetListId = programParameterId;
     } // namespace
 
     Controller::Controller(const Plugin& plugin)
@@ -137,7 +135,6 @@ namespace soundor::vst3
         for (std::size_t i = 0; i < plugin.parameters.size(); ++i)
             parameterEditors.push_back(std::make_unique<ParameterEditor>(plugin, i, *this, stateHistory));
         factoryPresets = std::make_unique<FactoryPresets>(plugin, parameterEditors, *stateStore, stateHistory);
-        factoryPresets->onSelected([this]() noexcept { programSelected(); });
         // Every state change, from any path, reaches the processor whole.
         for (std::size_t i = 0; i < stateSchema.size(); ++i)
             stateSubscriptions.push_back(
@@ -175,11 +172,9 @@ namespace soundor::vst3
                 hostName = utf8(name);
             }
         }
-        // Units: the root (with the factory presets as its program list),
-        // then one per parameter group.
-        const bool programs = ! definition.presets.empty();
-        addUnit(new Vst::Unit(u"Root", Vst::kRootUnitId, Vst::kNoParentUnitId,
-                              programs ? presetListId : Vst::kNoProgramListId));
+        // Units: the root, then one per parameter group. Factory presets are
+        // the plugin's own (soundor:presets), not a program list.
+        addUnit(new Vst::Unit(u"Root", Vst::kRootUnitId, Vst::kNoParentUnitId, Vst::kNoProgramListId));
         for (const auto& group : definition.groups)
         {
             Vst::String128 name {};
@@ -188,22 +183,6 @@ namespace soundor::vst3
         }
         for (std::size_t i = 0; i < definition.parameters.size(); ++i)
             parameters.addParameter(new SoundorParameter(definition, i));
-        if (programs)
-        {
-            auto* list = new Vst::ProgramList(u"Factory Presets", presetListId, Vst::kRootUnitId);
-            for (const auto& preset : definition.presets)
-            {
-                Vst::String128 name {};
-                copyString128(preset.name, name);
-                list->addProgram(name);
-            }
-            addProgramList(list);
-            if (auto* parameter = list->getParameter())
-            {
-                parameter->getInfo().flags &= ~Vst::ParameterInfo::kCanAutomate;
-                parameters.addParameter(parameter);
-            }
-        }
         // MIDI controllers, pitch bend and channel pressure reach VST3
         // plugins as parameters (IMidiMapping): hidden ones, one for each.
         if (definition.midiInput)
@@ -452,26 +431,6 @@ namespace soundor::vst3
             plainValues[*index] = definition.toValue(*index, std::clamp(value, 0.0, 1.0));
             markChanged(*index);
         }
-        else if (tag == programParameterId && ! restoring && ! loadingProgram && ! definition.presets.empty())
-        {
-            // The host's program selector: the factory preset, loaded as the
-            // UI loads one (its parameters told to the host).
-            const auto count = static_cast<double>(definition.presets.size() - 1);
-            const auto program = static_cast<std::size_t>(std::lround(std::clamp(value, 0.0, 1.0) * count));
-            if (static_cast<int>(program) != factoryPresets->selectedIndex())
-            {
-                loadingProgram = true;
-                try
-                {
-                    factoryPresets->loadFactory(definition.presets[program].id);
-                }
-                catch (const std::exception& error)
-                {
-                    log(std::string("Soundor: the host's program could not be loaded: ") + error.what());
-                }
-                loadingProgram = false;
-            }
-        }
         return result;
     }
 
@@ -588,23 +547,6 @@ namespace soundor::vst3
             log(std::string("Soundor: the state could not be sent to the processor: ") + error.what());
         }
         message->release();
-    }
-
-    void Controller::programSelected() noexcept
-    {
-        // The host's program selector follows a preset the UI, the Rust
-        // controller or History selected; the host's own choice (and a
-        // restored project's, inferred from its content) is already shown.
-        const int index = factoryPresets->selectedIndex();
-        if (index < 0 || restoring || loadingProgram || definition.presets.size() < 2)
-            return;
-        const double normalized = static_cast<double>(index) / static_cast<double>(definition.presets.size() - 1);
-        if (getParamNormalized(programParameterId) == normalized)
-            return;
-        EditControllerEx1::setParamNormalized(programParameterId, normalized);
-        beginEdit(programParameterId);
-        performEdit(programParameterId, normalized);
-        endEdit(programParameterId);
     }
 
     // ── The Rust controller's services ───────────────────────────────────────

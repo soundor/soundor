@@ -9,21 +9,33 @@ import {
 import { compileJsFunction } from '@soundor/expression/compiler/js';
 
 import type { ConfigIssue } from './errors';
-import { semanticsInputs, type ResolvedParameter } from './parameters';
+import {
+  inPreset,
+  semanticsInputs,
+  type ResolvedParameter,
+} from './parameters';
 
-/** A factory snapshot. Omitted writable parameters and state fields use their config defaults. */
+/**
+ * A factory preset: values for what presets carry, the parameters (except
+ * those with `preset: false`, the bypass parameter and read-only ones) and the
+ * state fields with `preset: true`. Omitted ones use their config defaults;
+ * a load leaves everything else as it is.
+ */
 export interface FactoryPresetDeclaration {
   /** Stable identity, independent of the display name and program index. */
   id: string;
   /** Name shown by host program selectors and the plugin UI. */
   name: string;
-  /** Plain-unit parameter values; read-only processing outputs cannot be preset. */
+  /** Plain-unit values of parameters presets carry. */
   parameters?: Readonly<Record<string, number | boolean | string>>;
-  /** Declared persistent application values. */
+  /** Values of state fields declared with `preset: true`. */
   state?: Readonly<Record<string, unknown>>;
 }
 
-/** Complete, detached, validated factory snapshot. */
+/**
+ * A validated factory preset, complete over what presets carry and holding
+ * nothing else.
+ */
 export interface ResolvedFactoryPreset {
   readonly id: string;
   readonly name: string;
@@ -81,13 +93,16 @@ export function resolvePresets(
     const values: Record<string, number | boolean | string> = {};
     for (const key of Object.keys(supplied ?? {})) {
       const parameter = parameters.find((p) => p.id === key);
-      if (!parameter || parameter.access === 'readOnly')
-        fail(
-          `${path}.parameters.${key}`,
-          'expected a declared writable parameter',
-        );
+      const at = `${path}.parameters.${key}`;
+      if (!parameter) fail(at, 'expected a declared parameter');
+      else if (parameter.access === 'readOnly')
+        fail(at, 'a read-only parameter is never in presets');
+      else if (parameter.role === 'bypass')
+        fail(at, 'the bypass parameter is never in presets');
+      else if (parameter.preset === false)
+        fail(at, `'${key}' declares preset: false, so presets do not carry it`);
     }
-    for (const p of parameters.filter((p) => p.access !== 'readOnly')) {
+    for (const p of parameters.filter(inPreset)) {
       const v =
         supplied && Object.hasOwn(supplied, p.id) ? supplied[p.id] : p.default;
       const valid =
@@ -120,11 +135,18 @@ export function resolvePresets(
         values[p.id] = canonical;
       } else values[p.id] = v as boolean | string;
     }
-    for (const key of Object.keys(fields ?? {}))
-      if (!schema.fields.some((f) => f.name === key))
+    for (const key of Object.keys(fields ?? {})) {
+      const field = schema.fields.find((f) => f.name === key);
+      if (!field)
         fail(`${path}.state.${key}`, 'unknown persistent state field');
+      else if (field.preset !== true)
+        fail(
+          `${path}.state.${key}`,
+          `presets carry only state declared with preset: true, which '${key}' is not`,
+        );
+    }
     const persistent: Record<string, unknown> = {};
-    for (const field of schema.fields) {
+    for (const field of schema.fields.filter((f) => f.preset === true)) {
       try {
         persistent[field.name] = stateFieldValue(
           schema,

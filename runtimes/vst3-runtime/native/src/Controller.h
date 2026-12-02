@@ -130,7 +130,6 @@ namespace soundor::vst3
         [[nodiscard]] Vst::Parameter* parameterAt(std::size_t index);
         void markChanged(std::size_t index);
         void sendState();
-        void programSelected() noexcept;
         void ensureRustController();
 
         const Plugin& definition;
@@ -153,7 +152,6 @@ namespace soundor::vst3
         std::unique_ptr<Timer> timer;
         std::atomic<bool> woken { false };
         bool restoring = false;
-        bool loadingProgram = false;
         bool shutDown = false;
     };
 } // namespace soundor::vst3

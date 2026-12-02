@@ -67,6 +67,13 @@ export interface ParameterBase {
   label?: string;
   /** Who may change it; `'automatable'` by default. */
   access?: ParameterAccess;
+  /**
+   * Whether presets carry it: `true` by default. `false` keeps a preset load
+   * from writing it, for a parameter that is not part of the sound (a
+   * listening aid, an editing mode). The bypass parameter and read-only ones
+   * are never in presets, and cannot set it to `true`.
+   */
+  preset?: boolean;
 }
 
 /** What a mapping's `toValue` receives: `e.normalized`, a float64 in [0, 1]. */
@@ -337,7 +344,21 @@ interface ResolvedParameterBase {
   readonly id: string;
   readonly label: string;
   readonly access: ParameterAccess;
+  /** Present, and `false`, when the declaration keeps it out of presets. */
+  readonly preset?: false;
   readonly semantics: ParameterSemantics;
+}
+
+/**
+ * Whether presets carry the parameter: not when it declares `preset: false`,
+ * nor the bypass parameter, nor a read-only one.
+ */
+export function inPreset(parameter: ResolvedParameter): boolean {
+  return (
+    parameter.preset !== false &&
+    parameter.role !== 'bypass' &&
+    parameter.access !== 'readOnly'
+  );
 }
 
 export interface ResolvedNumericParameter extends ResolvedParameterBase {

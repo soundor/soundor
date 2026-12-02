@@ -1,7 +1,6 @@
 #include "Presets.h"
 
 #include <cmath>
-#include <functional>
 #include <stdexcept>
 #include <utility>
 
@@ -11,7 +10,6 @@ namespace soundor::vst3
     struct FactoryPresets::SelectionField final : history::Field
     {
         std::string current;
-        std::function<void()> changed;
 
         SelectionField()
         {
@@ -29,11 +27,7 @@ namespace soundor::vst3
                 std::string next;
                 Write(SelectionField& owner, std::string value) : field(owner), next(std::move(value)) {}
                 void install() noexcept override { field.current.swap(next); }
-                void notify() noexcept override
-                {
-                    if (field.changed)
-                        field.changed();
-                }
+                void notify() noexcept override {}
             };
             return std::make_unique<Write>(*this, std::get<std::string>(value));
         }
@@ -107,20 +101,6 @@ namespace soundor::vst3
             if (definition.presets[i].id == selected)
                 return { selected, ! matches(i) };
         return {};
-    }
-
-    int FactoryPresets::selectedIndex() const
-    {
-        const auto selected = std::get<std::string>(manager.read(selection->id));
-        for (std::size_t i = 0; i < definition.presets.size(); ++i)
-            if (definition.presets[i].id == selected)
-                return static_cast<int>(i);
-        return -1;
-    }
-
-    void FactoryPresets::onSelected(std::function<void()> listener)
-    {
-        selection->changed = std::move(listener);
     }
 
     void FactoryPresets::restored()

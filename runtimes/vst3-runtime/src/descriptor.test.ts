@@ -91,9 +91,9 @@ const effect = config({
     },
   },
   state: {
-    name: { type: 'string', default: 'Init' },
+    name: { type: 'string', default: 'Init', preset: true },
     level: { type: 'float32', default: 0.1, audio: true },
-    seed: { type: 'uint64', default: 3n },
+    seed: { type: 'uint64', default: 3n, preset: true },
   },
   presets: [
     {
@@ -219,7 +219,7 @@ describe('descriptor', () => {
     });
   });
 
-  it('describes complete presets, without read-only parameters', () => {
+  it('describes presets complete over what they carry', () => {
     const [preset] = description.presets;
     expect(preset!.parameters).toEqual({
       rate: 500,
@@ -227,7 +227,7 @@ describe('descriptor', () => {
       shape: 0,
       steps: 0,
     });
-    expect(preset!.state).toMatchObject({ name: '"Fast"', seed: '"3"' });
+    expect(preset!.state).toEqual({ name: '"Fast"', seed: '"3"' });
   });
 
   it('refuses two parameters sharing a VST3 id', () => {

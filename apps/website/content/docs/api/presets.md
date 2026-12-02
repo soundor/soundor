@@ -1,10 +1,40 @@
 ---
 title: 'soundor:presets'
-description: 'Config-defined factory presets, host programs, and synchronous loading with opt-in undo/redo.'
+description: 'Config-defined factory presets, what they carry, saved host presets, and synchronous loading with opt-in undo/redo.'
 ---
 
-Factory presets are complete snapshots declared in `soundor.config.ts`.
-JavaScript, native processing and host program selectors use the same catalog.
+Factory presets are declared in `soundor.config.ts`. They are the plugin's
+own: JavaScript and the Rust controller use the same catalog, in every
+runtime. A preset holds
+the sound: loading one writes what presets carry and leaves the rest of the
+plugin (view settings, selections, A/B slots, bypass) as it is.
+
+## What presets carry
+
+|                                         | In presets      | Declare                          |
+| --------------------------------------- | --------------- | -------------------------------- |
+| Parameters                              | yes, by default | `preset: false` to leave one out |
+| The bypass parameter (`role: 'bypass'`) | never           |                                  |
+| Read-only parameters (meters, outputs)  | never           |                                  |
+| State fields                            | no, by default  | `preset: true` to put one in     |
+
+```ts
+parameters: {
+  gain: { type: 'float32', min: 0, max: 1, default: 0.5 },          // in
+  solo: { type: 'boolean', default: false, access: 'manual', preset: false }, // out
+  bypass: { type: 'boolean', default: false, role: 'bypass' },       // out
+},
+state: {
+  zoom: { type: 'float32', default: 1 },                             // out
+  pattern: { type: 'int32[]', default: [], audio: true, maxLength: 16, preset: true }, // in
+},
+```
+
+Leave a parameter out when it is not part of the sound: a listening aid such
+as solo, or an editing mode. Put a state field in when it is part of the sound
+but cannot be a fixed set of parameters: a step pattern, a curve, a table, a
+modulation matrix. `audio: true` does not put a field in presets; the two
+answer different questions.
 
 ## Declare factory presets
 
@@ -15,23 +45,21 @@ presets: [
     id: 'warm',
     name: 'Warm',
     parameters: { gain: 0.75 },
-    state: { presetName: 'Warm' },
+    state: { pattern: [0, 3, 7] },
   },
 ],
 ```
 
-`id` is a stable identifier; `name` is a display name. Omitted writable
-parameters and persistent-state fields use their config defaults, so each
-entry resolves to a complete snapshot. Read-only parameters (processing
-outputs such as meters) are excluded. Unknown fields, invalid values, values
-off a parameter's step grid, duplicate ids, and oversized snapshots are rejected
-before generation. `defineSoundorConfig()` also checks parameter and state value
-types when authoring the config.
+`id` is a stable identifier; `name` is a display name. What presets carry and
+an entry omits uses its config default, so each entry resolves to a complete
+preset of the plugin's sound, and nothing else. An entry that sets a parameter
+or state field presets do not carry is an error naming the flag it lacks.
+Unknown fields, invalid values, values off a parameter's step grid, duplicate
+ids, and oversized presets are rejected before generation.
+`defineSoundorConfig()` also checks keys and value types when authoring the
+config.
 
-Presets capture all declared persistent application state, including fields
-omitted from an entry. Keep unrelated preferences in a separate service if
-loading a preset should not reset them. Files referenced by state are not
-embedded or loaded by this API.
+Files referenced by state are not embedded or loaded by this API.
 
 ## JavaScript
 
@@ -60,9 +88,10 @@ It does not invoke project restoration or the application's `stateRestored()`
 hook. There is no second parameter/state store.
 
 `getSnapshot()` returns a stable immutable object. `factoryId` is the selected
-factory identity, or `null` for custom content. `modified` compares the current
-preset-controlled values with that factory snapshot; read-only outputs do not
-mark a preset modified. Returning the values to the snapshot clears the flag.
+factory identity, or `null` for custom content. `modified` compares what
+presets carry with that factory preset; anything else (read-only outputs,
+bypass, state outside presets) does not mark a preset modified. Returning the
+values to the preset's clears the flag.
 
 Subscriptions report selection/modified changes, not every parameter change,
 and do not call immediately. Unsubscribe when a consumer is destroyed. Native
@@ -71,9 +100,9 @@ subscriptions are delivered on the message thread and coalesce between ticks.
 
 ## History
 
-Recording is opt-in. One recorded load groups parameters, persistent state,
-and selection into one entry. An unrecorded load still applies the complete
-snapshot together and invalidates redo if it changes values.
+Recording is opt-in. One recorded load groups the parameters, the state
+fields presets carry and the selection into one entry. An unrecorded load
+still applies the preset together and invalidates redo if it changes values.
 
 ```ts
 history.transaction('Load Warm and Adjust Gain', () => {
@@ -83,7 +112,7 @@ history.transaction('Load Warm and Adjust Gain', () => {
 ```
 
 The outer transaction owns the entry and label. Getters see staged values;
-observers see the complete committed snapshot. Validation/gesture conflicts
+observers see the complete committed preset. Validation/gesture conflicts
 abort the load without partial writes. A failed preset operation poisons an
 outer transaction even if its error is caught. Async callbacks are not allowed.
 As with other History transactions, several audio-thread parameter atomics
@@ -125,23 +154,20 @@ never in the audio callback; the processor reads its parameters as usual.
 
 ## DAW programs and saved presets
 
-When the catalog is nonempty, the VST3 runtime makes it the root unit's
-program list. A host supporting plugin program lists can show their names and
-load them, and shows the one the UI, the controller or History selected.
-Program order follows config order; preserve it after release where hosts
-store program indices.
-
-Host program changes do not create local History entries. They are not sample-accurate MIDI program changes. Host UI presentation varies.
+Factory presets are not a host program list: the plugin's UI shows and loads
+them. A program list identifies presets by index, shows only their names, and
+presents them differently in every host. Without one, MIDI Program Change
+reaches the plugin's [MIDI handler](/docs/midi) as any other message.
 
 A DAW can save and restore plugin state using its normal preset system,
 including VST3 preset files. The Soundor snapshot format is unchanged. Accepted
-restoration clears local History and infers the first factory entry matching
-the restored content; otherwise the selection is Custom. Host preset filenames
+restoration clears local History and infers the first factory entry whose
+values match what presets carry; otherwise the selection is Custom. Host preset filenames
 are not assumed to be available to the plugin.
 
 This API does not enumerate a DAW's preset files, generate/install `.vstpreset`
 files, or save user presets. Those are separate storage/distribution features.
 The Web and simulated runtimes use the same catalog and loading/history semantics.
-The [Web runtime's host](/docs/web-runtime#the-host-ui) has a program selector
-of its own, in its panel, which loads presets as a DAW's does: without a
-History entry, and showing the one the UI, the controller or History selected.
+The [Web runtime's host](/docs/web-runtime#the-host-ui) has a preset selector
+of its own, in its panel, a development tool which loads presets without a
+History entry, and shows the one the UI, the controller or History selected.
