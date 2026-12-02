@@ -159,9 +159,7 @@ test('the host can replace an audio file without switching inputs', async ({
     changeFile.click(),
   ]);
   // An empty input lets the browser report a change if the same file is chosen.
-  expect(
-    await cancelledPicker.element().evaluate((element) => element.value),
-  ).toBe('');
+  await expect(page.locator('input[type="file"]')).toHaveValue('');
   await cancelledPicker.element().dispatchEvent('cancel', { bubbles: true });
   await expect(firstStatus).toBeVisible();
   await expect(input).toHaveValue('file');
