@@ -407,6 +407,13 @@ source → input bus → the processor (AudioWorklet) → output bus → master 
   gesture, so the host creates the context on the page's first one, wherever
   it is: a click or key on the plugin, Play, any host control.
 
+### Audio file input
+
+Open **Host settings → Audio → Input** and choose **Audio file…** to load a
+local file. Use **Change file…** next to the audio status to choose another
+file or reload the same one after editing it. Cancelling leaves the current
+file playing.
+
 ### Microphone input
 
 Open **Host settings → Audio → Input**, choose **Microphone**, then press

@@ -126,6 +126,12 @@ select.soundor-field { width: 132px; }
 input.soundor-field[type="number"] { width: 72px; }
 .soundor-status { color: var(--sd-muted); font-size: 12px; margin-top: 8px; }
 .soundor-status > span { display: block; }
+.soundor-host .soundor-status > button.soundor-field:enabled {
+  margin-top: 6px; color: var(--sd-text); border-color: #494d58; cursor: pointer;
+}
+.soundor-host .soundor-status > button.soundor-field:enabled:hover {
+  background: #2a2d35; border-color: var(--sd-muted);
+}
 .soundor-audio-error { color: var(--sd-bad); }
 .soundor-audio-error:empty { display: none; }
 .soundor-param { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }

@@ -197,6 +197,13 @@ function Transport({
   );
 }
 
+function openFilePicker(input: HTMLInputElement | null): void {
+  if (input === null) return;
+  // Let choosing the same file fire a change event, e.g. after editing it.
+  input.value = '';
+  input.click();
+}
+
 function Audio({
   audio,
   snapshot,
@@ -214,6 +221,9 @@ function Audio({
   const [, setRenders] = useState(0);
   const revert = (): void => setRenders((count) => count + 1);
   const error = status.inputError ?? status.error ?? failure;
+  const isFile = status.source === 'file';
+  const inputFailed = status.inputState === 'failed';
+  const chooseFile = (): void => openFilePicker(file.current);
 
   return (
     <Section title="Audio">
@@ -226,7 +236,7 @@ function Audio({
             const value = event.currentTarget.value as AudioSource;
             setFailure(null);
             void audio.start();
-            if (value === 'file') file.current?.click();
+            if (value === 'file') chooseFile();
             else void audio.setSource(value).catch(fail);
           }}
         >
@@ -249,6 +259,7 @@ function Audio({
             revert();
             return;
           }
+          setFailure(null);
           void audio
             .start()
             .then(() => audio.setSource('file', chosen))
@@ -272,27 +283,28 @@ function Audio({
         {status.source === 'microphone' && status.inputState === 'idle' ? (
           <span>Press Play to use the microphone</span>
         ) : null}
-        {status.inputState === 'failed' ? (
-          <button
-            type="button"
-            class="soundor-field"
-            onClick={() => {
-              if (status.source === 'file') file.current?.click();
-              else void audio.setSource(status.source).catch(fail);
-            }}
-          >
-            Retry input
-          </button>
-        ) : null}
         <span>
           {status.state === 'running'
-            ? `Audio on${status.fileName !== null && status.source === 'file' ? ` · ${status.fileName}` : ''}`
+            ? `Audio on${status.fileName !== null && isFile ? ` · ${status.fileName}` : ''}`
             : status.state === 'starting'
               ? 'Starting audio…'
               : status.state === 'failed'
                 ? 'Audio failed'
                 : 'Audio off'}
         </span>
+        {isFile || inputFailed ? (
+          <button
+            type="button"
+            class="soundor-field"
+            onClick={
+              isFile
+                ? chooseFile
+                : () => void audio.setSource(status.source).catch(fail)
+            }
+          >
+            {inputFailed ? 'Retry input' : 'Change file…'}
+          </button>
+        ) : null}
         {error === null ? null : (
           <span class="soundor-audio-error" role="alert">
             {error}

@@ -1,6 +1,7 @@
-// The web runtime's audio inputs: the plugin's own (web/inputs.ts) and the
-// built-in microphone, switched in the host's settings while it plays.
+// The web runtime's audio inputs, switched in the host's settings while it
+// plays: the plugin's own (web/inputs.ts), microphone and audio files.
 import { expect, test } from '@playwright/test';
+import { writeWav } from '@soundor/vitest-e2e';
 
 import { openPlugin } from './plugin';
 
@@ -120,6 +121,57 @@ test('microphone permission denial is actionable and leaves other inputs usable'
   await expect(page.getByRole('button', { name: 'Retry input' })).toBeVisible();
   await page.getByLabel('Input', { exact: true }).selectOption('e2e-tone');
   await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Pause', exact: true }),
+  ).toBeVisible();
+});
+
+test('the host can replace an audio file without switching inputs', async ({
+  page,
+}, testInfo) => {
+  const first = testInfo.outputPath('first.wav');
+  const second = testInfo.outputPath('second.wav');
+  for (const path of [first, second]) {
+    writeWav(path, { sampleRate: 48000, channels: [new Float32Array(4800)] });
+  }
+
+  await openPlugin(page);
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'Host settings', exact: true })
+    .click();
+  const input = page.getByLabel('Input', { exact: true });
+  const changeFile = page.getByRole('button', { name: 'Change file…' });
+  await expect(changeFile).toHaveCount(0);
+  const [initialPicker] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    input.selectOption('file'),
+  ]);
+  await initialPicker.setFiles(first);
+  const firstStatus = page.getByText('Audio on · first.wav', { exact: true });
+  await expect(firstStatus).toBeVisible();
+
+  const [cancelledPicker] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    changeFile.click(),
+  ]);
+  // An empty input lets the browser report a change if the same file is chosen.
+  expect(
+    await cancelledPicker.element().evaluate((element) => element.value),
+  ).toBe('');
+  await cancelledPicker.element().dispatchEvent('cancel', { bubbles: true });
+  await expect(firstStatus).toBeVisible();
+  await expect(input).toHaveValue('file');
+
+  const [replacementPicker] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    changeFile.click(),
+  ]);
+  await replacementPicker.setFiles(second);
+  await expect(
+    page.getByText('Audio on · second.wav', { exact: true }),
+  ).toBeVisible();
+  await expect(input).toHaveValue('file');
   await expect(
     page.getByRole('button', { name: 'Pause', exact: true }),
   ).toBeVisible();
