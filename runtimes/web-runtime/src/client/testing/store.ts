@@ -18,7 +18,9 @@ export function compileParameters(declarations: Record<string, unknown>) {
   const config = resolveConfig({
     plugin: { id: 'com.example.test', name: 'Test' },
     runtimes: [],
-    parameters: declarations,
+    schema: {
+      parameters: declarations,
+    },
   });
   const behaviors = config.parameters.map((parameter): ParameterBehavior => {
     const { semantics } = parameter;

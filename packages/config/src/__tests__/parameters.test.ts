@@ -10,7 +10,13 @@ const plugin = { id: 'com.example.test', name: 'Test' };
 function resolve(
   parameters: Record<string, unknown>,
 ): readonly ResolvedParameter[] {
-  return validateConfig({ plugin, runtimes: [], parameters }).parameters;
+  return validateConfig({
+    plugin,
+    runtimes: [],
+    schema: {
+      parameters,
+    },
+  }).parameters;
 }
 
 function parameter(declaration: unknown): ResolvedParameter {
@@ -155,7 +161,7 @@ describe('mappings', () => {
       issues({ type: 'float32', min: 0, max: 1, default: 0.5, mapping: 'log' }),
     ).toEqual([
       {
-        path: 'parameters.p.mapping',
+        path: 'schema.parameters.p.mapping',
         message: 'a log mapping needs min above 0, got 0',
       },
     ]);
@@ -170,7 +176,7 @@ describe('mappings', () => {
         }),
       ).toEqual([
         {
-          path: 'parameters.p.mapping.exponent',
+          path: 'schema.parameters.p.mapping.exponent',
           message: 'the exponent is a finite number above 0',
         },
       ]);
@@ -182,7 +188,7 @@ describe('mappings', () => {
         default: 0,
         mapping: 'exponential',
       })[0]?.path,
-    ).toBe('parameters.p.mapping');
+    ).toBe('schema.parameters.p.mapping');
     expect(
       issues({ type: 'int16', min: 1, max: 100, default: 1, mapping: 'log' })[0]
         ?.message,
@@ -223,7 +229,7 @@ describe('mappings', () => {
           mapping: wrongEnd,
         })[0],
       ).toEqual({
-        path: 'parameters.p.mapping.toValue',
+        path: 'schema.parameters.p.mapping.toValue',
         message:
           'toValue must map 0 to min (0) and 1 to max (1); it gives 0 and 0.5',
       });
@@ -260,7 +266,7 @@ describe('mappings', () => {
           mapping: notInverse,
         })[0],
       ).toMatchObject({
-        path: 'parameters.p.mapping.toNormalized',
+        path: 'schema.parameters.p.mapping.toNormalized',
         message: expect.stringMatching(/^toNormalized does not invert toValue/),
       });
       const wrongType = {
@@ -276,7 +282,7 @@ describe('mappings', () => {
           mapping: wrongType,
         })[0],
       ).toEqual({
-        path: 'parameters.p.mapping.toValue',
+        path: 'schema.parameters.p.mapping.toValue',
         message: "expected an expression of type 'float64', got 'float32'",
       });
       const throws = {
@@ -302,7 +308,7 @@ describe('mappings', () => {
           default: 0,
           mapping: { type: 'custom', toValue: square.toValue },
         })[0]?.path,
-      ).toBe('parameters.p.mapping.toNormalized');
+      ).toBe('schema.parameters.p.mapping.toNormalized');
     });
   });
 });
@@ -367,7 +373,7 @@ describe('steps', () => {
       expect(
         issues({ type: 'float32', min: 0, max: 1, default: 0, step })[0],
       ).toEqual({
-        path: 'parameters.p.step',
+        path: 'schema.parameters.p.step',
         message: 'a step is a finite number above 0',
       });
     expect(
@@ -386,7 +392,7 @@ describe('steps', () => {
       issues({ type: 'float32', min: 0, max: 1, default: 0.5, step: 0.3 }),
     ).toEqual([
       {
-        path: 'parameters.p.default',
+        path: 'schema.parameters.p.default',
         message: `default (0.5) is not a legal value: with step 0.3 from 0, the nearest is ${f32(0.6)}`,
       },
     ]);
@@ -468,7 +474,7 @@ describe('text', () => {
       issues({ type: 'float32', min: 0, max: 1, default: 0, format: percent }),
     ).toEqual([
       {
-        path: 'parameters.p.parse',
+        path: 'schema.parameters.p.parse',
         message:
           "a custom format needs a parse that reads what it writes, or parse: 'default' for the number parser",
       },
@@ -483,7 +489,7 @@ describe('text', () => {
         parse: 'default',
       })[0],
     ).toEqual({
-      path: 'parameters.p.format',
+      path: 'schema.parameters.p.format',
       message:
         "parse does not read what format writes: format(0) is '0%', which parse rejects",
     });
@@ -508,7 +514,7 @@ describe('text', () => {
         parse: (e: any) => e.parseFloat32(e.text),
       })[0],
     ).toEqual({
-      path: 'parameters.p.parse',
+      path: 'schema.parameters.p.parse',
       message: "expected an expression of type 'int32?', got 'float32?'",
     });
   });
@@ -554,7 +560,7 @@ describe('choices and booleans', () => {
         { value: 'a', label: 'B' },
       ])[0],
     ).toMatchObject({
-      path: 'parameters.p.options[1].value',
+      path: 'schema.parameters.p.options[1].value',
     });
     expect(
       options([
@@ -562,7 +568,7 @@ describe('choices and booleans', () => {
         { value: 'b', label: 'same' },
       ])[0],
     ).toEqual({
-      path: 'parameters.p.options[1].label',
+      path: 'schema.parameters.p.options[1].label',
       message:
         "label 'same' is the same text as option 0's label 'Same' (ignoring case), so typed text could not tell them apart",
     });
@@ -571,7 +577,7 @@ describe('choices and booleans', () => {
         { value: 'a', label: 'B' },
         { value: 'b', label: 'C' },
       ])[0]?.path,
-    ).toBe('parameters.p.options[1].value');
+    ).toBe('schema.parameters.p.options[1].value');
     expect(options([])[0]?.message).toContain('at least one option');
     expect(options(['a'])[0]?.message).toContain(
       'a string alone is not accepted',
@@ -583,11 +589,11 @@ describe('choices and booleans', () => {
       'expected a non-empty label',
     );
     expect(options([{ value: 'a', label: 'A', color: 'red' }])[0]?.path).toBe(
-      'parameters.p.options[0].color',
+      'schema.parameters.p.options[0].color',
     );
     expect(issues({ ...filterType, default: 'notch' })).toEqual([
       {
-        path: 'parameters.p.default',
+        path: 'schema.parameters.p.default',
         message:
           "default \"notch\" is not one of the options' values ['bell', 'lowpass', 'highpass']",
       },
@@ -652,7 +658,7 @@ describe('declarations', () => {
     expect(
       issues({ type: 'boolean', default: true, access: 'hidden' })[0],
     ).toEqual({
-      path: 'parameters.p.access',
+      path: 'schema.parameters.p.access',
       message: "access is one of 'automatable', 'manual', 'readOnly'",
     });
   });
@@ -703,13 +709,13 @@ describe('declarations', () => {
       issues({ type: 'float32', min: 1, max: 1, default: 1 })[0]?.message,
     ).toBe('min (1) must be below max (1)');
     expect(issues({ type: 'float32', min: 0, max: 1, default: 2 })[0]).toEqual({
-      path: 'parameters.p.default',
+      path: 'schema.parameters.p.default',
       message: 'default (2) is out of range; set it within [0, 1]',
     });
     expect(
       issues({ type: 'float32', min: 'x', max: 1, default: 0 })[0],
     ).toEqual({
-      path: 'parameters.p.min',
+      path: 'schema.parameters.p.min',
       message: 'expected a finite number for min',
     });
     expect(
@@ -722,7 +728,7 @@ describe('declarations', () => {
       resolve({ '1st': { type: 'boolean', default: true } }),
     ).toThrow(ConfigError);
     expect(() =>
-      validateConfig({ plugin, runtimes: [], parameters: [] }),
+      validateConfig({ plugin, runtimes: [], schema: { parameters: [] } }),
     ).toThrow(
       expect.objectContaining({
         issues: expect.arrayContaining([

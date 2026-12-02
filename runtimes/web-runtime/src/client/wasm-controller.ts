@@ -1,5 +1,9 @@
 /** One plugin's Rust controller, in its own main-thread WASM instance. */
-import { stateFieldValue, stateJson } from '@soundor/runtime-sdk/client';
+import {
+  stateFieldValue,
+  stateJson,
+  type RestoreReport,
+} from '@soundor/runtime-sdk/client';
 
 import type { WebHostContext } from './context';
 import type { WebNativeMethod } from './manifest';
@@ -26,6 +30,7 @@ interface Exports {
   soundor_web_controller_operation(handle: number): number;
   soundor_web_controller_cancel(handle: number, operation: number): void;
   soundor_web_controller_resources(handle: number): void;
+  soundor_web_controller_restored(handle: number): number;
   soundor_web_controller_midi_enabled(): number;
   soundor_web_controller_midi_active(handle: number, active: number): void;
   soundor_web_controller_midi_take(handle: number): void;
@@ -57,6 +62,7 @@ export class WasmController {
   #busy = false;
   #queued = false;
   #serviceResult = new Uint8Array();
+  #offRestored: (() => void) | undefined;
 
   constructor(
     module: WebAssembly.Module,
@@ -94,6 +100,7 @@ export class WasmController {
         'operation',
         'cancel',
         'resources',
+        'restored',
       ];
       const missing = required.filter(
         (name) =>
@@ -154,6 +161,12 @@ export class WasmController {
         throw new Error('Could not initialize Rust controller stores');
       }
       this.#channel.port1.onmessage = () => this.#pump();
+      // The state was restored before the controller existed: it hears of
+      // that restore now, and of each later one when it happens.
+      const store = context.state.store;
+      const last = store.lastRestore();
+      if (last !== null) this.restored(last);
+      this.#offRestored = store.onRestored((report) => this.restored(report));
       // Resource delivery is separate from method completion, including when
       // an async method publishes before awaiting its next operation.
     } catch (error) {
@@ -201,6 +214,27 @@ export class WasmController {
         throw new Error('The UI context was disposed');
       return decode(bytes);
     });
+  }
+
+  /** Runs the controller's `restored` with a restore's report; a failure is reported, not thrown. */
+  restored(report: RestoreReport): void {
+    if (this.#closed) return;
+    try {
+      this.#invoke(() => {
+        const bytes = new TextEncoder().encode(JSON.stringify(report));
+        const ptr = this.#wasm.soundor_web_controller_input(
+          this.#handle,
+          bytes.length,
+        );
+        new Uint8Array(this.#wasm.memory.buffer, ptr, bytes.length).set(bytes);
+        if (this.#wasm.soundor_web_controller_restored(this.#handle) !== 0)
+          throw new Error(
+            `The Rust controller's restored() failed: ${new TextDecoder().decode(this.#output())}`,
+          );
+      });
+    } catch (error) {
+      console.error(error);
+    }
   }
 
   /** Cancels the calls of a disposed UI context without destroying stores. */
@@ -262,6 +296,7 @@ export class WasmController {
     if (this.#closed) return;
     if (this.#busy) throw new Error('Reentrant Rust controller destruction');
     this.#closed = true;
+    this.#offRestored?.();
     this.#closePorts();
     for (const pending of this.#pending.values())
       pending.reject(new Error('The plugin instance shut down'));

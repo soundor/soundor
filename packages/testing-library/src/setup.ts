@@ -3,6 +3,8 @@ import {
   setParameterAsHost,
   type EditorSize,
   type HostSnapshot,
+  type RestoreReport,
+  type SoundorDocument,
   type ViewSizeInit,
 } from '@soundor/test-runtime';
 
@@ -17,6 +19,19 @@ export const testParameters = {
     if (!Object.hasOwn(runtime.parameters.byId, id))
       throw new Error(`Unknown Soundor parameter '${id}'`);
     setParameterAsHost(runtime.parameters.byId[id]!, value as never);
+  },
+};
+
+/**
+ * Restore a saved document as the host does when it loads a project: values
+ * that no longer fit the plugin's declarations are replaced, what it no
+ * longer declares is ignored, and `state.onRestored` listeners get the
+ * report this returns. Keep documents earlier releases saved as fixtures,
+ * and check each still restores to what you expect.
+ */
+export const testState = {
+  restore(document: string | SoundorDocument): RestoreReport {
+    return getTestRuntime().restoreSnapshot(document);
   },
 };
 

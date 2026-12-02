@@ -11,6 +11,7 @@
     "architecture",
     "parameters",
     "midi",
+    "schema-versions",
     "licenses",
     "---Guides---",
     "react",

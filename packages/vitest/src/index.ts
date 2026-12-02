@@ -176,6 +176,7 @@ export function soundor(options: SoundorOptions = {}): Plugin {
           };
           runtime = {
             plugin: project.plugin,
+            schemaVersion: project.schemaVersion,
             presets: JSON.parse(stateJson(project.presets ?? [])),
             env: project.env,
             parameters,
@@ -280,7 +281,9 @@ function resolveParameters(
       resolveConfig({
         plugin: { id: 'soundor.test', name: 'Soundor Test' },
         runtimes: [],
-        parameters: declarations,
+        schema: {
+          parameters: declarations,
+        },
       }).parameters,
     ),
   ) as NonNullable<RuntimeOptions['parameters']>;
@@ -333,7 +336,7 @@ function virtualModule(
   if (name === 'state')
     return (
       header +
-      `export const state = Object.freeze({ ...Object.fromEntries(${JSON.stringify(stateIds)}.map(id => [id, { get: () => getTestRuntime().state.fields[id].get(), set: (...args) => getTestRuntime().state.fields[id].set(...args), beginGesture: (...args) => getTestRuntime().state.fields[id].beginGesture(...args), endGesture: () => getTestRuntime().state.fields[id].endGesture(), subscribe: listener => getTestRuntime().state.fields[id].subscribe(listener) }])), onRestored: listener => getTestRuntime().state.onRestored(listener) });`
+      `export const state = Object.freeze({ ...Object.fromEntries(${JSON.stringify(stateIds)}.map(id => [id, { get: () => getTestRuntime().state.fields[id].get(), set: (...args) => getTestRuntime().state.fields[id].set(...args), beginGesture: (...args) => getTestRuntime().state.fields[id].beginGesture(...args), endGesture: () => getTestRuntime().state.fields[id].endGesture(), subscribe: listener => getTestRuntime().state.fields[id].subscribe(listener) }])), onRestored: listener => getTestRuntime().state.onRestored(listener), lastRestore: () => getTestRuntime().state.lastRestore() });`
     );
   if (name === 'parameters')
     return (

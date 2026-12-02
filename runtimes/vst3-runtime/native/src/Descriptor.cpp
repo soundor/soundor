@@ -194,6 +194,7 @@ namespace soundor::vst3
         out->url = identity.stringOr("url");
         out->email = identity.stringOr("email");
         out->version = identity.stringOr("version", "0.1.0");
+        out->schemaVersion = static_cast<std::uint32_t>(identity.numberOr("schemaVersion", 1));
         out->copyright = identity.stringOr("copyright");
         out->subcategories = identity.stringOr("subcategories", "Fx");
         out->processorCid = parseClassId(identity.at("processorCid").asString());

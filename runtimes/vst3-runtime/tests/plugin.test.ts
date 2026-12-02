@@ -121,6 +121,7 @@ function parameter(parameters: ParameterInfo[], id: string): ParameterInfo {
 function document(bytes: Uint8Array) {
   return JSON.parse(new TextDecoder().decode(bytes)) as {
     version: number;
+    schema?: number;
     parameters: Record<string, unknown>;
     state: Record<string, unknown>;
   };
@@ -376,6 +377,83 @@ describe('the VST3 test plugin', () => {
     expect(document((await host.getState()).component).state).toMatchObject({
       level: 0.5,
     });
+  });
+
+  it('restores a project that no longer fits as far as it can, and tells the Rust controller', async () => {
+    const host = await open();
+    await host.setState({
+      component: new TextEncoder().encode(
+        JSON.stringify({
+          version: 1,
+          written: 'by a later release',
+          parameters: { gain: 9, mode: 'warm', removed: 1 },
+          state: {
+            label: 'Old',
+            level: 'loud',
+            pattern: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+          },
+        }),
+      ),
+      controller: new Uint8Array(),
+    });
+    // gain clamped to 2, level back to its default (0.25 is unity).
+    expect((await host.getParameter(parameterVstId('gain'))).plain).toBe(2);
+    expect(await output(host)).toBeCloseTo(1);
+    await expect
+      .poll(async () => document((await host.getState()).component).state)
+      .toMatchObject({
+        // gain, mode, steps, bypass, peak, hostSnapshot, level, pattern.
+        label: 'Repaired 8',
+        level: 0.25,
+        pattern: [1, 2, 3, 4, 5, 6, 7, 8],
+      });
+    expect(
+      document((await host.getState()).component).parameters,
+    ).toMatchObject({ gain: 2, mode: 'clean', steps: 0, bypass: false });
+  });
+
+  it("migrates an earlier schema's project with the plugin's migrate function", async () => {
+    const host = await open();
+    const current = document((await host.getState()).component);
+    expect(current.schema).toBe(2);
+    const { label, ...state } = current.state;
+    await host.setState({
+      component: new TextEncoder().encode(
+        JSON.stringify({
+          ...current,
+          schema: 1,
+          state: { ...state, caption: 'Saved by 1.0' },
+        }),
+      ),
+      controller: new Uint8Array(),
+    });
+    expect(label).toBe('Init');
+    expect(document((await host.getState()).component)).toMatchObject({
+      schema: 2,
+      state: { label: 'Saved by 1.0' },
+    });
+  });
+
+  it("saves a later schema's project as it was until the first edit", async () => {
+    const host = await open();
+    const current = document((await host.getState()).component);
+    const later = new TextEncoder().encode(
+      JSON.stringify({
+        ...current,
+        schema: 3,
+        state: { ...current.state, added: [1, 2] },
+      }),
+    );
+    await host.setState({ component: later, controller: new Uint8Array() });
+    await output(host);
+    expect(new TextDecoder().decode((await host.getState()).component)).toBe(
+      new TextDecoder().decode(later),
+    );
+    await host.setParameter(parameterVstId('gain'), { plain: 0.5 });
+    await output(host);
+    const saved = document((await host.getState()).component);
+    expect(saved.schema).toBe(2);
+    expect(saved.state).not.toHaveProperty('added');
   });
 
   it('refuses a state that is not its own', async () => {

@@ -5,7 +5,7 @@ import { publishParameter } from './parameters';
 import { fixtureConfig } from './testing/fixture';
 import { storeOf } from './testing/store';
 historyConformance(() => {
-  const parameters = storeOf(fixtureConfig.parameters);
+  const parameters = storeOf(fixtureConfig.schema.parameters);
   const state = new StateStore(
     describeState({ selected: { type: 'string?', default: null } }),
     parameters.history,

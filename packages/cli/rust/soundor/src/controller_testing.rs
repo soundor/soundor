@@ -409,6 +409,16 @@ impl<C: NativeMethods> TestController<C> {
         }
     }
 
+    /// Restores a saved document as far as the runtime would have: the
+    /// controller's [`restored`](crate::Controller::restored) runs, with
+    /// `report`. Set the values the document restores first, through
+    /// [`host`](Self::host).
+    pub fn restored(&self, report: &crate::RestoreReport) {
+        if let Err(error) = self.instance.restored(report.to_json().as_bytes()) {
+            panic!("{}", error.message());
+        }
+    }
+
     /// An async method's context, as the runtime makes one for each call.
     pub fn async_context(&self) -> AsyncTaskContext<C> {
         self.instance.async_context()

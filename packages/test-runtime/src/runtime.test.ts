@@ -255,24 +255,26 @@ describe('services and semantics', () => {
       parameters: resolveConfig({
         plugin: { id: 'com.example.test', name: 'Test' },
         runtimes: [],
-        parameters: {
-          gain: { type: 'int32', label: 'Gain', min: 0, max: 10, default: 2 },
-          mode: {
-            type: 'choice',
-            label: 'Mode',
-            options: [
-              { value: 'a', label: 'A' },
-              { value: 'b', label: 'B' },
-            ],
-            default: 'a',
-          },
-          meter: {
-            type: 'float32',
-            label: 'Meter',
-            min: -60,
-            max: 0,
-            default: 0,
-            access: 'readOnly',
+        schema: {
+          parameters: {
+            gain: { type: 'int32', label: 'Gain', min: 0, max: 10, default: 2 },
+            mode: {
+              type: 'choice',
+              label: 'Mode',
+              options: [
+                { value: 'a', label: 'A' },
+                { value: 'b', label: 'B' },
+              ],
+              default: 'a',
+            },
+            meter: {
+              type: 'float32',
+              label: 'Meter',
+              min: -60,
+              max: 0,
+              default: 0,
+              access: 'readOnly',
+            },
           },
         },
       }).parameters,

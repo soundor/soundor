@@ -11,11 +11,15 @@ import { describe, expect, it, vi } from 'vitest';
 import type { WebManifest } from './manifest';
 import { createParameterStore } from './parameters';
 import { pluginDatabase, transaction, result, STORES } from './persistence';
-import { ApplicationState } from './state';
+import { ApplicationState, type Migrate } from './state';
 import fixture from './testing/manifest.json';
 
 let counter = 0;
-function application(id = `dev.soundor.state-${++counter}`) {
+function application(
+  id = `dev.soundor.state-${++counter}`,
+  schemaVersion = 1,
+  migrate?: Migrate,
+) {
   const schema = describeState(
     {
       selected: { type: 'string?', default: null },
@@ -27,10 +31,97 @@ function application(id = `dev.soundor.state-${++counter}`) {
     ...fixture,
     plugin: { id, name: 'State' },
     state: schema,
+    schemaVersion,
   } as WebManifest;
   const parameters = createParameterStore(manifest.parameters, behaviors);
-  return new ApplicationState(manifest, parameters);
+  return new ApplicationState(
+    manifest,
+    parameters,
+    migrate === undefined ? undefined : () => Promise.resolve(migrate),
+  );
 }
+
+async function save(id: string, text: string): Promise<void> {
+  await transaction(pluginDatabase(id), STORES.storage, 'readwrite', (s) =>
+    result(s.put(text, 'soundor:snapshot:v1')),
+  );
+}
+
+async function saved(id: string): Promise<unknown> {
+  return transaction(pluginDatabase(id), STORES.storage, 'readonly', (s) =>
+    result(s.get('soundor:snapshot:v1')),
+  );
+}
+
+describe('schema versions', () => {
+  it('stamps saved snapshots with the schema version', async () => {
+    const a = application(undefined, 3);
+    await a.ready;
+    a.store.fields.selected!.set('Warm');
+    await a.flush();
+    expect(
+      JSON.parse((await saved(a.manifest.plugin.id)) as string),
+    ).toMatchObject({ version: 1, schema: 3 });
+  });
+
+  it("migrates an older snapshot with the plugin's migrate function first", async () => {
+    const id = `dev.soundor.state-${++counter}`;
+    await save(id, '{"version":1,"parameters":{},"state":{"chosen":"Warm"}}');
+    const asked: number[] = [];
+    const b = application(id, 2, (from, text) => {
+      asked.push(from);
+      return text.replace('"chosen"', '"selected"');
+    });
+    await b.ready;
+    expect(asked).toEqual([1]);
+    expect(b.store.fields.selected!.get()).toBe('Warm');
+    expect(b.store.lastRestore()).toMatchObject({
+      savedVersion: 1,
+      currentVersion: 2,
+      migrated: true,
+      ignored: [],
+    });
+  });
+
+  it('restores an older snapshot as it is when migrate fails, and says why', async () => {
+    const id = `dev.soundor.state-${++counter}`;
+    await save(id, '{"version":1,"state":{"selected":"Kept"}}');
+    const b = application(id, 2, () => {
+      throw new Error('panicked: no band');
+    });
+    await b.ready;
+    expect(b.store.fields.selected!.get()).toBe('Kept');
+    expect(b.store.lastRestore()).toMatchObject({
+      migrated: false,
+      migrationError: 'panicked: no band',
+    });
+  });
+
+  it("saves a newer schema's snapshot as it was until the first edit", async () => {
+    const id = `dev.soundor.state-${++counter}`;
+    const newer =
+      '{"version":1,"schema":5,"parameters":{},"state":{"selected":"Later","added":[1,2]}}';
+    await save(id, newer);
+    const b = application(id, 2, () => {
+      throw new Error('never asked: the snapshot is newer');
+    });
+    await b.ready;
+    expect(b.store.lastRestore()).toMatchObject({
+      savedVersion: 5,
+      newer: true,
+      preserved: true,
+      ignored: ['state.added'],
+    });
+    await b.flush();
+    expect(await saved(id)).toBe(newer);
+    b.store.fields.selected!.set('Edited');
+    await b.flush();
+    expect(JSON.parse((await saved(id)) as string)).toMatchObject({
+      schema: 2,
+      state: { selected: 'Edited' },
+    });
+  });
+});
 describe('standalone persistence', () => {
   it('loads defaults, saves parameters and state, and hydrates a restarted application', async () => {
     const a = application();
@@ -64,12 +155,12 @@ describe('standalone persistence', () => {
       d.parameters.byId.gain!.info.default,
     );
   });
-  it('rejects a whole invalid persisted snapshot and keeps live values on storage failure', async () => {
+  it('restores what it can of a persisted snapshot that no longer fits, and keeps live values on storage failure', async () => {
     const a = application();
     await a.ready;
     const data = {
       ...a.snapshot(),
-      state: { selected: 'Should not apply', bands: [{ gain: 'bad' }] },
+      state: { selected: 'Kept', bands: [{ gain: 'bad', q: 1 }], removed: 1 },
     };
     await transaction(
       pluginDatabase(a.manifest.plugin.id),
@@ -80,8 +171,12 @@ describe('standalone persistence', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const b = application(a.manifest.plugin.id);
     await b.ready;
-    expect(b.store.fields.selected!.get()).toBeNull();
-    expect(log).toHaveBeenCalled();
+    expect(b.store.fields.selected!.get()).toBe('Kept');
+    expect(b.store.fields.bands!.get()).toEqual([{ gain: 0 }]);
+    expect(b.store.lastRestore()).toMatchObject({
+      replaced: [{ path: 'state.bands[0].gain', reason: 'wrong type' }],
+      ignored: ['state.removed', 'state.bands[0].q'],
+    });
     b.store.fields.selected!.set('Keep');
     const database = await pluginDatabase(b.manifest.plugin.id);
     const failing = vi.spyOn(database, 'transaction').mockImplementation(() => {
@@ -92,27 +187,34 @@ describe('standalone persistence', () => {
     failing.mockRestore();
     log.mockRestore();
   });
-  it('validates all parameters before applying state and orders field notifications before restored', async () => {
+  it('computes every value before applying any and orders field notifications before restored', async () => {
     const a = application();
     await a.ready;
-    expect(() =>
-      a.restore(
-        readSnapshot(
-          stateJson({
-            ...a.snapshot(),
-            parameters: { gain: 999 },
-            state: { selected: 'bad' },
-          }),
-        ),
+    const gain = a.parameters.byId.gain!;
+    const report = a.restore(
+      readSnapshot(
+        stateJson({
+          ...a.snapshot(),
+          parameters: { ...a.snapshot().parameters, gain: 999 },
+          state: { selected: 'Loud', bands: [] },
+        }),
       ),
-    ).toThrow(Error);
-    expect(a.store.fields.selected!.get()).toBeNull();
+    );
+    expect(report).toMatchObject({
+      replaced: [{ path: 'parameters.gain', reason: 'out of range' }],
+      ignored: [],
+    });
+    expect(gain.get()).toBe((gain.info as { max: number }).max);
+    expect(a.store.fields.selected!.get()).toBe('Loud');
     const seen: string[] = [];
     a.store.fields.selected!.subscribe(() => {
       seen.push('field');
       expect(a.parameters.byId.gain!.get()).toBe(0.75);
     });
-    a.store.onRestored(() => seen.push('restored'));
+    a.store.onRestored((restored) => {
+      seen.push('restored');
+      expect(restored).toBe(a.store.lastRestore());
+    });
     a.restore(
       readSnapshot(
         stateJson({

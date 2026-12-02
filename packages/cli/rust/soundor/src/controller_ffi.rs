@@ -72,6 +72,8 @@ pub mod status {
     pub const REENTRANT: i32 = 4;
     /// The plugin instance shut down.
     pub const SHUT_DOWN: i32 = 5;
+    /// The plugin has no `migrate` function: nothing was written.
+    pub const ABSENT: i32 = 6;
 }
 
 /// What `soundor_controller_run` did.
@@ -305,6 +307,68 @@ pub unsafe fn run<C: NativeMethods>(
     }
 }
 
+/// `soundor_controller_restored`: a saved document was restored; `report`
+/// is its restore report's JSON, which the controller's
+/// [`restored`](crate::Controller::restored) receives. A failure's message
+/// is written to `error`.
+///
+/// # Safety
+///
+/// `handle` came from [`create`]; `report` is valid for `length` bytes.
+pub unsafe fn restored<C: NativeMethods>(
+    handle: *mut ControllerHandle<C>,
+    report: *const u8,
+    length: usize,
+    error: SoundorWriter,
+) -> i32 {
+    // SAFETY: as the caller promises.
+    let Some(handle) = (unsafe { handle.as_ref() }) else {
+        return status::INVALID;
+    };
+    // SAFETY: as the caller promises.
+    let report = unsafe { bytes(report, length) };
+    match catch_unwind(AssertUnwindSafe(|| handle.instance.restored(report))) {
+        Ok(Ok(())) => status::OK,
+        Ok(Err(failure)) => {
+            error.send(failure.message().as_bytes());
+            code(&failure)
+        }
+        Err(_) => status::PANICKED,
+    }
+}
+
+/// `soundor_controller_migrate`: `json`, a saved document written with
+/// schema `from`, rewritten by the plugin's `migrate` function, its JSON
+/// written to `out`; [`status::ABSENT`] when the plugin has none, and the
+/// failure's message on a failure.
+///
+/// # Safety
+///
+/// `json` is valid for `length` bytes.
+pub unsafe fn migrate(
+    migrate: Option<fn(u32, &mut crate::Document)>,
+    from: u32,
+    json: *const u8,
+    length: usize,
+    out: SoundorWriter,
+) -> i32 {
+    let Some(migrate) = migrate else {
+        return status::ABSENT;
+    };
+    // SAFETY: as the caller promises.
+    let text = String::from_utf8_lossy(unsafe { bytes(json, length) });
+    match crate::document::run(migrate, from, &text) {
+        Ok(migrated) => {
+            out.send(migrated.as_bytes());
+            status::OK
+        }
+        Err(message) => {
+            out.send(message.as_bytes());
+            status::FAILED
+        }
+    }
+}
+
 /// The exported functions, for tests that call the very symbols a runtime
 /// links (see [`crate::testing::NativeController`]).
 #[derive(Clone, Copy)]
@@ -316,13 +380,15 @@ pub struct ControllerExports {
     pub start: unsafe extern "C" fn(*mut c_void, u32, u64, *const u8, usize, SoundorWriter) -> i32,
     pub cancel: unsafe extern "C" fn(*mut c_void, u64),
     pub run: unsafe extern "C" fn(*mut c_void, *mut u64, SoundorWriter) -> i32,
+    pub restored: unsafe extern "C" fn(*mut c_void, *const u8, usize, SoundorWriter) -> i32,
+    pub migrate: unsafe extern "C" fn(u32, *const u8, usize, SoundorWriter) -> i32,
 }
 
 /// Defines the controller's C functions for `export!`.
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __export_controller {
-    (@symbols $present:expr, $create:expr, $destroy:expr, $call:expr, $start:expr, $cancel:expr, $run:expr) => {
+    (@symbols $present:expr, $create:expr, $destroy:expr, $call:expr, $start:expr, $cancel:expr, $run:expr, $restored:expr, $migrate:expr) => {
         /// The controller's ABI, as `soundor::export!` defines it.
         #[doc(hidden)]
         #[cfg(not(target_family = "wasm"))]
@@ -415,6 +481,32 @@ macro_rules! __export_controller {
                 unsafe { ($run)(handle, operation, out) }
             }
 
+            /// # Safety
+            /// See `soundor::ffi::controller::restored`.
+            #[unsafe(no_mangle)]
+            pub unsafe extern "C" fn soundor_controller_restored(
+                handle: *mut c_void,
+                report: *const u8,
+                length: usize,
+                error: SoundorWriter,
+            ) -> i32 {
+                // SAFETY: as the caller promises.
+                unsafe { ($restored)(handle, report, length, error) }
+            }
+
+            /// # Safety
+            /// See `soundor::ffi::controller::migrate`.
+            #[unsafe(no_mangle)]
+            pub unsafe extern "C" fn soundor_controller_migrate(
+                from: u32,
+                json: *const u8,
+                length: usize,
+                out: SoundorWriter,
+            ) -> i32 {
+                // SAFETY: as the caller promises.
+                unsafe { $crate::ffi::controller::migrate($migrate, from, json, length, out) }
+            }
+
             /// The functions above, for tests.
             pub fn exports() -> $crate::ffi::controller::ControllerExports {
                 $crate::ffi::controller::ControllerExports {
@@ -425,11 +517,13 @@ macro_rules! __export_controller {
                     start: soundor_controller_start,
                     cancel: soundor_controller_cancel,
                     run: soundor_controller_run,
+                    restored: soundor_controller_restored,
+                    migrate: soundor_controller_migrate,
                 }
             }
         }
     };
-    ($processor:ty, $controller:ty) => {
+    ($processor:ty, $controller:ty, $migrate:expr) => {
         $crate::__export_controller!(@symbols true,
             |host: *const SoundorControllerHost, processor: *mut c_void| -> *mut c_void {
                 // SAFETY: as the exported function's caller promises.
@@ -456,7 +550,12 @@ macro_rules! __export_controller {
             |handle: *mut c_void, operation: *mut u64, out: SoundorWriter| -> i32 {
                 // SAFETY: as above.
                 unsafe { $crate::ffi::controller::run::<$controller>(handle.cast(), operation, out) }
-            }
+            },
+            |handle: *mut c_void, report: *const u8, length: usize, error: SoundorWriter| -> i32 {
+                // SAFETY: as above.
+                unsafe { $crate::ffi::controller::restored::<$controller>(handle.cast(), report, length, error) }
+            },
+            $migrate
         );
     };
 }

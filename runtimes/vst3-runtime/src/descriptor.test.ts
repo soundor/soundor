@@ -59,41 +59,43 @@ const effect = config({
     maxWidth: 1000,
     maxHeight: 600,
   },
-  parameterGroups: { main: { label: 'Main' } },
-  parameters: {
-    rate: {
-      type: 'float32',
-      label: 'Rate',
-      min: 1,
-      max: 2000,
-      default: 30,
-      unit: 'Hz',
-      group: 'main',
+  schema: {
+    parameterGroups: { main: { label: 'Main' } },
+    parameters: {
+      rate: {
+        type: 'float32',
+        label: 'Rate',
+        min: 1,
+        max: 2000,
+        default: 30,
+        unit: 'Hz',
+        group: 'main',
+      },
+      on: { type: 'boolean', label: 'On', default: true },
+      shape: {
+        type: 'choice',
+        label: 'Shape',
+        options: [
+          { value: 'sine', label: 'Sine' },
+          { value: 'square', label: 'Square' },
+        ],
+        default: 'square',
+      },
+      steps: { type: 'int32', label: 'Steps', min: -8, max: 8, default: 0 },
+      meter: {
+        type: 'float32',
+        label: 'Meter',
+        min: 0,
+        max: 1,
+        default: 0,
+        access: 'readOnly',
+      },
     },
-    on: { type: 'boolean', label: 'On', default: true },
-    shape: {
-      type: 'choice',
-      label: 'Shape',
-      options: [
-        { value: 'sine', label: 'Sine' },
-        { value: 'square', label: 'Square' },
-      ],
-      default: 'square',
+    state: {
+      name: { type: 'string', default: 'Init', preset: true },
+      level: { type: 'float32', default: 0.1, audio: true },
+      seed: { type: 'uint64', default: 3n, preset: true },
     },
-    steps: { type: 'int32', label: 'Steps', min: -8, max: 8, default: 0 },
-    meter: {
-      type: 'float32',
-      label: 'Meter',
-      min: 0,
-      max: 1,
-      default: 0,
-      access: 'readOnly',
-    },
-  },
-  state: {
-    name: { type: 'string', default: 'Init', preset: true },
-    level: { type: 'float32', default: 0.1, audio: true },
-    seed: { type: 'uint64', default: 3n, preset: true },
   },
   presets: [
     {
@@ -234,9 +236,11 @@ describe('descriptor', () => {
     // "Aa" and "BB" hash alike in Java-style string hashing.
     const clash = config({
       plugin: { id: 'a.b.c', name: 'C' },
-      parameters: {
-        Aa: { type: 'float32', label: 'A', min: 0, max: 1, default: 0 },
-        BB: { type: 'float32', label: 'B', min: 0, max: 1, default: 0 },
+      schema: {
+        parameters: {
+          Aa: { type: 'float32', label: 'A', min: 0, max: 1, default: 0 },
+          BB: { type: 'float32', label: 'B', min: 0, max: 1, default: 0 },
+        },
       },
     });
     expect(() => describePlugin(clash, resolveVst3Options({}))).toThrow(

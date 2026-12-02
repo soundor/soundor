@@ -362,6 +362,15 @@ namespace soundor::vst3
                                                         processor::linkedRustController(), *this, handle);
         if (controller->present() && ! controller->active())
             log("Soundor: " + controller->error());
+        else if (stateStore->lastRestore().first > 0)
+            tellRestored();
+    }
+
+    void Controller::tellRestored()
+    {
+        const auto outcome = controller->restored(stateStore->lastRestore().second);
+        if (! outcome.ok)
+            log("Soundor: the Rust controller's restored() failed: " + outcome.message);
     }
 
     const std::shared_ptr<processor::RustController>& Controller::rustController()
@@ -376,7 +385,7 @@ namespace soundor::vst3
         StateDocument document;
         try
         {
-            document = readStateDocument(definition, stateSchema, text);
+            document = readStateDocument(definition, stateSchema, text, migrateDocument);
         }
         catch (const std::exception& error)
         {
@@ -384,6 +393,7 @@ namespace soundor::vst3
             return kResultFalse;
         }
         restoring = true;
+        bool restored = false;
         try
         {
             for (std::size_t i = 0; i < document.parameters.size(); ++i)
@@ -396,7 +406,8 @@ namespace soundor::vst3
             }
             stateStore->resetGestures();
             stateStore->replace(document.state);
-            stateStore->restored();
+            stateStore->restored(json::write(document.report.toJson()));
+            restored = true;
             factoryPresets->restored();
         }
         catch (const std::exception& error)
@@ -408,7 +419,11 @@ namespace soundor::vst3
         // back: tell it they changed, as JUCE's wrapper does.
         if (componentHandler != nullptr)
             componentHandler->restartComponent(Vst::kParamValuesChanged);
-        ensureRustController();
+        // A controller created later hears of this restore when it is.
+        if (controller == nullptr)
+            ensureRustController();
+        else if (restored)
+            tellRestored();
         return kResultOk;
     }
 

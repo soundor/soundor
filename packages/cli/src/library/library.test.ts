@@ -65,9 +65,11 @@ describe('the generated Rust contract', () => {
     const dir = await project(`export default {
       plugin: { id: 'dev.soundor.clash', name: 'Clash' },
       runtimes: [],
-      parameters: {
-        lowCut: { type: 'boolean', default: false },
-        low_cut: { type: 'boolean', default: false },
+      schema: {
+        parameters: {
+          lowCut: { type: 'boolean', default: false },
+          low_cut: { type: 'boolean', default: false },
+        },
       },
     };`);
     const config = await parseConfig({ path: join(dir, 'soundor.config.ts') });

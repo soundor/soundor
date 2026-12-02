@@ -89,7 +89,7 @@ test('loads a project configuration without a native engine', async () => {
   const config = resolve(root, 'soundor.config.ts');
   await writeFile(
     config,
-    `export default {plugin: {id: 'com.test.plugin', name: 'Example'}, env: {PUBLIC_URL: 'https://example.test'}, parameters: {enabled: {label: 'Enabled', type: 'boolean', default: true}}, runtimes: [], native: {methods: {probe: {returns: 'float64'}}}};`,
+    `export default {plugin: {id: 'com.test.plugin', name: 'Example'}, env: {PUBLIC_URL: 'https://example.test'}, schema: {parameters: {enabled: {label: 'Enabled', type: 'boolean', default: true}}}, runtimes: [], native: {methods: {probe: {returns: 'float64'}}}};`,
   );
   const { result } = await configure({ config });
   expect(result?.test?.environmentOptions?.soundor).toMatchObject({

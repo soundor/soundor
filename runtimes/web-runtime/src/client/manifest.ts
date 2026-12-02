@@ -66,6 +66,8 @@ export interface WebManifest {
     readonly outputChannels: number;
   };
   readonly state?: StateSchema;
+  /** The schema's version (`schema.version`), which saved snapshots carry; 1 when absent. */
+  readonly schemaVersion?: number;
   /** The plugin's identity, from soundor.config. */
   readonly plugin: {
     readonly id: string;

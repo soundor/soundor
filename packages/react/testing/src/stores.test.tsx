@@ -4,6 +4,7 @@ import {
   useEditorSize,
   useEditorVisibility,
   useHostState,
+  useLastRestore,
   useNativeStream,
   useParameter,
   usePresetSelection,
@@ -17,6 +18,7 @@ import {
   screen,
   testEditor,
   testHost,
+  testState,
 } from '@soundor/testing-library/react';
 import { StrictMode } from 'react';
 import { streams } from 'soundor:native';
@@ -223,6 +225,35 @@ describe('usePresetSelection', () => {
     await render(<Probe />);
     expect(seen).toHaveBeenLastCalledWith(presets.getSnapshot());
     expect(seen.mock.calls.at(-1)![0]).toBe(presets.getSnapshot());
+  });
+});
+
+describe('useLastRestore', () => {
+  function Notice({ renders }: { renders: () => void }) {
+    renders();
+    const report = useLastRestore(state);
+    return (
+      <Text>
+        {report === null
+          ? 'nothing restored'
+          : `${report.replaced.length} replaced, ${report.ignored.length} ignored`}
+      </Text>
+    );
+  }
+
+  it('is null until a restore, then its report, re-rendering once per restore', async () => {
+    const renders = vi.fn<() => void>();
+    await render(<Notice renders={renders} />);
+    expect(screen.getByText('nothing restored')).toBeDefined();
+    const report = testState.restore({
+      version: 1,
+      parameters: {},
+      state: { historyCounter: 2.5, removed: true },
+    });
+    expect(screen.getByText('1 replaced, 1 ignored')).toBeDefined();
+    expect(state.lastRestore()).toBe(report);
+    expect(state.historyCounter.get()).toBe(3);
+    expect(renders).toHaveBeenCalledTimes(2);
   });
 });
 

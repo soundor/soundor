@@ -33,6 +33,7 @@
     "advance-time",
     "---Test services---",
     "test-parameters",
+    "test-state",
     "test-host",
     "test-view",
     "test-editor",

@@ -6,14 +6,14 @@ import { storeOf } from './testing/store';
 
 /** The fixture plugin's parameters, with their generated behavior. */
 function store() {
-  return storeOf(fixtureConfig.parameters).byId as Record<string, any>;
+  return storeOf(fixtureConfig.schema.parameters).byId as Record<string, any>;
 }
 
 const f32 = Math.fround;
 
 describe('createParameterStore', () => {
   it('makes one parameter per declaration, by id and in order', () => {
-    const parameters = storeOf(fixtureConfig.parameters);
+    const parameters = storeOf(fixtureConfig.schema.parameters);
     expect(parameters.list.map((parameter) => parameter.id)).toEqual([
       'gain',
       'steps',

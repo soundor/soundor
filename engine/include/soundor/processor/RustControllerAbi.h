@@ -25,7 +25,7 @@
 #include <cstdint>
 
 // The version every controller structure carries, as the SDK's host.rs has it.
-inline constexpr std::uint32_t SOUNDOR_CONTROLLER_ABI_VERSION = 2;
+inline constexpr std::uint32_t SOUNDOR_CONTROLLER_ABI_VERSION = 3;
 
 extern "C"
 {
@@ -41,6 +41,8 @@ extern "C"
         // A call during one of the controller's own calls.
         SOUNDOR_CONTROLLER_REENTRANT = 4,
         SOUNDOR_CONTROLLER_SHUT_DOWN = 5,
+        // soundor_controller_migrate: the plugin has no migrate function.
+        SOUNDOR_CONTROLLER_ABSENT = 6,
     };
 
     // What soundor_controller_run did.
@@ -121,4 +123,15 @@ extern "C"
                                           const std::uint8_t* args, std::size_t length, SoundorWriter error);
     void soundor_controller_cancel(void* handle, std::uint64_t operation);
     std::int32_t soundor_controller_run(void* handle, std::uint64_t* operation, SoundorWriter out);
+    // A saved document was restored: `report` is its restore report as JSON
+    // (@soundor/core's RestoreReport), which the controller's `restored`
+    // receives. A soundor_controller_call status; a failure's message written.
+    std::int32_t soundor_controller_restored(void* handle, const std::uint8_t* report, std::size_t length,
+                                             SoundorWriter error);
+    // A saved document written with schema version `from`, rewritten by the
+    // plugin's migrate function (`export!(..., migrate)`): OK with its JSON
+    // written to `out`, FAILED with the reason, or ABSENT without one. No
+    // controller instance is needed: the processor calls it too.
+    std::int32_t soundor_controller_migrate(std::uint32_t from, const std::uint8_t* document, std::size_t length,
+                                            SoundorWriter out);
 }

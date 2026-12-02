@@ -3,6 +3,7 @@ import {
   describeState,
   environmentIssues,
 } from '@soundor/core';
+import type { NativeApiDeclaration } from '@soundor/core';
 import { z } from 'zod';
 
 import { audioSchema, checkAudio } from './audio';
@@ -14,7 +15,7 @@ import type { ResolvedParameter } from './parameters';
 import { resolvePresets } from './presets';
 import type { Runtime } from './runtime';
 import { checkSigningIdentity } from './signing';
-import type { ResolvedSoundorConfig, SoundorConfig } from './types';
+import type { ResolvedSoundorConfig, SchemaConfig } from './types';
 import { CONFIG_VERSION } from './version';
 
 /** The lifecycle methods every {@link Runtime} must expose. */
@@ -97,6 +98,26 @@ const nativeSchema = z.strictObject({
   resources: z.record(z.string(), z.unknown()).optional(),
 });
 
+const schemaSchema = z.strictObject({
+  version: z
+    .number()
+    .int('expected an integer')
+    .min(1, 'expected an integer from 1')
+    .default(1),
+  // Checked with the native types: see checkTypes.
+  types: z.record(z.string(), z.unknown()).optional(),
+  parameterGroups: z
+    .record(
+      z.string().regex(/^[A-Za-z][A-Za-z0-9_]*$/),
+      z.strictObject({ label: text }),
+    )
+    .optional(),
+  // Checked by resolveParameters, which reports each problem precisely.
+  parameters: z.unknown().optional(),
+  // Checked by describeState.
+  state: z.unknown().optional(),
+});
+
 const signingIdentitySchema = z.string().superRefine((value, ctx) => {
   const problem = checkSigningIdentity(value);
   if (problem !== undefined) ctx.addIssue({ code: 'custom', message: problem });
@@ -117,21 +138,17 @@ const soundorConfigSchema = z.strictObject({
       output: z.boolean().default(false),
     })
     .default({ input: false, output: false }),
-  parameterGroups: z
-    .record(
-      z.string().regex(/^[A-Za-z][A-Za-z0-9_]*$/),
-      z.strictObject({ label: text }),
-    )
-    .optional(),
+  // The old places of the schema's parts: errors that say where they went.
+  parameterGroups: z.unknown().optional(),
+  parameters: z.unknown().optional(),
+  state: z.unknown().optional(),
+  schema: schemaSchema.default({ version: 1 }),
   env: z
     .record(z.string(), z.union([z.string(), z.boolean(), z.number()]))
     .optional(),
   editor: editorSchema.optional(),
   runtimes: z.array(runtimeSchema),
-  // Checked by resolveParameters, which reports each problem precisely.
-  parameters: z.unknown().optional(),
   native: nativeSchema.optional(),
-  state: z.unknown().optional(),
   presets: z.unknown().optional(),
   signing: signingSchema.optional(),
   licenses: licensesSchema.optional(),
@@ -184,10 +201,14 @@ export function validateConfig(
         : [{ path: formatPath(issue.path), message: issue.message }],
     );
     // Parameters are checked apart from the shape: report theirs too.
-    if (typeof raw === 'object' && raw !== null)
+    const schema =
+      typeof raw === 'object' && raw !== null
+        ? (raw as { schema?: unknown }).schema
+        : undefined;
+    if (typeof schema === 'object' && schema !== null)
       resolveParameters(
-        (raw as { parameters?: unknown }).parameters,
-        'parameters',
+        (schema as { parameters?: unknown }).parameters,
+        'schema.parameters',
         issues,
         unknownPropertyMessage,
       );
@@ -205,9 +226,11 @@ export function validateConfig(
   );
 
   checkUniqueIds(data.runtimes, (r) => r.id, 'runtimes', 'runtime', issues);
+  checkOldPlaces(data, issues);
+  const schema = data.schema;
   const parameters = resolveParameters(
-    data.parameters,
-    'parameters',
+    schema.parameters,
+    'schema.parameters',
     issues,
     unknownPropertyMessage,
   );
@@ -216,57 +239,234 @@ export function validateConfig(
     checkAudio(data.audio, issues, data.plugin.kind === 'midiEffect');
   let bypass: string | undefined;
   for (const parameter of parameters) {
+    const path = `schema.parameters.${parameter.id}`;
     if (
       parameter.group !== undefined &&
-      !Object.hasOwn(data.parameterGroups ?? {}, parameter.group)
+      !Object.hasOwn(schema.parameterGroups ?? {}, parameter.group)
     )
       issues.push({
-        path: `parameters.${parameter.id}.group`,
+        path: `${path}.group`,
         message: 'must name a declared parameter group',
       });
     if (parameter.role === 'bypass') {
       if (bypass !== undefined)
         issues.push({
-          path: `parameters.${parameter.id}.role`,
+          path: `${path}.role`,
           message: `bypass is already assigned to '${bypass}'`,
         });
       bypass = parameter.id;
       if (parameter.type !== 'boolean' || parameter.access === 'readOnly')
         issues.push({
-          path: `parameters.${parameter.id}.role`,
+          path: `${path}.role`,
           message: 'bypass must be a writable boolean parameter',
         });
     }
   }
-  const native = describeNativeApi(data.native as SoundorConfig['native']);
-  if (!native.ok) issues.push(...native.issues);
-  try {
-    describeState(
-      data.state as SoundorConfig['state'],
-      data.native as SoundorConfig['native'],
-    );
-  } catch (error) {
-    issues.push({ path: 'state', message: String(error) });
-  }
+  const native = checkTypes(data, issues);
+  const state = schema.state as SoundorSchemaState;
 
   let presets: ReturnType<typeof resolvePresets> = [];
   if (issues.length === 0)
-    presets = resolvePresets(
-      data.presets,
-      parameters,
-      data.state as SoundorConfig['state'],
-      data.native as SoundorConfig['native'],
-      issues,
-    );
+    presets = resolvePresets(data.presets, parameters, state, native, issues);
   if (issues.length > 0) {
     throw new ConfigError('validation', 'Invalid Soundor config.', issues);
   }
 
   return {
-    ...normalize(data, parameters),
+    ...normalize(data, parameters, native),
     licenses,
     ...(data.presets === undefined ? {} : { presets }),
   };
+}
+
+type SoundorSchemaState = NonNullable<SchemaConfig['state']>;
+type ConfigData = z.infer<typeof soundorConfigSchema>;
+
+/**
+ * The schema's parts in their places before `schema` existed: each an error
+ * naming where it goes, as is a type the old top-level `state` used from
+ * `native.types`.
+ */
+function checkOldPlaces(data: ConfigData, issues: ConfigIssue[]): void {
+  if (data.parameters !== undefined)
+    issues.push({
+      path: 'parameters',
+      message: 'parameters are declared in schema.parameters',
+    });
+  if (data.parameterGroups !== undefined)
+    issues.push({
+      path: 'parameterGroups',
+      message: 'parameter groups are declared in schema.parameterGroups',
+    });
+  if (data.state === undefined) return;
+  issues.push({ path: 'state', message: 'state is declared in schema.state' });
+  const nativeTypes = record(data.native?.types);
+  for (const [name, through] of reachedTypes(
+    stateRefs(data.state, 'state').map(({ ref }) => ref),
+    nativeTypes,
+  ))
+    issues.push({
+      path: `native.types.${name}`,
+      message: `used by state${through === undefined ? '' : ` (through ${through})`}, so it is declared in schema.types`,
+    });
+}
+
+/**
+ * Checks the two sides of the type namespace: the schema (its types and
+ * state) against `schema.types` only, the native API against both. Returns
+ * the native API with every type, as runtimes receive it.
+ */
+function checkTypes(
+  data: ConfigData,
+  issues: ConfigIssue[],
+): NativeApiDeclaration {
+  const schemaTypes = record(data.schema.types);
+  const nativeTypes = record(data.native?.types);
+  for (const name of Object.keys(nativeTypes))
+    if (Object.hasOwn(schemaTypes, name))
+      issues.push({
+        path: `native.types.${name}`,
+        message: `'${name}' is already declared in schema.types; a type is declared once, in schema.types if saved data uses it`,
+      });
+  const nativeOnly = Object.fromEntries(
+    Object.entries(nativeTypes).filter(
+      ([name]) => !Object.hasOwn(schemaTypes, name),
+    ),
+  );
+  // Saved data may only use schema types: each use of a native one, and
+  // what it brings along, is reported where it is.
+  const sites = [
+    ...Object.entries(schemaTypes).flatMap(([name, declaration]) =>
+      structRefs(declaration, `schema.types.${name}.struct`),
+    ),
+    ...stateRefs(data.schema.state, 'schema.state'),
+  ];
+  const direct = new Set<string>();
+  for (const { path, ref } of sites) {
+    const name = baseType(ref);
+    if (!Object.hasOwn(nativeOnly, name)) continue;
+    direct.add(name);
+    issues.push({
+      path,
+      message: `uses '${name}', a native type; saved data may only use schema types: move '${name}' to schema.types`,
+    });
+  }
+  for (const [name, through] of reachedTypes([...direct], nativeOnly))
+    if (through !== undefined && !direct.has(name))
+      issues.push({
+        path: `native.types.${name}`,
+        message: `used by state (through ${through}), so it is declared in schema.types`,
+      });
+  // The schema's side resolves against its own types; a native type it uses
+  // is reported above, so it resolves too, to report nothing twice.
+  try {
+    describeState(data.schema.state as SoundorSchemaState, {
+      types: { ...schemaTypes, ...nativeOnly } as NativeApiDeclaration['types'],
+    });
+  } catch (error) {
+    issues.push(...stateIssues(error));
+  }
+  const native = {
+    ...(data.native ?? {}),
+    types: { ...schemaTypes, ...nativeOnly },
+  } as NativeApiDeclaration;
+  const described = describeNativeApi(native);
+  if (!described.ok)
+    issues.push(
+      ...described.issues.map((issue) => {
+        const name = /^native\.types\.([^.[]+)/.exec(issue.path)?.[1];
+        const schemaSide =
+          name !== undefined && Object.hasOwn(schemaTypes, name);
+        return {
+          path: schemaSide
+            ? issue.path.replace('native.types.', 'schema.types.')
+            : issue.path,
+          message: issue.message.replace(
+            DECLARED_IN_NATIVE,
+            schemaSide ? DECLARED_IN_SCHEMA : DECLARED_IN_EITHER,
+          ),
+        };
+      }),
+    );
+  return native;
+}
+
+const DECLARED_IN_NATIVE =
+  "a type declared in native.types, 'T[]', 'buffer<T>' or 'T?'";
+const DECLARED_IN_SCHEMA = "a type declared in schema.types, 'T[]' or 'T?'";
+const DECLARED_IN_EITHER =
+  "a type declared in schema.types or native.types, 'T[]', 'buffer<T>' or 'T?'";
+
+/** describeState's error, one issue per line, at the config's paths. */
+function stateIssues(error: unknown): ConfigIssue[] {
+  const text = error instanceof Error ? error.message : String(error);
+  // The types themselves are checked with the native API, once.
+  const lines = text
+    .split('\n')
+    .filter((line) => !line.startsWith('native.types.'));
+  return lines.map((line) => {
+    const match = /^(state(?:\.[^:]*)?): (.*)$/s.exec(line);
+    return match === null
+      ? { path: 'schema.state', message: line }
+      : {
+          path: `schema.${match[1]!}`,
+          message: match[2]!.replace(DECLARED_IN_NATIVE, DECLARED_IN_SCHEMA),
+        };
+  });
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+/** `Band` of `Band[]?`: the declared name a reference names. */
+function baseType(ref: string): string {
+  return ref.replace(/(\[\]|\?)+$/, '');
+}
+
+/** The type each state field names, by its path. */
+function stateRefs(
+  state: unknown,
+  path: string,
+): { path: string; ref: string }[] {
+  return Object.entries(record(state)).flatMap(([name, field]) => {
+    const type = record(field)['type'];
+    return typeof type === 'string'
+      ? [{ path: `${path}.${name}`, ref: type }]
+      : [];
+  });
+}
+
+/** The type each member of a struct declaration names, by its path. */
+function structRefs(
+  declaration: unknown,
+  path: string,
+): { path: string; ref: string }[] {
+  return Object.entries(record(record(declaration)['struct'])).flatMap(
+    ([name, type]) =>
+      typeof type === 'string' ? [{ path: `${path}.${name}`, ref: type }] : [],
+  );
+}
+
+/**
+ * The types of `types` that `refs` reach, directly or through their
+ * members, each with the type it was reached through (undefined: directly).
+ */
+function reachedTypes(
+  refs: readonly string[],
+  types: Record<string, unknown>,
+): Map<string, string | undefined> {
+  const reached = new Map<string, string | undefined>();
+  const visit = (ref: string, through: string | undefined) => {
+    const name = baseType(ref);
+    if (!Object.hasOwn(types, name) || reached.has(name)) return;
+    reached.set(name, through);
+    for (const member of structRefs(types[name], '')) visit(member.ref, name);
+  };
+  for (const ref of refs) visit(ref, undefined);
+  return reached;
 }
 
 function checkUniqueIds<T>(
@@ -291,10 +491,14 @@ function checkUniqueIds<T>(
 
 /** Builds a canonical config so identical input always yields identical output. */
 function normalize(
-  data: z.infer<typeof soundorConfigSchema>,
+  data: ConfigData,
   parameters: ResolvedParameter[],
+  native: NativeApiDeclaration,
 ): ResolvedSoundorConfig {
+  const groups = data.schema.parameterGroups;
+  const { types = {}, ...api } = native;
   return {
+    schemaVersion: data.schema.version,
     plugin: {
       ...structuredClone(data.plugin),
       id: data.plugin.id,
@@ -307,9 +511,9 @@ function normalize(
         ? { audio: { buses: {}, layouts: { midi: {} }, defaultLayout: 'midi' } }
         : {}
       : { audio: structuredClone(data.audio) }),
-    ...(data.parameterGroups === undefined
+    ...(groups === undefined
       ? {}
-      : { parameterGroups: structuredClone(data.parameterGroups) }),
+      : { parameterGroups: structuredClone(groups) }),
     ...(data.env === undefined ? {} : { env: structuredClone(data.env) }),
     editor: { ...resolveEditor(data.editor) },
     runtimes: data.runtimes.map((runtime) => ({
@@ -318,11 +522,15 @@ function normalize(
       runtime: runtime.runtime,
     })),
     parameters,
-    state: structuredClone(data.state ?? {}) as ResolvedSoundorConfig['state'],
-    // Validated above; a structured clone detaches it from the user's object.
-    native: structuredClone(
-      data.native ?? {},
-    ) as ResolvedSoundorConfig['native'],
+    state: structuredClone(
+      data.schema.state ?? {},
+    ) as ResolvedSoundorConfig['state'],
+    // Validated above; a structured clone detaches it from the user's
+    // object. Its types are every declared type, the schema's included.
+    native: structuredClone({
+      ...api,
+      ...(Object.keys(types).length > 0 ? { types } : {}),
+    }) as ResolvedSoundorConfig['native'],
     signing:
       data.signing?.macos?.identity !== undefined
         ? { macos: { identity: data.signing.macos.identity.trim() } }

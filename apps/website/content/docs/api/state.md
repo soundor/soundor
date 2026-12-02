@@ -17,16 +17,16 @@ import { defineSoundorConfig } from '@soundor/config';
 
 export default defineSoundorConfig({
   plugin: { id: 'com.acme.equalizer', name: 'Equalizer' },
-  runtimes: [], // add your runtime factories
-  native: {
+  runtimes: [],
+  schema: {
     types: {
       Band: { struct: { frequency: 'float32', gain: 'float32', q: 'float32' } },
     },
-  },
-  state: {
-    selectedPreset: { type: 'string?', default: null },
-    enabled: { type: 'boolean', default: true },
-    bands: { type: 'Band[]', default: [] },
+    state: {
+      selectedPreset: { type: 'string?', default: null },
+      enabled: { type: 'boolean', default: true },
+      bands: { type: 'Band[]', default: [] },
+    },
   },
 });
 ```
@@ -43,8 +43,8 @@ precision. Floats must be finite. Strings must be valid Unicode without NUL.
 Each processor/application initializes its own copy of mutable defaults.
 
 A field's name is its persistent identity. Keep it stable after releasing a
-plugin. Names used by the state infrastructure, including `onRestored`, are
-reserved and rejected during validation.
+plugin. Names used by the state infrastructure, including `onRestored` and
+`lastRestore`, are reserved and rejected during validation.
 
 ## State in presets
 
@@ -54,9 +54,11 @@ a field that is part of the sound but cannot be a fixed set of parameters,
 such as a step pattern, a curve or a table:
 
 ```ts
-state: {
-  zoom: { type: 'float32', default: 1 }, // the editor's view: not in presets
-  pattern: { type: 'int32[]', default: [], audio: true, maxLength: 16, preset: true },
+schema: {
+  state: {
+    zoom: { type: 'float32', default: 1 }, // the editor's view: not in presets
+    pattern: { type: 'int32[]', default: [], audio: true, maxLength: 16, preset: true },
+  },
 },
 ```
 
@@ -75,10 +77,12 @@ and native code as before.
 `ctx.state.selected_tab` is a compile error.
 
 ```ts
-state: {
-  selectedTab: { type: 'int32', default: 0 }, // the UI's own
-  processingMode: { type: 'int32', default: 0, audio: true },
-  pattern: { type: 'int32[]', default: [60, 64, 67], audio: true, maxLength: 128 },
+schema: {
+  state: {
+    selectedTab: { type: 'int32', default: 0 }, // the UI's own
+    processingMode: { type: 'int32', default: 0, audio: true },
+    pattern: { type: 'int32[]', default: [60, 64, 67], audio: true, maxLength: 128 },
+  },
 },
 ```
 
@@ -129,9 +133,9 @@ state.bands.set((current) => [
 ]);
 
 const stop = state.selectedPreset.subscribe((value) => console.log(value));
-const stopRestored = state.onRestored(() =>
-  console.log(state.selectedPreset.get()),
-);
+const stopRestored = state.onRestored((report) => {
+  if (report.replaced.length > 0) showNotice('Some settings were reset');
+});
 // On cleanup:
 stop();
 stopRestored();
@@ -150,12 +154,14 @@ parameter notifications. Web writes notify synchronously. Subscriber exceptions
 are reported without preventing other subscribers from running.
 
 Restoration installs every state field before delivering field notifications;
-`onRestored` follows those notifications, including when all values were equal.
-Reads always return the current store, which may include subsequent writes.
-No event is replayed for an editor opened after restoration: its initial reads
-already return the saved values. Restoration never creates an editor or starts
-Hermes. Initial Web hydration completes before application modules run; read
-initial values normally rather than waiting for an initial restoration event.
+`onRestored` follows those notifications, including when all values were equal,
+and receives the restore's [report](#restore-reports). Reads always return the
+current store, which may include subsequent writes. No event is replayed for an
+editor opened after restoration: its initial reads already return the saved
+values, and `state.lastRestore()` returns the report (null when nothing was
+restored). Restoration never creates an editor or starts Hermes. Initial Web
+hydration completes before application modules run; read initial values
+normally rather than waiting for an initial restoration event.
 
 In React, use [`useStateValue`](/docs/hooks/use-state-value):
 
@@ -222,9 +228,10 @@ The VST3 runtime saves parameters and state as one snapshot, the component's
 state, associated with the DAW's plugin slot. A duplicated track gets an
 independent instance with copied values. No instance id is serialized.
 
-Soundor validates the complete snapshot before changing any value. It then
-replaces the parameters and the state, notifies the subscribers, and tells the
-host to read the parameters back. A host's restore does not mark its project
+Soundor computes every restored value before changing any (see
+[Snapshot compatibility](#snapshot-compatibility) for a snapshot that no longer
+fits). It then replaces the parameters and the state, notifies the subscribers,
+and tells the host to read the parameters back. A host's restore does not mark its project
 modified; a change the UI or the controller makes does.
 
 Parameters can still change through host automation during a save or restore;
@@ -249,19 +256,77 @@ Applications do not need multi-instance management or persistent instance IDs.
 
 ## Snapshot compatibility
 
-Version 1 is UTF-8 JSON with `version`, `parameters` and `state`. Parameters use
+Version 1 is UTF-8 JSON with `version`, `schema`, `parameters` and `state`.
+`schema` is the plugin's [`schema.version`](/docs/schema-versions) when the
+document was written; a document without it is schema version 1. Parameters use
 plain numbers, booleans and choice strings. State follows its declared shape;
 64-bit integers use canonical decimal strings on the wire to retain every bit.
 Null remains null. Save output uses stable generated field order and native
 precision. Whitespace and object property order have no semantic meaning.
 
-Missing fields use their declared defaults. Unknown parameter/state fields are
-ignored, allowing removed fields; renaming a field therefore creates a new field
-with its default. Changing a field's type or a struct's shape may reject old
-snapshots. Invalid known values, malformed data, unsupported versions and unknown
-snapshot envelope fields reject the complete operation and are reported. The
-previous live values remain intact. No automatic migration silently coerces
-incompatible data.
+A snapshot saved by an earlier release of the plugin may no longer fit its
+declarations: a parameter was removed, a range narrowed, a struct gained or lost
+a member. Such a snapshot loads as far as it can, by the same rules in every
+runtime:
+
+| The snapshot has                                                               | Restored as                                                                                        |
+| ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| An unknown parameter, state field or struct member                             | ignored                                                                                            |
+| A missing parameter or state field                                             | its default                                                                                        |
+| A missing struct member                                                        | its type's zero value: `false`, `0`, `''`, an enum's first value, `null`, `[]` or a struct of them |
+| A number out of range                                                          | clamped                                                                                            |
+| A parameter's number off its step grid                                         | snapped                                                                                            |
+| A fraction for an integer type                                                 | rounded, half up                                                                                   |
+| An unknown choice or enum value                                                | the default                                                                                        |
+| A value of the wrong type, or a string with a NUL character or invalid Unicode | the default (inside a struct or an array: the zero value)                                          |
+| An array longer than its `maxLength`                                           | truncated                                                                                          |
+| Envelope keys this version does not know                                       | ignored                                                                                            |
+
+Only a document that is not a Soundor snapshot is rejected: not JSON, not an
+object, another `version`, a `schema` that is not an integer from 1,
+`parameters` or `state` that is not an object, or one over the limits below.
+
+A document of an older schema version is first rewritten by the plugin's Rust
+[`migrate`](/docs/schema-versions#migrate) function, when it has one. One of a
+newer schema version, saved by a later release, loads as far as it can, and
+saving returns it as it was until the first edit. The previous live values then remain intact, and
+the failure is logged.
+
+Renaming a field creates a new field with its default, and the old value is
+ignored.
+
+### Restore reports
+
+Each restore says what it replaced and ignored:
+
+```ts
+interface RestoreReport {
+  readonly savedVersion: number; // the document's schema version (1 without one)
+  readonly currentVersion: number; // the plugin's schema.version
+  readonly newer: boolean; // savedVersion > currentVersion
+  readonly migrated: boolean; // migrate() rewrote it first
+  readonly migrationError?: string; // why migrate() failed, when it did
+  readonly preserved: boolean; // saving returns it as it was, until the first edit
+  /** Values that were clamped, snapped, rounded, truncated or defaulted. */
+  readonly replaced: readonly { path: string; reason: RestoreReason }[];
+  /** Parameters, state fields and struct members the plugin does not declare. */
+  readonly ignored: readonly string[];
+}
+```
+
+Paths name the value: `parameters.gain`, `state.bands[2].gain`. A reason is one
+of `'missing'`, `'wrong type'`, `'out of range'`, `'off the step grid'`,
+`'not an integer'`, `'unknown value'`, `'too long'` and `'invalid string'`. A
+snapshot that fits has both lists empty.
+
+The report goes to `state.onRestored` listeners, `state.lastRestore()` returns
+the last one, and in React [`useLastRestore(state)`](/docs/hooks/use-last-restore)
+re-renders with it. The [Rust controller](/docs/rust-controller) receives it in
+`Controller::restored`, with the values already in place, to repair what
+matters.
+
+Test restoring snapshots earlier releases saved with Testing Library's
+`testState.restore(document)`, which returns the report.
 
 Snapshots are limited to 8 MiB, nesting to 64 levels and collection sizes to
 100,000 elements. Keep application state modest; use file APIs for large assets.

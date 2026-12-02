@@ -15,15 +15,23 @@ function issues(config: unknown): { path: string; message: string }[] {
 const base = {
   plugin: { id: 'test.presets', name: 'Presets' },
   runtimes: [],
-  parameters: {
-    gain: { type: 'float32', min: 0, max: 1, default: 0.5, step: 0.25 },
-    meter: { type: 'float32', min: 0, max: 1, default: 0, access: 'readOnly' },
-    bypass: { type: 'boolean', default: false, role: 'bypass' },
-    solo: { type: 'boolean', default: false, preset: false },
-  },
-  state: {
-    title: { type: 'string', default: 'Init', preset: true },
-    view: { type: 'int32', default: 0 },
+  schema: {
+    parameters: {
+      gain: { type: 'float32', min: 0, max: 1, default: 0.5, step: 0.25 },
+      meter: {
+        type: 'float32',
+        min: 0,
+        max: 1,
+        default: 0,
+        access: 'readOnly',
+      },
+      bypass: { type: 'boolean', default: false, role: 'bypass' },
+      solo: { type: 'boolean', default: false, preset: false },
+    },
+    state: {
+      title: { type: 'string', default: 'Init', preset: true },
+      view: { type: 'int32', default: 0 },
+    },
   },
 };
 it('resolves complete detached snapshots of what presets carry from defaults', () => {
@@ -95,16 +103,22 @@ it.each([
   ],
   [{ type: 'boolean', default: false, preset: 'yes' }, 'expected a boolean'],
 ])('rejects a preset flag that cannot apply %#', (declaration, message) => {
-  expect(issues({ ...base, parameters: { flag: declaration } })).toEqual([
-    { path: 'parameters.flag.preset', message },
-  ]);
+  expect(
+    issues({
+      ...base,
+      schema: { ...base.schema, parameters: { flag: declaration } },
+    }),
+  ).toEqual([{ path: 'schema.parameters.flag.preset', message }]);
 });
 
 it('rejects a state preset flag that is not a boolean', () => {
   expect(() =>
     resolveConfig({
       ...base,
-      state: { title: { type: 'string', default: '', preset: 1 } },
+      schema: {
+        ...base.schema,
+        state: { title: { type: 'string', default: '', preset: 1 } },
+      },
     }),
   ).toThrow('Invalid Soundor config');
 });
@@ -131,25 +145,27 @@ it('checks factory value types against the declared parameters and state', async
   const config = defineSoundorConfig({
     plugin: { id: 'test.typed-presets', name: 'Typed' },
     runtimes: [],
-    parameters: {
-      mode: {
-        type: 'choice',
-        options: [{ value: 'clean', label: 'Clean' }],
-        default: 'clean',
+    schema: {
+      parameters: {
+        mode: {
+          type: 'choice',
+          options: [{ value: 'clean', label: 'Clean' }],
+          default: 'clean',
+        },
+        meter: {
+          type: 'float32',
+          min: 0,
+          max: 1,
+          default: 0,
+          access: 'readOnly',
+        },
+        bypass: { type: 'boolean', default: false, role: 'bypass' },
+        solo: { type: 'boolean', default: false, preset: false },
       },
-      meter: {
-        type: 'float32',
-        min: 0,
-        max: 1,
-        default: 0,
-        access: 'readOnly',
+      state: {
+        title: { type: 'string', default: 'Init', preset: true },
+        view: { type: 'int32', default: 0 },
       },
-      bypass: { type: 'boolean', default: false, role: 'bypass' },
-      solo: { type: 'boolean', default: false, preset: false },
-    },
-    state: {
-      title: { type: 'string', default: 'Init', preset: true },
-      view: { type: 'int32', default: 0 },
     },
     presets: [
       {
@@ -180,14 +196,17 @@ it('checks factory value types against the declared parameters and state', async
 it('checks a factory preset against an array field’s maxLength', () => {
   const config = {
     ...base,
-    state: {
-      ...base.state,
-      pattern: {
-        type: 'int32[]',
-        default: [1],
-        audio: true,
-        maxLength: 2,
-        preset: true,
+    schema: {
+      ...base.schema,
+      state: {
+        ...base.schema.state,
+        pattern: {
+          type: 'int32[]',
+          default: [1],
+          audio: true,
+          maxLength: 2,
+          preset: true,
+        },
       },
     },
   };

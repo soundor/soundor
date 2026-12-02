@@ -458,6 +458,14 @@ pub use crate::controller_ffi as controller;
 /// soundor::export!(PluginProcessor, PluginController);
 /// ```
 ///
+/// A third argument names the plugin's `migrate` function, which rewrites a
+/// saved document written with an earlier `schema.version` before it is
+/// restored (see [`Document`](crate::Document)):
+///
+/// ```ignore
+/// soundor::export!(PluginProcessor, PluginController, migrate::migrate);
+/// ```
+///
 /// A controller must implement the config's generated
 /// [`NativeMethods`](crate::NativeMethods): every method soundor.config
 /// declares, with its types, which the compiler checks here. A controller is
@@ -469,9 +477,17 @@ macro_rules! export {
         compile_error!("Every Soundor plugin requires a controller: use soundor::export!(PluginProcessor, PluginController)");
     };
     ($processor:ty, $controller:ty) => {
+        $crate::export!(@all $processor, $controller, ::core::option::Option::None);
+    };
+    ($processor:ty, $controller:ty, $migrate:path) => {
+        $crate::export!(@all $processor, $controller, ::core::option::Option::Some(
+            $migrate as fn(u32, &mut $crate::Document)
+        ));
+    };
+    (@all $processor:ty, $controller:ty, $migrate:expr) => {
         $crate::export!(@processor $processor);
-        $crate::__export_controller!($processor, $controller);
-        $crate::__export_wasm_controller!($controller);
+        $crate::__export_controller!($processor, $controller, $migrate);
+        $crate::__export_wasm_controller!($controller, $migrate);
         $crate::__export_midi!($processor);
     };
     (@processor $processor:ty) => {

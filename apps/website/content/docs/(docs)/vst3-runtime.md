@@ -20,8 +20,10 @@ import { vst3Runtime } from '@soundor/vst3-runtime';
 export default defineSoundorConfig({
   plugin: { id: 'com.acme.reverb', name: 'Acme Reverb' },
   runtimes: [vst3Runtime()],
-  parameters: {
-    gain: { type: 'float32', label: 'Gain', min: 0, max: 1, default: 0.5 },
+  schema: {
+    parameters: {
+      gain: { type: 'float32', label: 'Gain', min: 0, max: 1, default: 0.5 },
+    },
   },
 });
 ```

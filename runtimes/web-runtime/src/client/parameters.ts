@@ -14,6 +14,7 @@ import {
   StateHistory,
   type HistoryOptions,
   resolveSetter,
+  type RestorableParameter,
   type ValueOrUpdater,
 } from '@soundor/runtime-sdk/client';
 
@@ -286,6 +287,8 @@ export interface ParameterStore {
   readonly history: StateHistory;
   readonly list: readonly WebParameter[];
   readonly byId: Readonly<Record<string, WebParameter>>;
+  /** What restoring a saved document reads of each parameter, in `list`'s order. */
+  readonly restorable: readonly RestorableParameter[];
 }
 
 /** Creates the store for a plugin's declared parameters and their behavior. */
@@ -306,10 +309,27 @@ export function createParameterStore(
   return {
     history,
     list,
+    restorable: Object.freeze(
+      infos.map((info, index) => restorableParameter(info, behaviors[index]!)),
+    ),
     byId: Object.freeze(
       Object.fromEntries(list.map((parameter) => [parameter.id, parameter])),
     ),
   };
+}
+
+function restorableParameter(
+  info: WebParameterInfo,
+  behavior: ParameterBehavior,
+): RestorableParameter {
+  return Object.freeze({
+    id: info.id,
+    type: info.type,
+    default: info.default,
+    ...('min' in info ? { min: info.min, max: info.max } : {}),
+    ...(info.type === 'choice' ? { options: info.options } : {}),
+    constrain: behavior.constrain,
+  });
 }
 
 function freezeInfo<Info extends WebParameterInfo>(info: Info): Info {

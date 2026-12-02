@@ -134,6 +134,8 @@ namespace soundor::vst3
         std::string url;
         std::string email;
         std::string version;
+        // The schema's version (`schema.version`), which saved documents carry.
+        std::uint32_t schemaVersion = 1;
         std::string copyright;
         // VST3 subcategories ("Fx|Dynamics").
         std::string subcategories;

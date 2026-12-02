@@ -42,12 +42,24 @@ impl Processor for PluginProcessor {
         let input = ctx.midi.input().to_vec();
         for event in input {
             let message = match event.message {
-                MidiMessage::NoteOn { channel, note, velocity } => {
-                    MidiMessage::NoteOn { channel, note: note.saturating_add(12).min(127), velocity }
-                }
-                MidiMessage::NoteOff { channel, note, velocity } => {
-                    MidiMessage::NoteOff { channel, note: note.saturating_add(12).min(127), velocity }
-                }
+                MidiMessage::NoteOn {
+                    channel,
+                    note,
+                    velocity,
+                } => MidiMessage::NoteOn {
+                    channel,
+                    note: note.saturating_add(12).min(127),
+                    velocity,
+                },
+                MidiMessage::NoteOff {
+                    channel,
+                    note,
+                    velocity,
+                } => MidiMessage::NoteOff {
+                    channel,
+                    note: note.saturating_add(12).min(127),
+                    velocity,
+                },
                 other => other,
             };
             let _ = ctx.midi.output().push(MidiEvent { message, ..event });
@@ -61,6 +73,15 @@ pub struct PluginController;
 impl Controller for PluginController {
     type Local = ();
     type Shared = ();
+
+    // Tells the host test what a restore replaced, through the label.
+    fn restored(ctx: &mut TaskContext<Self>, report: &RestoreReport) {
+        if !report.replaced.is_empty() {
+            ctx.state
+                .label
+                .set(format!("Repaired {}", report.replaced.len()));
+        }
+    }
 }
 
 impl NativeMethods for PluginController {
@@ -71,4 +92,11 @@ impl NativeMethods for PluginController {
     }
 }
 
-soundor::export!(PluginProcessor, PluginController);
+/// Schema 2 renamed the state's `caption` to `label`.
+fn migrate(from: u32, doc: &mut Document) {
+    if from < 2 {
+        doc.rename_state("caption", "label");
+    }
+}
+
+soundor::export!(PluginProcessor, PluginController, migrate);

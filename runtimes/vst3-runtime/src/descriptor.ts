@@ -281,6 +281,8 @@ export function describePlugin(
       url: config.plugin.vendor?.website ?? '',
       email: config.plugin.vendor?.supportEmail ?? '',
       version: config.plugin.version ?? '0.1.0',
+      // The schema's version, which saved documents carry.
+      schemaVersion: config.schemaVersion,
       copyright: config.plugin.copyright ?? '',
       subcategories: [...new Set(subcategories)].join('|'),
       processorCid: ids.processor,

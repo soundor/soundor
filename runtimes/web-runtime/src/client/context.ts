@@ -9,11 +9,13 @@ import { Engine } from '@soundor/engine/web';
 import engineSource from 'soundor:internal/engine';
 import manifest from 'soundor:internal/manifest';
 import { behaviors } from 'soundor:internal/parameters';
+import processorWasm from 'soundor:internal/processor';
 
 import { assetUrl } from './assets';
 import { WebHost, type WebHostOptions } from './host';
 import { readManifest, type WebManifest } from './manifest';
 import { WebMidiHost } from './midi';
+import { loadMigration } from './migration';
 import {
   createParameterStore,
   type ParameterBehavior,
@@ -58,7 +60,9 @@ export function createHostContext(
       version: manifest.plugin.version ?? '0.1.0',
     }),
     parameters,
-    state: new ApplicationState(manifest, parameters),
+    state: new ApplicationState(manifest, parameters, () =>
+      loadMigration(processorWasm),
+    ),
     host: new WebHost(options),
   };
 }

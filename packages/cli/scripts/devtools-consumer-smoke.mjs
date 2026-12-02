@@ -114,7 +114,7 @@ try {
     `
 import { defineSoundorConfig } from '@soundor/config';
 export default defineSoundorConfig({
-  plugin: { id: 'com.soundor.packed-test', name: 'Packed test' }, parameters: {},
+  plugin: { id: 'com.soundor.packed-test', name: 'Packed test' }, schema: { parameters: {} },
   runtimes: [{ id: 'smoke', options: {}, runtime: {
     id: 'smoke', capabilities: { devtools: { inspector: true } },
     async gen() {}, async build() {}, async doctor() { return { checks: [] }; },

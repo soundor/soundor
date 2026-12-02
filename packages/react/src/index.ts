@@ -51,8 +51,10 @@ export {
   useEditorFocus,
   useHostState,
   usePresetSelection,
+  useLastRestore,
   type NativeStreamLike,
   type PresetsLike,
+  type RestoreSource,
   type ParameterLike,
 } from './hooks';
 export {

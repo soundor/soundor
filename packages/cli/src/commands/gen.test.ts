@@ -79,6 +79,7 @@ describe('runGen', () => {
               status: 'created',
             },
             { path: 'rust/soundor/src/controller.rs', status: 'created' },
+            { path: 'rust/soundor/src/document.rs', status: 'created' },
             { path: 'rust/soundor/src/error.rs', status: 'created' },
             { path: 'rust/soundor/src/executor.rs', status: 'created' },
             { path: 'rust/soundor/src/ffi.rs', status: 'created' },
@@ -92,6 +93,7 @@ describe('runGen', () => {
             { path: 'rust/soundor/src/plugin.rs', status: 'created' },
             { path: 'rust/soundor/src/processor.rs', status: 'created' },
             { path: 'rust/soundor/src/resources.rs', status: 'created' },
+            { path: 'rust/soundor/src/restore.rs', status: 'created' },
             { path: 'rust/soundor/src/schedule.rs', status: 'created' },
             { path: 'rust/soundor/src/state.rs', status: 'created' },
             { path: 'rust/soundor/src/streams.rs', status: 'created' },
@@ -329,13 +331,15 @@ const runtime = {
 
 export default defineSoundorConfig({
   runtimes: [{ id: 'test', options: {}, runtime }],
-  parameters: {
-    '${parameterId}': {
-      type: 'float32',
-      label: '${parameterId}',
-      min: 0,
-      max: 1,
-      default: 0.5,
+  schema: {
+    parameters: {
+      '${parameterId}': {
+        type: 'float32',
+        label: '${parameterId}',
+        min: 0,
+        max: 1,
+        default: 0.5,
+      },
     },
   },
   plugin: { id: 'com.example.test', name: 'Test' },
@@ -352,7 +356,7 @@ async function writeInvalidConfig(root: string): Promise<void> {
 
 export default defineSoundorConfig({
   runtimes: [{ id: 'test' }],
-  parameters: {},
+  schema: { parameters: {} },
   plugin: { id: 'com.example.test', name: 'Test' },
 });
 `,

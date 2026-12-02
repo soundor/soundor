@@ -758,7 +758,7 @@ impl<'a> ParameterAccess<'a> {
     }
 }
 
-/// The persistent state (soundor.config's `state`), as a controller
+/// The persistent state (soundor.config's `schema.state`), as a controller
 /// reaches it on the control thread: every field, typed as declared, through
 /// the runtime's state store.
 pub struct StateAccess<'a> {

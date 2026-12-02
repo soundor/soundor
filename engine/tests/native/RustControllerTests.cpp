@@ -100,6 +100,7 @@ namespace
         std::vector<std::uint64_t> cancelled;
         int tasks = 0;
         bool hadProcessor = false;
+        std::vector<std::string> restores;
 
         [[nodiscard]] const std::string& name(std::uint32_t method) const { return contract.methods.at(method).name; }
     };
@@ -296,9 +297,22 @@ namespace
         return item.ok ? SOUNDOR_CONTROLLER_RAN_COMPLETED : SOUNDOR_CONTROLLER_RAN_FAILED;
     }
 
+    std::int32_t fakeRestored(void* handle, const std::uint8_t* report, std::size_t length, SoundorWriter error)
+    {
+        Fake& self = fake(handle);
+        std::string text(reinterpret_cast<const char*>(report), length);
+        if (text == "panic")
+        {
+            send(error, "panicked: restored");
+            return SOUNDOR_CONTROLLER_PANICKED;
+        }
+        self.restores.push_back(std::move(text));
+        return SOUNDOR_CONTROLLER_OK;
+    }
+
     processor::RustControllerFunctions functions()
     {
-        return { fakeInfo, fakeCreate, fakeDestroy, fakeCall, fakeStart, fakeCancel, fakeRun };
+        return { fakeInfo, fakeCreate, fakeDestroy, fakeCall, fakeStart, fakeCancel, fakeRun, fakeRestored };
     }
 
     struct Services final : processor::ControllerServices
@@ -438,6 +452,49 @@ TEST_SUITE("Rust controller")
         missing.run = nullptr;
         RustController incomplete(descriptor(), missing, services, nullptr);
         CHECK(incomplete.error().find("missing a function") != std::string::npos);
+    }
+
+    TEST_CASE("a saved document is migrated by the plugin's function, without a controller")
+    {
+        processor::RustControllerFunctions functions;
+        CHECK(processor::migrateDocument(functions, 1, "{}").outcome == processor::Migration::Outcome::Absent);
+        functions.migrate = [](std::uint32_t from, const std::uint8_t* document, std::size_t length,
+                               SoundorWriter out) -> std::int32_t
+        {
+            const std::string text(reinterpret_cast<const char*>(document), length);
+            if (from == 9)
+                return SOUNDOR_CONTROLLER_ABSENT;
+            if (text == "[]")
+            {
+                send(out, "a Soundor document is an object");
+                return SOUNDOR_CONTROLLER_FAILED;
+            }
+            send(out, "{\"from\":" + std::to_string(from) + "}");
+            return SOUNDOR_CONTROLLER_OK;
+        };
+        const auto migrated = processor::migrateDocument(functions, 1, "{}");
+        CHECK(migrated.outcome == processor::Migration::Outcome::Migrated);
+        CHECK(migrated.text == R"({"from":1})");
+        const auto failed = processor::migrateDocument(functions, 1, "[]");
+        CHECK(failed.outcome == processor::Migration::Outcome::Failed);
+        CHECK(failed.text == "a Soundor document is an object");
+        CHECK(processor::migrateDocument(functions, 9, "{}").outcome == processor::Migration::Outcome::Absent);
+    }
+
+    TEST_CASE("a restore's report reaches the controller")
+    {
+        exported() = {};
+        Services services;
+        RustController controller(descriptor(), functions(), services, nullptr);
+        REQUIRE(controller.active());
+        const std::string report = R"({"replaced":[],"ignored":["state.removed"]})";
+        CHECK(controller.restored(report).ok);
+        CHECK(last->restores == std::vector<std::string> { report });
+        const auto panicked = controller.restored("panic");
+        CHECK_FALSE(panicked.ok);
+        CHECK(panicked.message.find("restored") != std::string::npos);
+        controller.shutdown();
+        CHECK(controller.restored(report).ok);
     }
 
     TEST_CASE("JavaScript calls synchronous methods, values converted both ways")

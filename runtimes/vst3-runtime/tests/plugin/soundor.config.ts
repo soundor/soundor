@@ -38,48 +38,57 @@ export default defineSoundorConfig({
     resizable: true,
   },
   runtimes: [vst3Runtime()],
-  parameterGroups: { tone: { label: 'Tone' } },
-  parameters: {
-    gain: {
-      type: 'float32',
-      label: 'Gain',
-      min: 0,
-      max: 2,
-      default: 1,
-      unit: 'x',
-      group: 'tone',
+  // Schema 2 renamed the state's `caption` to `label` (lib/src/lib.rs migrates).
+  schema: {
+    version: 2,
+    parameterGroups: { tone: { label: 'Tone' } },
+    parameters: {
+      gain: {
+        type: 'float32',
+        label: 'Gain',
+        min: 0,
+        max: 2,
+        default: 1,
+        unit: 'x',
+        group: 'tone',
+      },
+      mode: {
+        type: 'choice',
+        label: 'Mode',
+        options: [
+          { value: 'clean', label: 'Clean' },
+          { value: 'invert', label: 'Invert' },
+        ],
+        default: 'clean',
+      },
+      steps: { type: 'int8', label: 'Steps', min: -4, max: 4, default: 0 },
+      bypass: {
+        type: 'boolean',
+        label: 'Bypass',
+        default: false,
+        role: 'bypass',
+      },
+      peak: {
+        type: 'float32',
+        label: 'Peak',
+        min: 0,
+        max: 4,
+        default: 0,
+        access: 'readOnly',
+      },
     },
-    mode: {
-      type: 'choice',
-      label: 'Mode',
-      options: [
-        { value: 'clean', label: 'Clean' },
-        { value: 'invert', label: 'Invert' },
-      ],
-      default: 'clean',
+    // `level` scales the output (0.25 is unity): the processor reads it.
+    state: {
+      label: { type: 'string', default: 'Init', preset: true },
+      hostSnapshot: { type: 'string', default: '' },
+      level: { type: 'float32', default: 0.25, audio: true },
+      pattern: {
+        type: 'int32[]',
+        default: [1, 2, 3],
+        audio: true,
+        maxLength: 8,
+      },
     },
-    steps: { type: 'int8', label: 'Steps', min: -4, max: 4, default: 0 },
-    bypass: {
-      type: 'boolean',
-      label: 'Bypass',
-      default: false,
-      role: 'bypass',
-    },
-    peak: {
-      type: 'float32',
-      label: 'Peak',
-      min: 0,
-      max: 4,
-      default: 0,
-      access: 'readOnly',
-    },
-  },
-  // `level` scales the output (0.25 is unity): the processor reads it.
-  state: {
-    label: { type: 'string', default: 'Init', preset: true },
-    hostSnapshot: { type: 'string', default: '' },
-    level: { type: 'float32', default: 0.25, audio: true },
-    pattern: { type: 'int32[]', default: [1, 2, 3], audio: true, maxLength: 8 },
   },
   presets: [
     {

@@ -67,7 +67,7 @@ use crate::schedule::{ControlItem, ControlQueue, Schedule, ScheduleError};
 ///
 /// Neither store is persistent: nothing in them is saved with the plugin,
 /// recorded in History or seen by the processor. Persistent data belongs in
-/// soundor.config's `state`, which [`TaskContext::state`] reads and writes.
+/// soundor.config's `schema.state`, which [`TaskContext::state`] reads and writes.
 pub trait Controller: 'static {
     /// Opts into explicitly published processor MIDI. Called through the
     /// existing controller task pump on the control thread, without an editor.
@@ -75,6 +75,17 @@ pub trait Controller: 'static {
     /// Receives one ordered bounded batch. Override together with MIDI_INPUT.
     /// A reset batch means discard MIDI learn/active-note analysis state.
     fn midi(_ctx: &mut TaskContext<'_, Self>, _batch: crate::midi::MidiBatch)
+    where
+        Self: Sized,
+    {
+    }
+
+    /// Called after the runtime restored a saved document (a project the
+    /// host loaded), on the control thread, with what restoring it replaced
+    /// and ignored: the values are already in place. Repair what matters, or
+    /// remember to tell the user. Also called, with the last report, when the
+    /// controller is created after a restore. Does nothing by default.
+    fn restored(_ctx: &mut TaskContext<'_, Self>, _report: &crate::restore::RestoreReport)
     where
         Self: Sized,
     {
@@ -639,6 +650,16 @@ impl<C: NativeMethods> Instance<C> {
     /// A synchronous method: its encoded result.
     pub fn call(&self, method: u32, args: &[u8]) -> Result<Vec<u8>, CallError> {
         self.with_context(|ctx| plugin::call::<C>(method, ctx, args))?
+    }
+
+    /// A saved document was restored: the controller's
+    /// [`restored`](Controller::restored), with the report's JSON.
+    pub fn restored(&self, report: &[u8]) -> Result<(), CallError> {
+        let report = std::str::from_utf8(report)
+            .ok()
+            .and_then(|text| crate::restore::RestoreReport::from_json(text).ok())
+            .ok_or_else(|| CallError::Failed("malformed restore report".into()))?;
+        self.with_context(|ctx| C::restored(ctx, &report))
     }
 
     /// Starts an async method as `operation`, whose completion

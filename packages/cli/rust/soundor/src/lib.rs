@@ -78,6 +78,7 @@ mod controller;
 #[doc(hidden)]
 pub mod controller_ffi;
 mod controller_testing;
+mod document;
 mod error;
 mod executor;
 #[doc(hidden)]
@@ -98,6 +99,7 @@ pub mod wasm_controller;
 mod plugin;
 mod processor;
 mod resources;
+mod restore;
 mod schedule;
 mod state;
 mod streams;
@@ -115,6 +117,7 @@ pub use controller::{
     AsyncStore, AsyncTaskContext, Controller, HistoryAccess, Parameter, PluginInfo, PresetsAccess,
     ProcessorHandle, ReadOnlyParameter, SharedStore, StateField, TaskContext, TaskStore,
 };
+pub use document::Document;
 pub use error::Error;
 #[cfg(not(target_arch = "wasm32"))]
 pub use executor::{Unblock, unblock};
@@ -125,6 +128,7 @@ pub use plugin::{
 };
 pub use processor::Processor;
 pub use resources::{Resource, ResourceElement, ResourcePublisher};
+pub use restore::{Replaced, RestoreReason, RestoreReport};
 pub use schedule::{Schedule, ScheduleError};
 pub use state::StateArray;
 pub use streams::{BufferStream, StreamElement, ValueStream};
@@ -141,10 +145,10 @@ pub mod config {
 /// What a plugin's module usually imports: `use soundor::prelude::*;`.
 pub mod prelude {
     pub use crate::{
-        ActiveLayout, AsyncTaskContext, Audio, Controller, Error, MidiError, MidiEvent,
+        ActiveLayout, AsyncTaskContext, Audio, Controller, Document, Error, MidiError, MidiEvent,
         MidiMessage, MidiSource, NativeMethods, Parameters, PrepareContext, ProcessContext,
-        Processor, Publish, ResourcePublishers, Resources, ScheduleError, StateArray,
-        StateSnapshot, Streams, TaskContext, Transport, choices, events, types,
+        Processor, Publish, ResourcePublishers, Resources, RestoreReport, ScheduleError,
+        StateArray, StateSnapshot, Streams, TaskContext, Transport, choices, events, types,
     };
 }
 

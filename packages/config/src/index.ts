@@ -35,6 +35,7 @@ export type {
   RuntimeConfig,
   SigningConfig,
   ResolvedSoundorConfig,
+  SchemaConfig,
   SoundorConfig,
 } from './types';
 export {

@@ -275,7 +275,7 @@ const runtime = {
 
 export default defineSoundorConfig({
   runtimes: [{ id: 'test', options: {}, runtime }],
-  parameters: {},
+  schema: { parameters: {} },
   plugin: { id: 'com.example.test', name: 'Test' },
 });
 `,

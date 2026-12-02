@@ -9,28 +9,30 @@ function fixture() {
   const config = resolveConfig({
     plugin: { id: 'test.presets', name: 'Presets' },
     runtimes: [],
-    parameters: {
-      gain: { type: 'float32', min: 0, max: 1, default: 0.5 },
-      mode: {
-        type: 'choice',
-        options: [
-          { value: 'clean', label: 'Clean' },
-          { value: 'warm', label: 'Warm' },
-        ],
-        default: 'clean',
+    schema: {
+      parameters: {
+        gain: { type: 'float32', min: 0, max: 1, default: 0.5 },
+        mode: {
+          type: 'choice',
+          options: [
+            { value: 'clean', label: 'Clean' },
+            { value: 'warm', label: 'Warm' },
+          ],
+          default: 'clean',
+        },
+        meter: {
+          type: 'float32',
+          min: 0,
+          max: 1,
+          default: 0,
+          access: 'readOnly',
+        },
       },
-      meter: {
-        type: 'float32',
-        min: 0,
-        max: 1,
-        default: 0,
-        access: 'readOnly',
+      state: {
+        title: { type: 'string', default: 'Init', preset: true },
+        large: { type: 'uint64', default: 18446744073709551615n, preset: true },
+        view: { type: 'int32', default: 0 },
       },
-    },
-    state: {
-      title: { type: 'string', default: 'Init', preset: true },
-      large: { type: 'uint64', default: 18446744073709551615n, preset: true },
-      view: { type: 'int32', default: 0 },
     },
     presets: [
       { id: 'init', name: 'Init' },

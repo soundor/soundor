@@ -142,7 +142,7 @@ describe('parseConfig — loading', () => {
       path,
       `const noop = async () => {};
        const runtime = { id: 'vst3', gen: noop, dev: noop, build: noop, doctor: async () => ({ checks: [] }) };
-       export default { plugin: { id: 'com.example.defaults', name: ' Defaults ' }, runtimes: [{ id: 'vst3', runtime }], parameters: {} };`,
+       export default { plugin: { id: 'com.example.defaults', name: ' Defaults ' }, runtimes: [{ id: 'vst3', runtime }], schema: { parameters: {} } };`,
     );
     const config = await parseConfig({ path });
     expect(projectData(config)).toEqual({
@@ -201,13 +201,20 @@ describe('parseConfig — loading', () => {
 
 describe('validateConfig — validation rules', () => {
   const plugin = { id: 'com.example.test', name: 'Test' };
-  const base = { plugin, runtimes: [], parameters: {} };
+  const base = {
+    plugin,
+    runtimes: [],
+    schema: {
+      parameters: {},
+    },
+  };
 
   it('accepts a valid config and normalizes it', () => {
     const runtime = makeRuntime('vst3');
     expect(
       validateConfig({ ...base, runtimes: [{ id: 'vst3', runtime }] }),
     ).toEqual({
+      schemaVersion: 1,
       plugin: { ...plugin, version: '0.1.0' },
       midi: { input: false, output: false },
       editor: {
@@ -349,7 +356,12 @@ describe('validateConfig — validation rules', () => {
     expect(unnamed.issues).toContainEqual(
       expect.objectContaining({ path: 'plugin.name' }),
     );
-    const missing = expectValidation({ runtimes: [], parameters: {} });
+    const missing = expectValidation({
+      runtimes: [],
+      schema: {
+        parameters: {},
+      },
+    });
     expect(missing.issues).toContainEqual(
       expect.objectContaining({ path: 'plugin' }),
     );
@@ -428,7 +440,9 @@ describe('validateConfig — editor', () => {
   const base = {
     plugin: { id: 'com.example.test', name: 'Test', version: '0.1.0' },
     runtimes: [],
-    parameters: {},
+    schema: {
+      parameters: {},
+    },
   };
 
   it('opens a fixed editor at its size, its limits being that size', () => {

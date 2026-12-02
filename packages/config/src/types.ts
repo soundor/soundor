@@ -8,7 +8,10 @@ import type { EnvironmentValues, ResolvedLicenses } from '@soundor/core';
  * factory), which the CLI dispatches; core itself stays declarative.
  */
 import type { StateDeclarations } from '@soundor/core';
-import type { NativeApiDeclaration } from '@soundor/core';
+import type {
+  NativeApiDeclaration,
+  NativeTypeDeclaration,
+} from '@soundor/core';
 
 import type { AudioConfig } from './audio';
 import type { EditorConfig, ResolvedEditorConfig } from './editor';
@@ -143,6 +146,41 @@ export interface MidiConfig {
 }
 
 /**
+ * What a saved document depends on: the parameters, the persistent state
+ * and the types the state uses, with the version of their shape. Changing
+ * anything here is the signal to think about the projects and presets
+ * earlier releases saved.
+ */
+export interface SchemaConfig<
+  P extends ParameterDeclarations = ParameterDeclarations,
+> {
+  /**
+   * The schema's version, an integer from 1 (the default). Every saved
+   * document carries the version it was written with. Bump it when a change
+   * needs the Rust `migrate` function to keep older documents meaning the
+   * same.
+   */
+  version?: number;
+  /**
+   * The types the state uses, by name: structs and enums, as in
+   * `native.types`. One namespace with `native.types`: native methods,
+   * events and streams may use these, but the state may not use a type
+   * declared in `native.types`.
+   */
+  types?: Record<string, NativeTypeDeclaration>;
+  /** Host-visible parameter groups, referenced by parameter.group. */
+  parameterGroups?: Record<string, ParameterGroup>;
+  /**
+   * The parameters hosts automate and store, by key. A key is the
+   * parameter's identity in saved sessions: never rename one after release.
+   * Their order is the order hosts list them in.
+   */
+  parameters?: CheckedParameters<P>;
+  /** Application data persisted with the plugin; never host parameters. */
+  state?: StateDeclarations;
+}
+
+/**
  * A project's configuration, as `soundor.config.ts` declares it.
  *
  * `P` is the parameters' declarations, which {@link defineSoundorConfig}
@@ -159,8 +197,6 @@ export interface SoundorConfig<
   audio?: AudioConfig;
   /** Independent host MIDI input and output capabilities. */
   midi?: MidiConfig;
-  /** Host-visible parameter groups, referenced by parameter.group. */
-  parameterGroups?: Record<string, ParameterGroup>;
   /** Public build-time values for soundor:env. Never include secrets; omitted values are not inherited from process.env. */
   env?: EnvironmentValues;
   /**
@@ -169,16 +205,14 @@ export interface SoundorConfig<
    */
   editor?: EditorConfig;
   runtimes: RuntimeDescriptor[];
+  /** What saved documents depend on: parameters, state and their types, versioned. */
+  schema?: SchemaConfig<P>;
   /**
-   * The parameters hosts automate and store, by key. A key is the
-   * parameter's identity in saved sessions: never rename one after release.
-   * Their order is the order hosts list them in.
+   * The plugin's typed native API, exposed to JavaScript as `soundor:native`.
+   * Its `types` are those only methods, events and streams use; the types
+   * the state uses are `schema.types`.
    */
-  parameters?: CheckedParameters<P>;
-  /** The plugin's typed native API, exposed to JavaScript as `soundor:native`. */
   native?: NativeApiDeclaration;
-  /** Application data persisted with the plugin; never host parameters. */
-  state?: StateDeclarations;
   /** Code signing; runtimes read the resolved settings from `ctx.signing`. */
   signing?: SigningConfig;
   /**
@@ -191,9 +225,13 @@ export interface SoundorConfig<
 
 /**
  * A validated config, every field decided: what `parseConfig` returns and
- * what runtimes receive.
+ * what runtimes receive. The schema's parameters, groups and state are at
+ * the top level, and `native.types` holds every declared type, the
+ * schema's included.
  */
 export interface ResolvedSoundorConfig {
+  /** `schema.version`: 1 unless the config says otherwise. */
+  schemaVersion: number;
   plugin: PluginIdentity;
   /** Factory presets, complete over what presets carry, in order. */
   presets?: readonly ResolvedFactoryPreset[];
@@ -213,6 +251,7 @@ export interface ResolvedSoundorConfig {
   runtimes: RuntimeDescriptor[];
   /** In declaration order, which is the order hosts list them in. */
   parameters: readonly ResolvedParameter[];
+  /** The native API, its `types` those of `schema.types` and `native.types` together. */
   native?: NativeApiDeclaration;
   /** Application data persisted with the plugin; never host parameters. */
   state?: StateDeclarations;

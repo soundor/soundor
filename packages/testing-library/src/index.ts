@@ -19,6 +19,7 @@ export type { WaitOptions } from './async';
 
 export {
   testParameters,
+  testState,
   testHost,
   testView,
   testEditor,

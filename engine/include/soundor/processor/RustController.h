@@ -36,6 +36,10 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
                               std::size_t length, SoundorWriter error) = nullptr;
         void (*cancel)(void* handle, std::uint64_t operation) = nullptr;
         std::int32_t (*run)(void* handle, std::uint64_t* operation, SoundorWriter out) = nullptr;
+        std::int32_t (*restored)(void* handle, const std::uint8_t* report, std::size_t length,
+                                 SoundorWriter error) = nullptr;
+        std::int32_t (*migrate)(std::uint32_t from, const std::uint8_t* document, std::size_t length,
+                                SoundorWriter out) = nullptr;
     };
 
     // The functions of the Rust library linked into this binary (what
@@ -43,10 +47,30 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
     // needs the library.
     inline RustControllerFunctions linkedRustController() noexcept
     {
-        return { &soundor_controller_info, &soundor_controller_create, &soundor_controller_destroy,
-                 &soundor_controller_call, &soundor_controller_start,  &soundor_controller_cancel,
-                 &soundor_controller_run };
+        return { &soundor_controller_info, &soundor_controller_create,   &soundor_controller_destroy,
+                 &soundor_controller_call, &soundor_controller_start,    &soundor_controller_cancel,
+                 &soundor_controller_run,  &soundor_controller_restored, &soundor_controller_migrate };
     }
+
+    // What the plugin's migrate function made of a saved document.
+    struct Migration
+    {
+        enum class Outcome : std::uint8_t
+        {
+            // `text` is the migrated document.
+            Migrated,
+            // The plugin has no migrate function (or `functions` none).
+            Absent,
+            // `text` says why: a panic, a document that is not an object.
+            Failed,
+        };
+        Outcome outcome = Outcome::Absent;
+        std::string text;
+    };
+
+    // Runs the plugin's migrate function on `document`, written with schema
+    // version `from`. Any thread, no controller instance needed.
+    Migration migrateDocument(const RustControllerFunctions& functions, std::uint32_t from, std::string_view document);
 
     // What a controller descriptor (@soundor/core's describeController())
     // says: the plugin's native methods and types, its parameter count and
@@ -211,6 +235,11 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
 
         // Its completion is never called, and the Rust future is dropped.
         void cancel(std::uint64_t operation);
+
+        // Tells the controller a saved document was restored (its `restored`
+        // runs now, with the report): `report` is the restore report's JSON.
+        // Does nothing, successfully, when the controller is not active.
+        Outcome restored(std::string_view report);
 
         // Runs the controller's control queue, one item at a time (a
         // scheduled callback, or an async method's completion, delivered),

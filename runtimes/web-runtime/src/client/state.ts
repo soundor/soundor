@@ -1,8 +1,12 @@
 import {
+  cleanRestore,
   StateStore,
   FactoryPresets,
   readSnapshot,
+  restoreSnapshot,
   stateJson,
+  type RestoreReport,
+  type RestoreVersions,
   type SoundorSnapshot,
 } from '@soundor/runtime-sdk/client';
 
@@ -10,6 +14,12 @@ import type { WebManifest } from './manifest';
 import { publishParameter, type ParameterStore } from './parameters';
 import { pluginDatabase, transaction, result, STORES } from './persistence';
 import { report } from './report';
+
+/**
+ * The plugin's Rust `migrate` function: a saved document written with schema
+ * `from`, rewritten for the current one. Throws why it failed.
+ */
+export type Migrate = (from: number, document: string) => string;
 
 /** One standalone application: hydrate before evaluating user modules. */
 export class ApplicationState {
@@ -19,9 +29,16 @@ export class ApplicationState {
   #timer: ReturnType<typeof setTimeout> | undefined;
   #saving = Promise.resolve();
   #hydrated = false;
+  /** A newer schema's document, saved as it was loaded until the first edit. */
+  #preserved: string | undefined;
+  /**
+   * `migration` loads the plugin's `migrate` (undefined: it has none), only
+   * when a saved document is older than the schema.
+   */
   constructor(
     readonly manifest: WebManifest,
     readonly parameters: ParameterStore,
+    private readonly migration?: () => Promise<Migrate | undefined>,
   ) {
     this.store = new StateStore(
       manifest.state ?? { fields: [], types: [] },
@@ -34,51 +51,66 @@ export class ApplicationState {
     );
     this.ready = this.load();
     const changed = () => {
-      if (this.#hydrated) this.schedule();
+      if (!this.#hydrated) return;
+      this.#preserved = undefined;
+      this.schedule();
     };
     for (const field of Object.values(this.store.fields))
       field.subscribe(changed);
     for (const parameter of parameters.list) parameter.subscribe(changed);
   }
+  /** The schema's version, which saved snapshots carry. */
+  get schemaVersion(): number {
+    return this.manifest.schemaVersion ?? 1;
+  }
   snapshot(): SoundorSnapshot {
     return {
       version: 1,
+      schema: this.schemaVersion,
       parameters: Object.fromEntries(
         this.parameters.list.map((p) => [p.id, p.get()]),
       ),
       state: this.store.snapshot(),
     };
   }
-  /** Validate all values before applying any of them. */
-  restore(snapshot: SoundorSnapshot): void {
-    const state = this.store.prepare(snapshot.state);
-    const parameters = this.parameters.list.map((p) => {
-      const value = Object.hasOwn(snapshot.parameters, p.id)
-        ? snapshot.parameters[p.id]
-        : p.info.default;
-      const info = p.info;
-      const valid =
-        info.type === 'boolean'
-          ? typeof value === 'boolean'
-          : info.type === 'choice'
-            ? info.options.some((o) => o.value === value)
-            : typeof value === 'number' &&
-              Number.isFinite(value) &&
-              value >= info.min &&
-              value <= info.max &&
-              (info.type === 'float32' || Number.isInteger(value));
-      if (!valid)
-        throw new TypeError(`parameters.${p.id}: invalid snapshot value`);
-      return value;
-    });
+  /**
+   * Restores a saved document as far as it fits the plugin's declarations,
+   * computing every value before applying any, and returns the report
+   * `onRestored` listeners receive.
+   */
+  restore(
+    snapshot: SoundorSnapshot,
+    versions: Omit<RestoreVersions, 'savedVersion' | 'currentVersion'> = {},
+  ): RestoreReport {
+    const restored = restoreSnapshot(
+      snapshot,
+      this.parameters.restorable,
+      this.store.schema,
+      { ...versions, currentVersion: this.schemaVersion },
+    );
+    this.#preserved = undefined;
+    this.#apply(restored.parameters, restored.state, restored.report);
+    return restored.report;
+  }
+  /** Every parameter and field back to its default: no document, nothing to report. */
+  reset(): void {
+    this.#preserved = undefined;
+    this.#apply(
+      this.parameters.list.map((p) => p.info.default),
+      this.store.prepare({}),
+      cleanRestore(this.schemaVersion),
+    );
+    this.schedule();
+  }
+  #apply(
+    parameters: readonly unknown[],
+    state: Readonly<Record<string, unknown>>,
+    report: RestoreReport,
+  ): void {
     parameters.forEach((value, index) =>
       publishParameter(this.parameters.list[index]!, value as never),
     );
-    this.store.restore(state);
-  }
-  reset(): void {
-    this.restore({ version: 1, parameters: {}, state: {} });
-    this.schedule();
+    this.store.restore(state, report);
   }
   private async load(): Promise<void> {
     try {
@@ -91,13 +123,40 @@ export class ApplicationState {
       if (text !== undefined) {
         if (typeof text !== 'string')
           throw new TypeError('Invalid Soundor snapshot');
-        this.restore(readSnapshot(text));
+        await this.#hydrate(text);
       }
     } catch (error) {
       report(error);
     } finally {
       this.#hydrated = true;
     }
+  }
+  /**
+   * Restores the saved document: migrated first when it is older than the
+   * schema and the plugin has `migrate`, kept as it is for saving when it is
+   * newer.
+   */
+  async #hydrate(text: string): Promise<void> {
+    const saved = readSnapshot(text);
+    let snapshot = saved;
+    const versions: { migrated?: boolean; migrationError?: string } = {};
+    if (saved.schema < this.schemaVersion) {
+      const migrate = await this.migration?.();
+      if (migrate !== undefined)
+        try {
+          snapshot = {
+            ...readSnapshot(migrate(saved.schema, text)),
+            schema: saved.schema,
+          };
+          versions.migrated = true;
+        } catch (error) {
+          versions.migrationError =
+            error instanceof Error ? error.message : String(error);
+        }
+    }
+    const newer = saved.schema > this.schemaVersion;
+    this.restore(snapshot, { ...versions, preserved: newer });
+    if (newer) this.#preserved = text;
   }
   private schedule(): void {
     clearTimeout(this.#timer);
@@ -110,7 +169,7 @@ export class ApplicationState {
     clearTimeout(this.#timer);
     let text: string;
     try {
-      text = stateJson(this.snapshot());
+      text = this.#preserved ?? stateJson(this.snapshot());
     } catch (error) {
       report(error);
       return;

@@ -1,0 +1,3276 @@
+{
+ "generatedBy": "UPDATE_GOLDEN=1 vitest run src/restore-corpus.test.ts",
+ "descriptor": {
+  "format": 1,
+  "plugin": {
+   "id": "dev.soundor.test.restore",
+   "name": "Restore",
+   "vendor": "soundor",
+   "url": "",
+   "email": "",
+   "version": "0.1.0",
+   "schemaVersion": 1,
+   "copyright": "",
+   "subcategories": "Fx",
+   "processorCid": "0102030405060708090A0B0C0D0E0F10",
+   "controllerCid": "1112131415161718191A1B1C1D1E1FAB"
+  },
+  "audio": {
+   "inputs": [
+    {
+     "name": "Input",
+     "initialChannels": 2,
+     "enabledChannels": 2
+    }
+   ],
+   "outputs": [
+    {
+     "name": "Output",
+     "initialChannels": 2,
+     "enabledChannels": 2
+    }
+   ],
+   "layouts": [
+    {
+     "name": "stereo",
+     "inputs": [
+      [
+       2
+      ]
+     ],
+     "outputs": [
+      [
+       2
+      ]
+     ]
+    },
+    {
+     "name": "mono",
+     "inputs": [
+      [
+       1
+      ]
+     ],
+     "outputs": [
+      [
+       1
+      ]
+     ]
+    }
+   ],
+   "latency": 0,
+   "tailSeconds": 0
+  },
+  "midi": {
+   "input": false,
+   "output": false
+  },
+  "editor": {
+   "width": 800,
+   "height": 600,
+   "minWidth": 800,
+   "minHeight": 600,
+   "maxWidth": 800,
+   "maxHeight": 600,
+   "resizable": false,
+   "scale": false,
+   "keepAspectRatio": false,
+   "cover": false,
+   "background": 4278190080
+  },
+  "runtime": {
+   "timeLimit": 5000
+  },
+  "parameters": [
+   {
+    "id": "gain",
+    "label": "gain",
+    "type": "float32",
+    "access": "automatable",
+    "min": 0,
+    "max": 2,
+    "default": 1,
+    "step": 0,
+    "unit": "",
+    "choices": [],
+    "group": "",
+    "role": "",
+    "vstId": 3165055,
+    "stepCount": 0,
+    "semantics": {
+     "valueType": "float32",
+     "toValue": {
+      "kind": "let",
+      "type": "float32",
+      "value": {
+       "kind": "binary",
+       "type": "float64",
+       "operator": "max",
+       "left": {
+        "kind": "literal",
+        "type": "float64",
+        "value": 0
+       },
+       "right": {
+        "kind": "binary",
+        "type": "float64",
+        "operator": "min",
+        "left": {
+         "kind": "literal",
+         "type": "float64",
+         "value": 1
+        },
+        "right": {
+         "kind": "input",
+         "type": "float64",
+         "name": "normalized"
+        }
+       }
+      },
+      "variable": "v0",
+      "body": {
+       "kind": "if",
+       "type": "float32",
+       "condition": {
+        "kind": "binary",
+        "type": "boolean",
+        "operator": "lte",
+        "left": {
+         "kind": "variable",
+         "type": "float64",
+         "name": "v0"
+        },
+        "right": {
+         "kind": "literal",
+         "type": "float64",
+         "value": 0
+        }
+       },
+       "then": {
+        "kind": "literal",
+        "type": "float32",
+        "value": 0
+       },
+       "else": {
+        "kind": "if",
+        "type": "float32",
+        "condition": {
+         "kind": "binary",
+         "type": "boolean",
+         "operator": "gte",
+         "left": {
+          "kind": "variable",
+          "type": "float64",
+          "name": "v0"
+         },
+         "right": {
+          "kind": "literal",
+          "type": "float64",
+          "value": 1
+         }
+        },
+        "then": {
+         "kind": "literal",
+         "type": "float32",
+         "value": 2
+        },
+        "else": {
+         "kind": "let",
+         "type": "float32",
+         "value": {
+          "kind": "binary",
+          "type": "float64",
+          "operator": "max",
+          "left": {
+           "kind": "literal",
+           "type": "float64",
+           "value": 0
+          },
+          "right": {
+           "kind": "binary",
+           "type": "float64",
+           "operator": "min",
+           "left": {
+            "kind": "literal",
+            "type": "float64",
+            "value": 2
+           },
+           "right": {
+            "kind": "binary",
+            "type": "float64",
+            "operator": "add",
+            "left": {
+             "kind": "literal",
+             "type": "float64",
+             "value": 0
+            },
+            "right": {
+             "kind": "binary",
+             "type": "float64",
+             "operator": "mul",
+             "left": {
+              "kind": "variable",
+              "type": "float64",
+              "name": "v0"
+             },
+             "right": {
+              "kind": "literal",
+              "type": "float64",
+              "value": 2
+             }
+            }
+           }
+          }
+         },
+         "variable": "v1",
+         "body": {
+          "kind": "convert",
+          "type": "float32",
+          "operand": {
+           "kind": "variable",
+           "type": "float64",
+           "name": "v1"
+          }
+         }
+        }
+       }
+      }
+     },
+     "toNormalized": {
+      "kind": "let",
+      "type": "float64",
+      "value": {
+       "kind": "binary",
+       "type": "float64",
+       "operator": "max",
+       "left": {
+        "kind": "literal",
+        "type": "float64",
+        "value": 0
+       },
+       "right": {
+        "kind": "binary",
+        "type": "float64",
+        "operator": "min",
+        "left": {
+         "kind": "literal",
+         "type": "float64",
+         "value": 2
+        },
+        "right": {
+         "kind": "convert",
+         "type": "float64",
+         "operand": {
+          "kind": "input",
+          "type": "float32",
+          "name": "value"
+         }
+        }
+       }
+      },
+      "variable": "v0",
+      "body": {
+       "kind": "if",
+       "type": "float64",
+       "condition": {
+        "kind": "binary",
+        "type": "boolean",
+        "operator": "lte",
+        "left": {
+         "kind": "variable",
+         "type": "float64",
+         "name": "v0"
+        },
+        "right": {
+         "kind": "literal",
+         "type": "float64",
+         "value": 0
+        }
+       },
+       "then": {
+        "kind": "literal",
+        "type": "float64",
+        "value": 0
+       },
+       "else": {
+        "kind": "if",
+        "type": "float64",
+        "condition": {
+         "kind": "binary",
+         "type": "boolean",
+         "operator": "gte",
+         "left": {
+          "kind": "variable",
+          "type": "float64",
+          "name": "v0"
+         },
+         "right": {
+          "kind": "literal",
+          "type": "float64",
+          "value": 2
+         }
+        },
+        "then": {
+         "kind": "literal",
+         "type": "float64",
+         "value": 1
+        },
+        "else": {
+         "kind": "binary",
+         "type": "float64",
+         "operator": "max",
+         "left": {
+          "kind": "literal",
+          "type": "float64",
+          "value": 0
+         },
+         "right": {
+          "kind": "binary",
+          "type": "float64",
+          "operator": "min",
+          "left": {
+           "kind": "literal",
+           "type": "float64",
+           "value": 1
+          },
+          "right": {
+           "kind": "binary",
+           "type": "float64",
+           "operator": "div",
+           "left": {
+            "kind": "binary",
+            "type": "float64",
+            "operator": "sub",
+            "left": {
+             "kind": "variable",
+             "type": "float64",
+             "name": "v0"
+            },
+            "right": {
+             "kind": "literal",
+             "type": "float64",
+             "value": 0
+            }
+           },
+           "right": {
+            "kind": "literal",
+            "type": "float64",
+            "value": 2
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "constrain": {
+      "kind": "let",
+      "type": "float32",
+      "value": {
+       "kind": "binary",
+       "type": "float64",
+       "operator": "max",
+       "left": {
+        "kind": "literal",
+        "type": "float64",
+        "value": 0
+       },
+       "right": {
+        "kind": "binary",
+        "type": "float64",
+        "operator": "min",
+        "left": {
+         "kind": "literal",
+         "type": "float64",
+         "value": 2
+        },
+        "right": {
+         "kind": "input",
+         "type": "float64",
+         "name": "value"
+        }
+       }
+      },
+      "variable": "v0",
+      "body": {
+       "kind": "convert",
+       "type": "float32",
+       "operand": {
+        "kind": "variable",
+        "type": "float64",
+        "name": "v0"
+       }
+      }
+     },
+     "format": {
+      "kind": "fixed",
+      "type": "string",
+      "operand": {
+       "kind": "input",
+       "type": "float32",
+       "name": "value"
+      },
+      "digits": 2
+     },
+     "parse": {
+      "kind": "map",
+      "type": "float32?",
+      "operand": {
+       "kind": "parse",
+       "type": "float32?",
+       "operand": {
+        "kind": "input",
+        "type": "string",
+        "name": "text"
+       }
+      },
+      "variable": "v0",
+      "body": {
+       "kind": "if",
+       "type": "float32?",
+       "condition": {
+        "kind": "binary",
+        "type": "boolean",
+        "operator": "and",
+        "left": {
+         "kind": "binary",
+         "type": "boolean",
+         "operator": "gte",
+         "left": {
+          "kind": "variable",
+          "type": "float32",
+          "name": "v0"
+         },
+         "right": {
+          "kind": "literal",
+          "type": "float32",
+          "value": 0
+         }
+        },
+        "right": {
+         "kind": "binary",
+         "type": "boolean",
+         "operator": "lte",
+         "left": {
+          "kind": "variable",
+          "type": "float32",
+          "name": "v0"
+         },
+         "right": {
+          "kind": "literal",
+          "type": "float32",
+          "value": 2
+         }
+        }
+       },
+       "then": {
+        "kind": "let",
+        "type": "float32",
+        "value": {
+         "kind": "binary",
+         "type": "float64",
+         "operator": "max",
+         "left": {
+          "kind": "literal",
+          "type": "float64",
+          "value": 0
+         },
+         "right": {
+          "kind": "binary",
+          "type": "float64",
+          "operator": "min",
+          "left": {
+           "kind": "literal",
+           "type": "float64",
+           "value": 2
+          },
+          "right": {
+           "kind": "convert",
+           "type": "float64",
+           "operand": {
+            "kind": "variable",
+            "type": "float32",
+            "name": "v0"
+           }
+          }
+         }
+        },
+        "variable": "v1",
+        "body": {
+         "kind": "convert",
+         "type": "float32",
+         "operand": {
+          "kind": "variable",
+          "type": "float64",
+          "name": "v1"
+         }
+        }
+       },
+       "else": {
+        "kind": "literal",
+        "type": "float32?",
+        "value": null
+       }
+      }
+     }
+    }
+   },
+   {
+    "id": "detune",
+    "label": "detune",
+    "type": "float32",
+    "access": "automatable",
+    "min": -1,
+    "max": 1,
+    "default": 0,
+    "step": 0.25,
+    "unit": "",
+    "choices": [],
+    "group": "",
+    "role": "",
+    "vstId": 812278777,
+    "stepCount": 0,
+    "semantics": {
+     "valueType": "float32",
+     "toValue": {
+      "kind": "let",
+      "type": "float32",
+      "value": {
+       "kind": "binary",
+       "type": "float64",
+       "operator": "max",
+       "left": {
+        "kind": "literal",
+        "type": "float64",
+        "value": 0
+       },
+       "right": {
+        "kind": "binary",
+        "type": "float64",
+        "operator": "min",
+        "left": {
+         "kind": "literal",
+         "type": "float64",
+         "value": 1
+        },
+        "right": {
+         "kind": "input",
+         "type": "float64",
+         "name": "normalized"
+        }
+       }
+      },
+      "variable": "v0",
+      "body": {
+       "kind": "if",
+       "type": "float32",
+       "condition": {
+        "kind": "binary",
+        "type": "boolean",
+        "operator": "lte",
+        "left": {
+         "kind": "variable",
+         "type": "float64",
+         "name": "v0"
+        },
+        "right": {
+         "kind": "literal",
+         "type": "float64",
+         "value": 0
+        }
+       },
+       "then": {
+        "kind": "literal",
+        "type": "float32",
+        "value": -1
+       },
+       "else": {
+        "kind": "if",
+        "type": "float32",
+        "condition": {
+         "kind": "binary",
+         "type": "boolean",
+         "operator": "gte",
+         "left": {
+          "kind": "variable",
+          "type": "float64",
+          "name": "v0"
+         },
+         "right": {
+          "kind": "literal",
+          "type": "float64",
+          "value": 1
+         }
+        },
+        "then": {
+         "kind": "literal",
+         "type": "float32",
+         "value": 1
+        },
+        "else": {
+         "kind": "let",
+         "type": "float32",
+         "value": {
+          "kind": "binary",
+          "type": "float64",
+          "operator": "max",
+          "left": {
+           "kind": "literal",
+           "type": "float64",
+           "value": -1
+          },
+          "right": {
+           "kind": "binary",
+           "type": "float64",
+           "operator": "min",
+           "left": {
+            "kind": "literal",
+            "type": "float64",
+            "value": 1
+           },
+           "right": {
+            "kind": "binary",
+            "type": "float64",
+            "operator": "add",
+            "left": {
+             "kind": "literal",
+             "type": "float64",
+             "value": -1
+            },
+            "right": {
+             "kind": "binary",
+             "type": "float64",
+             "operator": "mul",
+             "left": {
+              "kind": "variable",
+              "type": "float64",
+              "name": "v0"
+             },
+             "right": {
+              "kind": "literal",
+              "type": "float64",
+              "value": 2
+             }
+            }
+           }
+          }
+         },
+         "variable": "v1",
+         "body": {
+          "kind": "convert",
+          "type": "float32",
+          "operand": {
+           "kind": "let",
+           "type": "float64",
+           "value": {
+            "kind": "binary",
+            "type": "float64",
+            "operator": "min",
+            "left": {
+             "kind": "literal",
+             "type": "float64",
+             "value": 1
+            },
+            "right": {
+             "kind": "binary",
+             "type": "float64",
+             "operator": "add",
+             "left": {
+              "kind": "literal",
+              "type": "float64",
+              "value": -1
+             },
+             "right": {
+              "kind": "binary",
+              "type": "float64",
+              "operator": "mul",
+              "left": {
+               "kind": "unary",
+               "type": "float64",
+               "operator": "round",
+               "operand": {
+                "kind": "binary",
+                "type": "float64",
+                "operator": "div",
+                "left": {
+                 "kind": "binary",
+                 "type": "float64",
+                 "operator": "sub",
+                 "left": {
+                  "kind": "variable",
+                  "type": "float64",
+                  "name": "v1"
+                 },
+                 "right": {
+                  "kind": "literal",
+                  "type": "float64",
+                  "value": -1
+                 }
+                },
+                "right": {
+                 "kind": "literal",
+                 "type": "float64",
+                 "value": 0.25
+                }
+               }
+              },
+              "right": {
+               "kind": "literal",
+               "type": "float64",
+               "value": 0.25
+              }
+             }
+            }
+           },
+           "variable": "v2",
+           "body": {
+            "kind": "if",
+            "type": "float64",
+            "condition": {
+             "kind": "binary",
+             "type": "boolean",
+             "operator": "lt",
+             "left": {
+              "kind": "binary",
+              "type": "float64",
+              "operator": "sub",
+              "left": {
+               "kind": "literal",
+               "type": "float64",
+               "value": 1
+              },
+              "right": {
+               "kind": "variable",
+               "type": "float64",
+               "name": "v1"
+              }
+             },
+             "right": {
+              "kind": "binary",
+              "type": "float64",
+              "operator": "sub",
+              "left": {
+               "kind": "variable",
+               "type": "float64",
+               "name": "v1"
+              },
+              "right": {
+               "kind": "variable",
+               "type": "float64",
+               "name": "v2"
+              }
+             }
+            },
+            "then": {
+             "kind": "literal",
+             "type": "float64",
+             "value": 1
+            },
+            "else": {
+             "kind": "variable",
+             "type": "float64",
+             "name": "v2"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "toNormalized": {
+      "kind": "let",
+      "type": "float64",
+      "value": {
+       "kind": "binary",
+       "type": "float64",
+       "operator": "max",
+       "left": {
+        "kind": "literal",
+        "type": "float64",
+        "value": -1
+       },
+       "right": {
+        "kind": "binary",
+        "type": "float64",
+        "operator": "min",
+        "left": {
+         "kind": "literal",
+         "type": "float64",
+         "value": 1
+        },
+        "right": {
+         "kind": "convert",
+         "type": "float64",
+         "operand": {
+          "kind": "input",
+          "type": "float32",
+          "name": "value"
+         }
+        }
+       }
+      },
+      "variable": "v0",
+      "body": {
+       "kind": "if",
+       "type": "float64",
+       "condition": {
+        "kind": "binary",
+        "type": "boolean",
+        "operator": "lte",
+        "left": {
+         "kind": "variable",
+         "type": "float64",
+         "name": "v0"
+        },
+        "right": {
+         "kind": "literal",
+         "type": "float64",
+         "value": -1
+        }
+       },
+       "then": {
+        "kind": "literal",
+        "type": "float64",
+        "value": 0
+       },
+       "else": {
+        "kind": "if",
+        "type": "float64",
+        "condition": {
+         "kind": "binary",
+         "type": "boolean",
+         "operator": "gte",
+         "left": {
+          "kind": "variable",
+          "type": "float64",
+          "name": "v0"
+         },
+         "right": {
+          "kind": "literal",
+          "type": "float64",
+          "value": 1
+         }
+        },
+        "then": {
+         "kind": "literal",
+         "type": "float64",
+         "value": 1
+        },
+        "else": {
+         "kind": "binary",
+         "type": "float64",
+         "operator": "max",
+         "left": {
+          "kind": "literal",
+          "type": "float64",
+          "value": 0
+         },
+         "right": {
+          "kind": "binary",
+          "type": "float64",
+          "operator": "min",
+          "left": {
+           "kind": "literal",
+           "type": "float64",
+           "value": 1
+          },
+          "right": {
+           "kind": "binary",
+           "type": "float64",
+           "operator": "div",
+           "left": {
+            "kind": "binary",
+            "type": "float64",
+            "operator": "sub",
+            "left": {
+             "kind": "variable",
+             "type": "float64",
+             "name": "v0"
+            },
+            "right": {
+             "kind": "literal",
+             "type": "float64",
+             "value": -1
+            }
+           },
+           "right": {
+            "kind": "literal",
+            "type": "float64",
+            "value": 2
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "constrain": {
+      "kind": "let",
+      "type": "float32",
+      "value": {
+       "kind": "binary",
+       "type": "float64",
+       "operator": "max",
+       "left": {
+        "kind": "literal",
+        "type": "float64",
+        "value": -1
+       },
+       "right": {
+        "kind": "binary",
+        "type": "float64",
+        "operator": "min",
+        "left": {
+         "kind": "literal",
+         "type": "float64",
+         "value": 1
+        },
+        "right": {
+         "kind": "input",
+         "type": "float64",
+         "name": "value"
+        }
+       }
+      },
+      "variable": "v0",
+      "body": {
+       "kind": "convert",
+       "type": "float32",
+       "operand": {
+        "kind": "let",
+        "type": "float64",
+        "value": {
+         "kind": "binary",
+         "type": "float64",
+         "operator": "min",
+         "left": {
+          "kind": "literal",
+          "type": "float64",
+          "value": 1
+         },
+         "right": {
+          "kind": "binary",
+          "type": "float64",
+          "operator": "add",
+          "left": {
+           "kind": "literal",
+           "type": "float64",
+           "value": -1
+          },
+          "right": {
+           "kind": "binary",
+           "type": "float64",
+           "operator": "mul",
+           "left": {
+            "kind": "unary",
+            "type": "float64",
+            "operator": "round",
+            "operand": {
+             "kind": "binary",
+             "type": "float64",
+             "operator": "div",
+             "left": {
+              "kind": "binary",
+              "type": "float64",
+              "operator": "sub",
+              "left": {
+               "kind": "variable",
+               "type": "float64",
+               "name": "v0"
+              },
+              "right": {
+               "kind": "literal",
+               "type": "float64",
+               "value": -1
+              }
+             },
+             "right": {
+              "kind": "literal",
+              "type": "float64",
+              "value": 0.25
+             }
+            }
+           },
+           "right": {
+            "kind": "literal",
+            "type": "float64",
+            "value": 0.25
+           }
+          }
+         }
+        },
+        "variable": "v1",
+        "body": {
+         "kind": "if",
+         "type": "float64",
+         "condition": {
+          "kind": "binary",
+          "type": "boolean",
+          "operator": "lt",
+          "left": {
+           "kind": "binary",
+           "type": "float64",
+           "operator": "sub",
+           "left": {
+            "kind": "literal",
+            "type": "float64",
+            "value": 1
+           },
+           "right": {
+            "kind": "variable",
+            "type": "float64",
+            "name": "v0"
+           }
+          },
+          "right": {
+           "kind": "binary",
+           "type": "float64",
+           "operator": "sub",
+           "left": {
+            "kind": "variable",
+            "type": "float64",
+            "name": "v0"
+           },
+           "right": {
+            "kind": "variable",
+            "type": "float64",
+            "name": "v1"
+           }
+          }
+         },
+         "then": {
+          "kind": "literal",
+          "type": "float64",
+          "value": 1
+         },
+         "else": {
+          "kind": "variable",
+          "type": "float64",
+          "name": "v1"
+         }
+        }
+       }
+      }
+     },
+     "format": {
+      "kind": "fixed",
+      "type": "string",
+      "operand": {
+       "kind": "input",
+       "type": "float32",
+       "name": "value"
+      },
+      "digits": 2
+     },
+     "parse": {
+      "kind": "map",
+      "type": "float32?",
+      "operand": {
+       "kind": "parse",
+       "type": "float32?",
+       "operand": {
+        "kind": "input",
+        "type": "string",
+        "name": "text"
+       }
+      },
+      "variable": "v0",
+      "body": {
+       "kind": "if",
+       "type": "float32?",
+       "condition": {
+        "kind": "binary",
+        "type": "boolean",
+        "operator": "and",
+        "left": {
+         "kind": "binary",
+         "type": "boolean",
+         "operator": "gte",
+         "left": {
+          "kind": "variable",
+          "type": "float32",
+          "name": "v0"
+         },
+         "right": {
+          "kind": "literal",
+          "type": "float32",
+          "value": -1
+         }
+        },
+        "right": {
+         "kind": "binary",
+         "type": "boolean",
+         "operator": "lte",
+         "left": {
+          "kind": "variable",
+          "type": "float32",
+          "name": "v0"
+         },
+         "right": {
+          "kind": "literal",
+          "type": "float32",
+          "value": 1
+         }
+        }
+       },
+       "then": {
+        "kind": "let",
+        "type": "float32",
+        "value": {
+         "kind": "binary",
+         "type": "float64",
+         "operator": "max",
+         "left": {
+          "kind": "literal",
+          "type": "float64",
+          "value": -1
+         },
+         "right": {
+          "kind": "binary",
+          "type": "float64",
+          "operator": "min",
+          "left": {
+           "kind": "literal",
+           "type": "float64",
+           "value": 1
+          },
+          "right": {
+           "kind": "convert",
+           "type": "float64",
+           "operand": {
+            "kind": "variable",
+            "type": "float32",
+            "name": "v0"
+           }
+          }
+         }
+        },
+        "variable": "v1",
+        "body": {
+         "kind": "convert",
+         "type": "float32",
+         "operand": {
+          "kind": "let",
+          "type": "float64",
+          "value": {
+           "kind": "binary",
+           "type": "float64",
+           "operator": "min",
+           "left": {
+            "kind": "literal",
+            "type": "float64",
+            "value": 1
+           },
+           "right": {
+            "kind": "binary",
+            "type": "float64",
+            "operator": "add",
+            "left": {
+             "kind": "literal",
+             "type": "float64",
+             "value": -1
+            },
+            "right": {
+             "kind": "binary",
+             "type": "float64",
+             "operator": "mul",
+             "left": {
+              "kind": "unary",
+              "type": "float64",
+              "operator": "round",
+              "operand": {
+               "kind": "binary",
+               "type": "float64",
+               "operator": "div",
+               "left": {
+                "kind": "binary",
+                "type": "float64",
+                "operator": "sub",
+                "left": {
+                 "kind": "variable",
+                 "type": "float64",
+                 "name": "v1"
+                },
+                "right": {
+                 "kind": "literal",
+                 "type": "float64",
+                 "value": -1
+                }
+               },
+               "right": {
+                "kind": "literal",
+                "type": "float64",
+                "value": 0.25
+               }
+              }
+             },
+             "right": {
+              "kind": "literal",
+              "type": "float64",
+              "value": 0.25
+             }
+            }
+           }
+          },
+          "variable": "v2",
+          "body": {
+           "kind": "if",
+           "type": "float64",
+           "condition": {
+            "kind": "binary",
+            "type": "boolean",
+            "operator": "lt",
+            "left": {
+             "kind": "binary",
+             "type": "float64",
+             "operator": "sub",
+             "left": {
+              "kind": "literal",
+              "type": "float64",
+              "value": 1
+             },
+             "right": {
+              "kind": "variable",
+              "type": "float64",
+              "name": "v1"
+             }
+            },
+            "right": {
+             "kind": "binary",
+             "type": "float64",
+             "operator": "sub",
+             "left": {
+              "kind": "variable",
+              "type": "float64",
+              "name": "v1"
+             },
+             "right": {
+              "kind": "variable",
+              "type": "float64",
+              "name": "v2"
+             }
+            }
+           },
+           "then": {
+            "kind": "literal",
+            "type": "float64",
+            "value": 1
+           },
+           "else": {
+            "kind": "variable",
+            "type": "float64",
+            "name": "v2"
+           }
+          }
+         }
+        }
+       },
+       "else": {
+        "kind": "literal",
+        "type": "float32?",
+        "value": null
+       }
+      }
+     }
+    }
+   },
+   {
+    "id": "octave",
+    "label": "octave",
+    "type": "int8",
+    "access": "automatable",
+    "min": -2,
+    "max": 2,
+    "default": 0,
+    "step": 0,
+    "unit": "",
+    "choices": [],
+    "group": "",
+    "role": "",
+    "vstId": 1125333424,
+    "stepCount": 4,
+    "semantics": {
+     "valueType": "int8",
+     "toValue": {
+      "kind": "let",
+      "type": "int8",
+      "value": {
+       "kind": "binary",
+       "type": "float64",
+       "operator": "max",
+       "left": {
+        "kind": "literal",
+        "type": "float64",
+        "value": -2
+       },
+       "right": {
+        "kind": "binary",
+        "type": "float64",
+        "operator": "min",
+        "left": {
+         "kind": "literal",
+         "type": "float64",
+         "value": 2
+        },
+        "right": {
+         "kind": "binary",
+         "type": "float64",
+         "operator": "add",
+         "left": {
+          "kind": "literal",
+          "type": "float64",
+          "value": -2
+         },
+         "right": {
+          "kind": "binary",
+          "type": "float64",
+          "operator": "mul",
+          "left": {
+           "kind": "binary",
+           "type": "float64",
+           "operator": "max",
+           "left": {
+            "kind": "literal",
+            "type": "float64",
+            "value": 0
+           },
+           "right": {
+            "kind": "binary",
+            "type": "float64",
+            "operator": "min",
+            "left": {
+             "kind": "literal",
+             "type": "float64",
+             "value": 1
+            },
+            "right": {
+             "kind": "input",
+             "type": "float64",
+             "name": "normalized"
+            }
+           }
+          },
+          "right": {
+           "kind": "literal",
+           "type": "float64",
+           "value": 4
+          }
+         }
+        }
+       }
+      },
+      "variable": "v0",
+      "body": {
+       "kind": "convert",
+       "type": "int8",
+       "operand": {
+        "kind": "binary",
+        "type": "float64",
+        "operator": "min",
+        "left": {
+         "kind": "literal",
+         "type": "float64",
+         "value": 2
+        },
+        "right": {
+         "kind": "binary",
+         "type": "float64",
+         "operator": "add",
+         "left": {
+          "kind": "literal",
+          "type": "float64",
+          "value": -2
+         },
+         "right": {
+          "kind": "binary",
+          "type": "float64",
+          "operator": "mul",
+          "left": {
+           "kind": "unary",
+           "type": "float64",
+           "operator": "round",
+           "operand": {
+            "kind": "binary",
+            "type": "float64",
+            "operator": "div",
+            "left": {
+             "kind": "binary",
+             "type": "float64",
+             "operator": "sub",
+             "left": {
+              "kind": "variable",
+              "type": "float64",
+              "name": "v0"
+             },
+             "right": {
+              "kind": "literal",
+              "type": "float64",
+              "value": -2
+             }
+            },
+            "right": {
+             "kind": "literal",
+             "type": "float64",
+             "value": 1
+            }
+           }
+          },
+          "right": {
+           "kind": "literal",
+           "type": "float64",
+           "value": 1
+          }
+         }
+        }
+       }
+      }
+     },
+     "toNormalized": {
+      "kind": "binary",
+      "type": "float64",
+      "operator": "div",
+      "left": {
+       "kind": "binary",
+       "type": "float64",
+       "operator": "sub",
+       "left": {
+        "kind": "convert",
+        "type": "float64",
+        "operand": {
+         "kind": "input",
+         "type": "int8",
+         "name": "value"
+        }
+       },
+       "right": {
+        "kind": "literal",
+        "type": "float64",
+        "value": -2
+       }
+      },
+      "right": {
+       "kind": "literal",
+       "type": "float64",
+       "value": 4
+      }
+     },
+     "constrain": {
+      "kind": "let",
+      "type": "int8",
+      "value": {
+       "kind": "binary",
+       "type": "float64",
+       "operator": "max",
+       "left": {
+        "kind": "literal",
+        "type": "float64",
+        "value": -2
+       },
+       "right": {
+        "kind": "binary",
+        "type": "float64",
+        "operator": "min",
+        "left": {
+         "kind": "literal",
+         "type": "float64",
+         "value": 2
+        },
+        "right": {
+         "kind": "input",
+         "type": "float64",
+         "name": "value"
+        }
+       }
+      },
+      "variable": "v0",
+      "body": {
+       "kind": "convert",
+       "type": "int8",
+       "operand": {
+        "kind": "binary",
+        "type": "float64",
+        "operator": "min",
+        "left": {
+         "kind": "literal",
+         "type": "float64",
+         "value": 2
+        },
+        "right": {
+         "kind": "binary",
+         "type": "float64",
+         "operator": "add",
+         "left": {
+          "kind": "literal",
+          "type": "float64",
+          "value": -2
+         },
+         "right": {
+          "kind": "binary",
+          "type": "float64",
+          "operator": "mul",
+          "left": {
+           "kind": "unary",
+           "type": "float64",
+           "operator": "round",
+           "operand": {
+            "kind": "binary",
+            "type": "float64",
+            "operator": "div",
+            "left": {
+             "kind": "binary",
+             "type": "float64",
+             "operator": "sub",
+             "left": {
+              "kind": "variable",
+              "type": "float64",
+              "name": "v0"
+             },
+             "right": {
+              "kind": "literal",
+              "type": "float64",
+              "value": -2
+             }
+            },
+            "right": {
+             "kind": "literal",
+             "type": "float64",
+             "value": 1
+            }
+           }
+          },
+          "right": {
+           "kind": "literal",
+           "type": "float64",
+           "value": 1
+          }
+         }
+        }
+       }
+      }
+     },
+     "format": {
+      "kind": "fixed",
+      "type": "string",
+      "operand": {
+       "kind": "input",
+       "type": "int8",
+       "name": "value"
+      },
+      "digits": 0
+     },
+     "parse": {
+      "kind": "map",
+      "type": "int8?",
+      "operand": {
+       "kind": "parse",
+       "type": "int8?",
+       "operand": {
+        "kind": "input",
+        "type": "string",
+        "name": "text"
+       }
+      },
+      "variable": "v0",
+      "body": {
+       "kind": "if",
+       "type": "int8?",
+       "condition": {
+        "kind": "binary",
+        "type": "boolean",
+        "operator": "and",
+        "left": {
+         "kind": "binary",
+         "type": "boolean",
+         "operator": "gte",
+         "left": {
+          "kind": "variable",
+          "type": "int8",
+          "name": "v0"
+         },
+         "right": {
+          "kind": "literal",
+          "type": "int8",
+          "value": -2
+         }
+        },
+        "right": {
+         "kind": "binary",
+         "type": "boolean",
+         "operator": "lte",
+         "left": {
+          "kind": "variable",
+          "type": "int8",
+          "name": "v0"
+         },
+         "right": {
+          "kind": "literal",
+          "type": "int8",
+          "value": 2
+         }
+        }
+       },
+       "then": {
+        "kind": "let",
+        "type": "int8",
+        "value": {
+         "kind": "binary",
+         "type": "float64",
+         "operator": "max",
+         "left": {
+          "kind": "literal",
+          "type": "float64",
+          "value": -2
+         },
+         "right": {
+          "kind": "binary",
+          "type": "float64",
+          "operator": "min",
+          "left": {
+           "kind": "literal",
+           "type": "float64",
+           "value": 2
+          },
+          "right": {
+           "kind": "convert",
+           "type": "float64",
+           "operand": {
+            "kind": "variable",
+            "type": "int8",
+            "name": "v0"
+           }
+          }
+         }
+        },
+        "variable": "v1",
+        "body": {
+         "kind": "convert",
+         "type": "int8",
+         "operand": {
+          "kind": "binary",
+          "type": "float64",
+          "operator": "min",
+          "left": {
+           "kind": "literal",
+           "type": "float64",
+           "value": 2
+          },
+          "right": {
+           "kind": "binary",
+           "type": "float64",
+           "operator": "add",
+           "left": {
+            "kind": "literal",
+            "type": "float64",
+            "value": -2
+           },
+           "right": {
+            "kind": "binary",
+            "type": "float64",
+            "operator": "mul",
+            "left": {
+             "kind": "unary",
+             "type": "float64",
+             "operator": "round",
+             "operand": {
+              "kind": "binary",
+              "type": "float64",
+              "operator": "div",
+              "left": {
+               "kind": "binary",
+               "type": "float64",
+               "operator": "sub",
+               "left": {
+                "kind": "variable",
+                "type": "float64",
+                "name": "v1"
+               },
+               "right": {
+                "kind": "literal",
+                "type": "float64",
+                "value": -2
+               }
+              },
+              "right": {
+               "kind": "literal",
+               "type": "float64",
+               "value": 1
+              }
+             }
+            },
+            "right": {
+             "kind": "literal",
+             "type": "float64",
+             "value": 1
+            }
+           }
+          }
+         }
+        }
+       },
+       "else": {
+        "kind": "literal",
+        "type": "int8?",
+        "value": null
+       }
+      }
+     }
+    }
+   },
+   {
+    "id": "mode",
+    "label": "mode",
+    "type": "choice",
+    "access": "automatable",
+    "min": 0,
+    "max": 1,
+    "default": 0,
+    "step": 0,
+    "unit": "",
+    "choices": [
+     {
+      "value": "clean",
+      "label": "Clean"
+     },
+     {
+      "value": "warm",
+      "label": "Warm"
+     }
+    ],
+    "group": "",
+    "role": "",
+    "vstId": 3357091,
+    "stepCount": 1,
+    "semantics": {
+     "valueType": "uint32",
+     "toValue": {
+      "kind": "convert",
+      "type": "uint32",
+      "operand": {
+       "kind": "unary",
+       "type": "float64",
+       "operator": "round",
+       "operand": {
+        "kind": "binary",
+        "type": "float64",
+        "operator": "mul",
+        "left": {
+         "kind": "binary",
+         "type": "float64",
+         "operator": "max",
+         "left": {
+          "kind": "literal",
+          "type": "float64",
+          "value": 0
+         },
+         "right": {
+          "kind": "binary",
+          "type": "float64",
+          "operator": "min",
+          "left": {
+           "kind": "literal",
+           "type": "float64",
+           "value": 1
+          },
+          "right": {
+           "kind": "input",
+           "type": "float64",
+           "name": "normalized"
+          }
+         }
+        },
+        "right": {
+         "kind": "literal",
+         "type": "float64",
+         "value": 1
+        }
+       }
+      }
+     },
+     "toNormalized": {
+      "kind": "binary",
+      "type": "float64",
+      "operator": "div",
+      "left": {
+       "kind": "convert",
+       "type": "float64",
+       "operand": {
+        "kind": "input",
+        "type": "uint32",
+        "name": "value"
+       }
+      },
+      "right": {
+       "kind": "literal",
+       "type": "float64",
+       "value": 1
+      }
+     },
+     "constrain": {
+      "kind": "convert",
+      "type": "uint32",
+      "operand": {
+       "kind": "unary",
+       "type": "float64",
+       "operator": "round",
+       "operand": {
+        "kind": "binary",
+        "type": "float64",
+        "operator": "max",
+        "left": {
+         "kind": "literal",
+         "type": "float64",
+         "value": 0
+        },
+        "right": {
+         "kind": "binary",
+         "type": "float64",
+         "operator": "min",
+         "left": {
+          "kind": "literal",
+          "type": "float64",
+          "value": 1
+         },
+         "right": {
+          "kind": "input",
+          "type": "float64",
+          "name": "value"
+         }
+        }
+       }
+      }
+     },
+     "format": {
+      "kind": "if",
+      "type": "string",
+      "condition": {
+       "kind": "binary",
+       "type": "boolean",
+       "operator": "eq",
+       "left": {
+        "kind": "input",
+        "type": "uint32",
+        "name": "value"
+       },
+       "right": {
+        "kind": "literal",
+        "type": "uint32",
+        "value": 0
+       }
+      },
+      "then": {
+       "kind": "literal",
+       "type": "string",
+       "value": "Clean"
+      },
+      "else": {
+       "kind": "literal",
+       "type": "string",
+       "value": "Warm"
+      }
+     },
+     "parse": {
+      "kind": "let",
+      "type": "uint32?",
+      "value": {
+       "kind": "unary",
+       "type": "string",
+       "operator": "lower",
+       "operand": {
+        "kind": "unary",
+        "type": "string",
+        "operator": "trim",
+        "operand": {
+         "kind": "input",
+         "type": "string",
+         "name": "text"
+        }
+       }
+      },
+      "variable": "v0",
+      "body": {
+       "kind": "if",
+       "type": "uint32?",
+       "condition": {
+        "kind": "binary",
+        "type": "boolean",
+        "operator": "eq",
+        "left": {
+         "kind": "variable",
+         "type": "string",
+         "name": "v0"
+        },
+        "right": {
+         "kind": "literal",
+         "type": "string",
+         "value": "clean"
+        }
+       },
+       "then": {
+        "kind": "literal",
+        "type": "uint32",
+        "value": 0
+       },
+       "else": {
+        "kind": "if",
+        "type": "uint32?",
+        "condition": {
+         "kind": "binary",
+         "type": "boolean",
+         "operator": "eq",
+         "left": {
+          "kind": "variable",
+          "type": "string",
+          "name": "v0"
+         },
+         "right": {
+          "kind": "literal",
+          "type": "string",
+          "value": "warm"
+         }
+        },
+        "then": {
+         "kind": "literal",
+         "type": "uint32",
+         "value": 1
+        },
+        "else": {
+         "kind": "literal",
+         "type": "uint32?",
+         "value": null
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "id": "on",
+    "label": "on",
+    "type": "boolean",
+    "access": "automatable",
+    "min": 0,
+    "max": 1,
+    "default": 1,
+    "step": 0,
+    "unit": "",
+    "choices": [],
+    "group": "",
+    "role": "",
+    "vstId": 3551,
+    "stepCount": 1,
+    "semantics": {
+     "valueType": "uint8",
+     "toValue": {
+      "kind": "if",
+      "type": "uint8",
+      "condition": {
+       "kind": "binary",
+       "type": "boolean",
+       "operator": "gte",
+       "left": {
+        "kind": "input",
+        "type": "float64",
+        "name": "normalized"
+       },
+       "right": {
+        "kind": "literal",
+        "type": "float64",
+        "value": 0.5
+       }
+      },
+      "then": {
+       "kind": "literal",
+       "type": "uint8",
+       "value": 1
+      },
+      "else": {
+       "kind": "literal",
+       "type": "uint8",
+       "value": 0
+      }
+     },
+     "toNormalized": {
+      "kind": "convert",
+      "type": "float64",
+      "operand": {
+       "kind": "input",
+       "type": "uint8",
+       "name": "value"
+      }
+     },
+     "constrain": {
+      "kind": "if",
+      "type": "uint8",
+      "condition": {
+       "kind": "binary",
+       "type": "boolean",
+       "operator": "gte",
+       "left": {
+        "kind": "input",
+        "type": "float64",
+        "name": "value"
+       },
+       "right": {
+        "kind": "literal",
+        "type": "float64",
+        "value": 0.5
+       }
+      },
+      "then": {
+       "kind": "literal",
+       "type": "uint8",
+       "value": 1
+      },
+      "else": {
+       "kind": "literal",
+       "type": "uint8",
+       "value": 0
+      }
+     },
+     "format": {
+      "kind": "if",
+      "type": "string",
+      "condition": {
+       "kind": "binary",
+       "type": "boolean",
+       "operator": "eq",
+       "left": {
+        "kind": "input",
+        "type": "uint8",
+        "name": "value"
+       },
+       "right": {
+        "kind": "literal",
+        "type": "uint8",
+        "value": 1
+       }
+      },
+      "then": {
+       "kind": "literal",
+       "type": "string",
+       "value": "On"
+      },
+      "else": {
+       "kind": "literal",
+       "type": "string",
+       "value": "Off"
+      }
+     },
+     "parse": {
+      "kind": "let",
+      "type": "uint8?",
+      "value": {
+       "kind": "unary",
+       "type": "string",
+       "operator": "lower",
+       "operand": {
+        "kind": "unary",
+        "type": "string",
+        "operator": "trim",
+        "operand": {
+         "kind": "input",
+         "type": "string",
+         "name": "text"
+        }
+       }
+      },
+      "variable": "v0",
+      "body": {
+       "kind": "if",
+       "type": "uint8?",
+       "condition": {
+        "kind": "binary",
+        "type": "boolean",
+        "operator": "or",
+        "left": {
+         "kind": "binary",
+         "type": "boolean",
+         "operator": "or",
+         "left": {
+          "kind": "binary",
+          "type": "boolean",
+          "operator": "or",
+          "left": {
+           "kind": "binary",
+           "type": "boolean",
+           "operator": "eq",
+           "left": {
+            "kind": "variable",
+            "type": "string",
+            "name": "v0"
+           },
+           "right": {
+            "kind": "literal",
+            "type": "string",
+            "value": "on"
+           }
+          },
+          "right": {
+           "kind": "binary",
+           "type": "boolean",
+           "operator": "eq",
+           "left": {
+            "kind": "variable",
+            "type": "string",
+            "name": "v0"
+           },
+           "right": {
+            "kind": "literal",
+            "type": "string",
+            "value": "true"
+           }
+          }
+         },
+         "right": {
+          "kind": "binary",
+          "type": "boolean",
+          "operator": "eq",
+          "left": {
+           "kind": "variable",
+           "type": "string",
+           "name": "v0"
+          },
+          "right": {
+           "kind": "literal",
+           "type": "string",
+           "value": "yes"
+          }
+         }
+        },
+        "right": {
+         "kind": "binary",
+         "type": "boolean",
+         "operator": "eq",
+         "left": {
+          "kind": "variable",
+          "type": "string",
+          "name": "v0"
+         },
+         "right": {
+          "kind": "literal",
+          "type": "string",
+          "value": "1"
+         }
+        }
+       },
+       "then": {
+        "kind": "literal",
+        "type": "uint8",
+        "value": 1
+       },
+       "else": {
+        "kind": "if",
+        "type": "uint8?",
+        "condition": {
+         "kind": "binary",
+         "type": "boolean",
+         "operator": "or",
+         "left": {
+          "kind": "binary",
+          "type": "boolean",
+          "operator": "or",
+          "left": {
+           "kind": "binary",
+           "type": "boolean",
+           "operator": "or",
+           "left": {
+            "kind": "binary",
+            "type": "boolean",
+            "operator": "eq",
+            "left": {
+             "kind": "variable",
+             "type": "string",
+             "name": "v0"
+            },
+            "right": {
+             "kind": "literal",
+             "type": "string",
+             "value": "off"
+            }
+           },
+           "right": {
+            "kind": "binary",
+            "type": "boolean",
+            "operator": "eq",
+            "left": {
+             "kind": "variable",
+             "type": "string",
+             "name": "v0"
+            },
+            "right": {
+             "kind": "literal",
+             "type": "string",
+             "value": "false"
+            }
+           }
+          },
+          "right": {
+           "kind": "binary",
+           "type": "boolean",
+           "operator": "eq",
+           "left": {
+            "kind": "variable",
+            "type": "string",
+            "name": "v0"
+           },
+           "right": {
+            "kind": "literal",
+            "type": "string",
+            "value": "no"
+           }
+          }
+         },
+         "right": {
+          "kind": "binary",
+          "type": "boolean",
+          "operator": "eq",
+          "left": {
+           "kind": "variable",
+           "type": "string",
+           "name": "v0"
+          },
+          "right": {
+           "kind": "literal",
+           "type": "string",
+           "value": "0"
+          }
+         }
+        },
+        "then": {
+         "kind": "literal",
+         "type": "uint8",
+         "value": 0
+        },
+        "else": {
+         "kind": "literal",
+         "type": "uint8?",
+         "value": null
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "groups": [],
+  "state": {
+   "fields": [
+    {
+     "name": "bands",
+     "type": {
+      "kind": "array",
+      "element": {
+       "kind": "declared",
+       "name": "Band",
+       "declaration": "struct"
+      }
+     },
+     "default": "[{\"gain\":1,\"shape\":\"sine\",\"solo\":false}]",
+     "maxLength": null,
+     "audio": false
+    },
+    {
+     "name": "compare",
+     "type": {
+      "kind": "nullable",
+      "inner": {
+       "kind": "declared",
+       "name": "Snapshot",
+       "declaration": "struct"
+      }
+     },
+     "default": "null",
+     "maxLength": null,
+     "audio": false
+    },
+    {
+     "name": "count",
+     "type": {
+      "kind": "primitive",
+      "name": "int8"
+     },
+     "default": "1",
+     "maxLength": null,
+     "audio": false
+    },
+    {
+     "name": "level",
+     "type": {
+      "kind": "primitive",
+      "name": "float32"
+     },
+     "default": "0.25",
+     "maxLength": null,
+     "audio": false
+    },
+    {
+     "name": "offset",
+     "type": {
+      "kind": "primitive",
+      "name": "int64"
+     },
+     "default": "\"0\"",
+     "maxLength": null,
+     "audio": false
+    },
+    {
+     "name": "pattern",
+     "type": {
+      "kind": "array",
+      "element": {
+       "kind": "primitive",
+       "name": "int32"
+      }
+     },
+     "default": "[1,2]",
+     "maxLength": 3,
+     "audio": false
+    },
+    {
+     "name": "precise",
+     "type": {
+      "kind": "primitive",
+      "name": "float64"
+     },
+     "default": "0.5",
+     "maxLength": null,
+     "audio": false
+    },
+    {
+     "name": "seed",
+     "type": {
+      "kind": "primitive",
+      "name": "uint64"
+     },
+     "default": "\"3\"",
+     "maxLength": null,
+     "audio": false
+    },
+    {
+     "name": "shape",
+     "type": {
+      "kind": "declared",
+      "name": "Shape",
+      "declaration": "enum"
+     },
+     "default": "\"saw\"",
+     "maxLength": null,
+     "audio": false
+    },
+    {
+     "name": "title",
+     "type": {
+      "kind": "primitive",
+      "name": "string"
+     },
+     "default": "\"Init\"",
+     "maxLength": null,
+     "audio": false
+    }
+   ],
+   "types": [
+    {
+     "kind": "enum",
+     "name": "Shape",
+     "values": [
+      "sine",
+      "saw",
+      "square"
+     ]
+    },
+    {
+     "kind": "struct",
+     "name": "Band",
+     "fields": [
+      {
+       "name": "gain",
+       "type": {
+        "kind": "primitive",
+        "name": "float32"
+       }
+      },
+      {
+       "name": "shape",
+       "type": {
+        "kind": "declared",
+        "name": "Shape",
+        "declaration": "enum"
+       }
+      },
+      {
+       "name": "solo",
+       "type": {
+        "kind": "primitive",
+        "name": "boolean"
+       }
+      }
+     ]
+    },
+    {
+     "kind": "struct",
+     "name": "Snapshot",
+     "fields": [
+      {
+       "name": "bands",
+       "type": {
+        "kind": "array",
+        "element": {
+         "kind": "declared",
+         "name": "Band",
+         "declaration": "struct"
+        }
+       }
+      },
+      {
+       "name": "label",
+       "type": {
+        "kind": "nullable",
+        "inner": {
+         "kind": "primitive",
+         "name": "string"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "audio": {
+    "size": 0,
+    "fields": []
+   }
+  },
+  "presets": [],
+  "streams": [],
+  "events": [],
+  "contract": {
+   "parameters": 5,
+   "published": 0,
+   "streams": 0,
+   "stateSize": 0
+  }
+ },
+ "cases": [
+  {
+   "name": "a document that fits",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}}}",
+   "parameters": [
+    1.5,
+    -0.75,
+    1,
+    1,
+    0
+   ],
+   "state": {
+    "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
+    "compare": "{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}",
+    "count": "-3",
+    "level": "0.5",
+    "offset": "\"-9223372036854775808\"",
+    "pattern": "[4,5,6]",
+    "precise": "0.1",
+    "seed": "\"18446744073709551615\"",
+    "shape": "\"square\"",
+    "title": "\"Mine\""
+   },
+   "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
+    "replaced": [],
+    "ignored": []
+   }
+  },
+  {
+   "name": "an empty document",
+   "document": "{\"version\":1}",
+   "parameters": [
+    1,
+    0,
+    0,
+    0,
+    1
+   ],
+   "state": {
+    "bands": "[{\"gain\":1,\"shape\":\"sine\",\"solo\":false}]",
+    "compare": "null",
+    "count": "1",
+    "level": "0.25",
+    "offset": "\"0\"",
+    "pattern": "[1,2]",
+    "precise": "0.5",
+    "seed": "\"3\"",
+    "shape": "\"saw\"",
+    "title": "\"Init\""
+   },
+   "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
+    "replaced": [
+     {
+      "path": "parameters.gain",
+      "reason": "missing"
+     },
+     {
+      "path": "parameters.detune",
+      "reason": "missing"
+     },
+     {
+      "path": "parameters.octave",
+      "reason": "missing"
+     },
+     {
+      "path": "parameters.mode",
+      "reason": "missing"
+     },
+     {
+      "path": "parameters.on",
+      "reason": "missing"
+     },
+     {
+      "path": "state.bands",
+      "reason": "missing"
+     },
+     {
+      "path": "state.compare",
+      "reason": "missing"
+     },
+     {
+      "path": "state.count",
+      "reason": "missing"
+     },
+     {
+      "path": "state.level",
+      "reason": "missing"
+     },
+     {
+      "path": "state.offset",
+      "reason": "missing"
+     },
+     {
+      "path": "state.pattern",
+      "reason": "missing"
+     },
+     {
+      "path": "state.precise",
+      "reason": "missing"
+     },
+     {
+      "path": "state.seed",
+      "reason": "missing"
+     },
+     {
+      "path": "state.shape",
+      "reason": "missing"
+     },
+     {
+      "path": "state.title",
+      "reason": "missing"
+     }
+    ],
+    "ignored": []
+   }
+  },
+  {
+   "name": "envelope keys and values a later version added",
+   "document": "{\"version\":1,\"written\":\"2027-01-01\",\"schema\":2,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false,\"width\":0.5},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"history\":[]}}",
+   "parameters": [
+    1.5,
+    -0.75,
+    1,
+    1,
+    0
+   ],
+   "state": {
+    "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
+    "compare": "{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}",
+    "count": "-3",
+    "level": "0.5",
+    "offset": "\"-9223372036854775808\"",
+    "pattern": "[4,5,6]",
+    "precise": "0.1",
+    "seed": "\"18446744073709551615\"",
+    "shape": "\"square\"",
+    "title": "\"Mine\""
+   },
+   "report": {
+    "savedVersion": 2,
+    "currentVersion": 1,
+    "newer": true,
+    "migrated": false,
+    "preserved": true,
+    "replaced": [],
+    "ignored": [
+     "parameters.width",
+     "state.history"
+    ]
+   }
+  },
+  {
+   "name": "parameters that no longer fit",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":3,\"detune\":0.3,\"octave\":1.5,\"mode\":\"hot\",\"on\":\"yes\"},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}}}",
+   "parameters": [
+    2,
+    0.25,
+    2,
+    0,
+    1
+   ],
+   "state": {
+    "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
+    "compare": "{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}",
+    "count": "-3",
+    "level": "0.5",
+    "offset": "\"-9223372036854775808\"",
+    "pattern": "[4,5,6]",
+    "precise": "0.1",
+    "seed": "\"18446744073709551615\"",
+    "shape": "\"square\"",
+    "title": "\"Mine\""
+   },
+   "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
+    "replaced": [
+     {
+      "path": "parameters.gain",
+      "reason": "out of range"
+     },
+     {
+      "path": "parameters.detune",
+      "reason": "off the step grid"
+     },
+     {
+      "path": "parameters.octave",
+      "reason": "off the step grid"
+     },
+     {
+      "path": "parameters.mode",
+      "reason": "unknown value"
+     },
+     {
+      "path": "parameters.on",
+      "reason": "wrong type"
+     }
+    ],
+    "ignored": []
+   }
+  },
+  {
+   "name": "parameters below their range and a float32 written with all its digits",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":0.1,\"detune\":-2,\"octave\":-9,\"mode\":7,\"on\":true},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}}}",
+   "parameters": [
+    0.10000000149011612,
+    -1,
+    -2,
+    0,
+    1
+   ],
+   "state": {
+    "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
+    "compare": "{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}",
+    "count": "-3",
+    "level": "0.5",
+    "offset": "\"-9223372036854775808\"",
+    "pattern": "[4,5,6]",
+    "precise": "0.1",
+    "seed": "\"18446744073709551615\"",
+    "shape": "\"square\"",
+    "title": "\"Mine\""
+   },
+   "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
+    "replaced": [
+     {
+      "path": "parameters.detune",
+      "reason": "out of range"
+     },
+     {
+      "path": "parameters.octave",
+      "reason": "out of range"
+     },
+     {
+      "path": "parameters.mode",
+      "reason": "wrong type"
+     }
+    ],
+    "ignored": []
+   }
+  },
+  {
+   "name": "struct members added and removed",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true,\"width\":3},{\"gain\":1}],\"compare\":{\"bands\":[{\"shape\":\"sine\"}],\"label\":null,\"slot\":\"B\"}}}",
+   "parameters": [
+    1.5,
+    -0.75,
+    1,
+    1,
+    0
+   ],
+   "state": {
+    "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true},{\"gain\":1,\"shape\":\"sine\",\"solo\":false}]",
+    "compare": "{\"bands\":[{\"gain\":0,\"shape\":\"sine\",\"solo\":false}],\"label\":null}",
+    "count": "-3",
+    "level": "0.5",
+    "offset": "\"-9223372036854775808\"",
+    "pattern": "[4,5,6]",
+    "precise": "0.1",
+    "seed": "\"18446744073709551615\"",
+    "shape": "\"square\"",
+    "title": "\"Mine\""
+   },
+   "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
+    "replaced": [
+     {
+      "path": "state.bands[1].shape",
+      "reason": "missing"
+     },
+     {
+      "path": "state.bands[1].solo",
+      "reason": "missing"
+     },
+     {
+      "path": "state.compare.bands[0].gain",
+      "reason": "missing"
+     },
+     {
+      "path": "state.compare.bands[0].solo",
+      "reason": "missing"
+     }
+    ],
+    "ignored": [
+     "state.bands[0].width",
+     "state.compare.slot"
+    ]
+   }
+  },
+  {
+   "name": "nested values of the wrong type",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":\"loud\",\"shape\":\"noise\",\"solo\":1},4,null],\"compare\":{\"bands\":\"none\",\"label\":5}}}",
+   "parameters": [
+    1.5,
+    -0.75,
+    1,
+    1,
+    0
+   ],
+   "state": {
+    "bands": "[{\"gain\":0,\"shape\":\"sine\",\"solo\":false},{\"gain\":0,\"shape\":\"sine\",\"solo\":false},{\"gain\":0,\"shape\":\"sine\",\"solo\":false}]",
+    "compare": "{\"bands\":[],\"label\":null}",
+    "count": "-3",
+    "level": "0.5",
+    "offset": "\"-9223372036854775808\"",
+    "pattern": "[4,5,6]",
+    "precise": "0.1",
+    "seed": "\"18446744073709551615\"",
+    "shape": "\"square\"",
+    "title": "\"Mine\""
+   },
+   "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
+    "replaced": [
+     {
+      "path": "state.bands[0].gain",
+      "reason": "wrong type"
+     },
+     {
+      "path": "state.bands[0].shape",
+      "reason": "unknown value"
+     },
+     {
+      "path": "state.bands[0].solo",
+      "reason": "wrong type"
+     },
+     {
+      "path": "state.bands[1]",
+      "reason": "wrong type"
+     },
+     {
+      "path": "state.bands[2]",
+      "reason": "wrong type"
+     },
+     {
+      "path": "state.compare.bands",
+      "reason": "wrong type"
+     },
+     {
+      "path": "state.compare.label",
+      "reason": "wrong type"
+     }
+    ],
+    "ignored": []
+   }
+  },
+  {
+   "name": "numbers out of range and fractions",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"Mine\",\"level\":1e+39,\"count\":2.5,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0,\"shape\":\"square\",\"pattern\":[1.5,-2.5,3000000000],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}}}",
+   "parameters": [
+    1.5,
+    -0.75,
+    1,
+    1,
+    0
+   ],
+   "state": {
+    "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
+    "compare": "{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}",
+    "count": "3",
+    "level": "3.4028234663852886e+38",
+    "offset": "\"-9223372036854775808\"",
+    "pattern": "[2,-2,2147483647]",
+    "precise": "0",
+    "seed": "\"18446744073709551615\"",
+    "shape": "\"square\"",
+    "title": "\"Mine\""
+   },
+   "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
+    "replaced": [
+     {
+      "path": "state.count",
+      "reason": "not an integer"
+     },
+     {
+      "path": "state.level",
+      "reason": "out of range"
+     },
+     {
+      "path": "state.pattern[0]",
+      "reason": "not an integer"
+     },
+     {
+      "path": "state.pattern[1]",
+      "reason": "not an integer"
+     },
+     {
+      "path": "state.pattern[2]",
+      "reason": "out of range"
+     }
+    ],
+    "ignored": []
+   }
+  },
+  {
+   "name": "negative fractions and the other float32 bound",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"Mine\",\"level\":-1e+39,\"count\":-2.5,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}}}",
+   "parameters": [
+    1.5,
+    -0.75,
+    1,
+    1,
+    0
+   ],
+   "state": {
+    "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
+    "compare": "{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}",
+    "count": "-2",
+    "level": "-3.4028234663852886e+38",
+    "offset": "\"-9223372036854775808\"",
+    "pattern": "[4,5,6]",
+    "precise": "0.1",
+    "seed": "\"18446744073709551615\"",
+    "shape": "\"square\"",
+    "title": "\"Mine\""
+   },
+   "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
+    "replaced": [
+     {
+      "path": "state.count",
+      "reason": "not an integer"
+     },
+     {
+      "path": "state.level",
+      "reason": "out of range"
+     }
+    ],
+    "ignored": []
+   }
+  },
+  {
+   "name": "64-bit integers out of range and malformed",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"-5\",\"offset\":\"99999999999999999999999\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}}}",
+   "parameters": [
+    1.5,
+    -0.75,
+    1,
+    1,
+    0
+   ],
+   "state": {
+    "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
+    "compare": "{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}",
+    "count": "-3",
+    "level": "0.5",
+    "offset": "\"9223372036854775807\"",
+    "pattern": "[4,5,6]",
+    "precise": "0.1",
+    "seed": "\"0\"",
+    "shape": "\"square\"",
+    "title": "\"Mine\""
+   },
+   "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
+    "replaced": [
+     {
+      "path": "state.offset",
+      "reason": "out of range"
+     },
+     {
+      "path": "state.seed",
+      "reason": "out of range"
+     }
+    ],
+    "ignored": []
+   }
+  },
+  {
+   "name": "malformed 64-bit integers",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"007\",\"offset\":\"-0\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}}}",
+   "parameters": [
+    1.5,
+    -0.75,
+    1,
+    1,
+    0
+   ],
+   "state": {
+    "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
+    "compare": "{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}",
+    "count": "-3",
+    "level": "0.5",
+    "offset": "\"0\"",
+    "pattern": "[4,5,6]",
+    "precise": "0.1",
+    "seed": "\"3\"",
+    "shape": "\"square\"",
+    "title": "\"Mine\""
+   },
+   "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
+    "replaced": [
+     {
+      "path": "state.offset",
+      "reason": "wrong type"
+     },
+     {
+      "path": "state.seed",
+      "reason": "wrong type"
+     }
+    ],
+    "ignored": []
+   }
+  },
+  {
+   "name": "64-bit integers as numbers",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":7,\"offset\":\"9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}}}",
+   "parameters": [
+    1.5,
+    -0.75,
+    1,
+    1,
+    0
+   ],
+   "state": {
+    "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
+    "compare": "{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}",
+    "count": "-3",
+    "level": "0.5",
+    "offset": "\"9223372036854775807\"",
+    "pattern": "[4,5,6]",
+    "precise": "0.1",
+    "seed": "\"3\"",
+    "shape": "\"square\"",
+    "title": "\"Mine\""
+   },
+   "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
+    "replaced": [
+     {
+      "path": "state.offset",
+      "reason": "out of range"
+     },
+     {
+      "path": "state.seed",
+      "reason": "wrong type"
+     }
+    ],
+    "ignored": []
+   }
+  },
+  {
+   "name": "an array longer than its maxLength",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[1,2,3,4,5],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}}}",
+   "parameters": [
+    1.5,
+    -0.75,
+    1,
+    1,
+    0
+   ],
+   "state": {
+    "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
+    "compare": "{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}",
+    "count": "-3",
+    "level": "0.5",
+    "offset": "\"-9223372036854775808\"",
+    "pattern": "[1,2,3]",
+    "precise": "0.1",
+    "seed": "\"18446744073709551615\"",
+    "shape": "\"square\"",
+    "title": "\"Mine\""
+   },
+   "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
+    "replaced": [
+     {
+      "path": "state.pattern",
+      "reason": "too long"
+     }
+    ],
+    "ignored": []
+   }
+  },
+  {
+   "name": "fields of the wrong type",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":7,\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"triangle\",\"pattern\":{\"0\":1},\"bands\":\"all\",\"compare\":[]}}",
+   "parameters": [
+    1.5,
+    -0.75,
+    1,
+    1,
+    0
+   ],
+   "state": {
+    "bands": "[{\"gain\":1,\"shape\":\"sine\",\"solo\":false}]",
+    "compare": "null",
+    "count": "-3",
+    "level": "0.5",
+    "offset": "\"-9223372036854775808\"",
+    "pattern": "[1,2]",
+    "precise": "0.1",
+    "seed": "\"18446744073709551615\"",
+    "shape": "\"saw\"",
+    "title": "\"Init\""
+   },
+   "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
+    "replaced": [
+     {
+      "path": "state.bands",
+      "reason": "wrong type"
+     },
+     {
+      "path": "state.compare",
+      "reason": "wrong type"
+     },
+     {
+      "path": "state.pattern",
+      "reason": "wrong type"
+     },
+     {
+      "path": "state.shape",
+      "reason": "unknown value"
+     },
+     {
+      "path": "state.title",
+      "reason": "wrong type"
+     }
+    ],
+    "ignored": []
+   }
+  },
+  {
+   "name": "a string with a NUL character",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"a\\u0000b\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}}}",
+   "parameters": [
+    1.5,
+    -0.75,
+    1,
+    1,
+    0
+   ],
+   "state": {
+    "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
+    "compare": "{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}",
+    "count": "-3",
+    "level": "0.5",
+    "offset": "\"-9223372036854775808\"",
+    "pattern": "[4,5,6]",
+    "precise": "0.1",
+    "seed": "\"18446744073709551615\"",
+    "shape": "\"square\"",
+    "title": "\"Init\""
+   },
+   "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
+    "replaced": [
+     {
+      "path": "state.title",
+      "reason": "invalid string"
+     }
+    ],
+    "ignored": []
+   }
+  },
+  {
+   "name": "a document a newer schema wrote",
+   "document": "{\"version\":1,\"schema\":2,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"added\":1}}",
+   "parameters": [
+    1.5,
+    -0.75,
+    1,
+    1,
+    0
+   ],
+   "state": {
+    "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
+    "compare": "{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}",
+    "count": "-3",
+    "level": "0.5",
+    "offset": "\"-9223372036854775808\"",
+    "pattern": "[4,5,6]",
+    "precise": "0.1",
+    "seed": "\"18446744073709551615\"",
+    "shape": "\"square\"",
+    "title": "\"Mine\""
+   },
+   "report": {
+    "savedVersion": 2,
+    "currentVersion": 1,
+    "newer": true,
+    "migrated": false,
+    "preserved": true,
+    "replaced": [],
+    "ignored": [
+     "state.added"
+    ]
+   }
+  },
+  {
+   "name": "a document stamped with this schema",
+   "document": "{\"version\":1,\"schema\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}}}",
+   "parameters": [
+    1.5,
+    -0.75,
+    1,
+    1,
+    0
+   ],
+   "state": {
+    "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
+    "compare": "{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}",
+    "count": "-3",
+    "level": "0.5",
+    "offset": "\"-9223372036854775808\"",
+    "pattern": "[4,5,6]",
+    "precise": "0.1",
+    "seed": "\"18446744073709551615\"",
+    "shape": "\"square\"",
+    "title": "\"Mine\""
+   },
+   "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
+    "replaced": [],
+    "ignored": []
+   }
+  },
+  {
+   "name": "a schema version of 0",
+   "document": "{\"version\":1,\"schema\":0}",
+   "refused": true
+  },
+  {
+   "name": "a schema version that is a string",
+   "document": "{\"version\":1,\"schema\":\"2\"}",
+   "refused": true
+  },
+  {
+   "name": "a schema version that is a fraction",
+   "document": "{\"version\":1,\"schema\":1.5}",
+   "refused": true
+  },
+  {
+   "name": "not an object",
+   "document": "[]",
+   "refused": true
+  },
+  {
+   "name": "another version",
+   "document": "{\"version\":2,\"parameters\":{},\"state\":{}}",
+   "refused": true
+  },
+  {
+   "name": "state that is not an object",
+   "document": "{\"version\":1,\"state\":[]}",
+   "refused": true
+  },
+  {
+   "name": "parameters that are not an object",
+   "document": "{\"version\":1,\"parameters\":7}",
+   "refused": true
+  },
+  {
+   "name": "not JSON",
+   "document": "<xml/>",
+   "refused": true
+  }
+ ]
+}

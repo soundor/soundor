@@ -304,3 +304,15 @@ fn instances_are_independent() {
     assert_eq!(second.process_in_place(&mut b, &[]), OK);
     assert_eq!((a[0][0], b[0][0]), (0.5, 0.0));
 }
+
+#[test]
+fn a_plugin_without_migrate_reports_none() {
+    let exports = __soundor_controller_exports::exports();
+    let writer = soundor::ffi::controller::SoundorWriter {
+        user: std::ptr::null_mut(),
+        write: None,
+    };
+    // SAFETY: the document is valid for its length.
+    let status = unsafe { (exports.migrate)(1, b"{}".as_ptr(), 2, writer) };
+    assert_eq!(status, soundor::ffi::controller::status::ABSENT);
+}

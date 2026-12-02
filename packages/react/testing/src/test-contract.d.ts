@@ -17,5 +17,9 @@ declare module 'soundor:state' {
       set(value: number | ((current: number) => number)): void;
       subscribe(listener: (value: number) => void): () => void;
     };
+    onRestored(
+      listener: (report: import('@soundor/test-runtime').RestoreReport) => void,
+    ): () => void;
+    lastRestore(): import('@soundor/test-runtime').RestoreReport | null;
   };
 }

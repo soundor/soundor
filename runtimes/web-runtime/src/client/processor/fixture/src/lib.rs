@@ -71,4 +71,15 @@ impl Processor for PluginProcessor {
 #[path = "../../../../../../../packages/cli/rust/soundor/tests/support/controller.rs"]
 mod controller;
 use controller::PluginController;
-soundor::export!(PluginProcessor, PluginController);
+
+// What an earlier schema called `legacyTags` is `tags`.
+fn migrate(from: u32, doc: &mut soundor::Document) {
+    if from < 2 {
+        doc.rename_state("legacyTags", "tags");
+    }
+    if doc.state("panic").is_some() {
+        panic!("a document this fixture refuses");
+    }
+}
+
+soundor::export!(PluginProcessor, PluginController, migrate);

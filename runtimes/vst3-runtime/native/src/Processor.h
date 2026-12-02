@@ -122,5 +122,9 @@ namespace soundor::vst3
         processor::AudioState audioState;
         std::mutex stateLock; // the state's committed values (control threads)
         std::map<std::string, std::string> stateValues;
+        // A newer schema's document, as setState() received it; getState()
+        // returns it until a parameter or the state changes (`edited`).
+        std::string preserved;
+        std::atomic<bool> edited { false };
     };
 } // namespace soundor::vst3

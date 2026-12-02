@@ -101,7 +101,9 @@ import { webRuntime } from '@soundor/web-runtime';
 
 export default defineSoundorConfig({
   plugin: { id: 'com.soundor.packed-runtimes', name: 'Packed runtimes' },
-  parameters: { gain: { type: 'float32', label: 'Gain', min: 0, max: 1, default: 0.5 } },
+  schema: {
+    parameters: { gain: { type: 'float32', label: 'Gain', min: 0, max: 1, default: 0.5 } },
+  },
   runtimes: [vst3Runtime(), webRuntime()],
 });
 `,

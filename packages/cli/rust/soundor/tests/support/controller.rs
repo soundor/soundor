@@ -20,6 +20,12 @@ impl Controller for PluginController {
         }
         ctx.store.local.midi.extend(batch.events);
     }
+    // Keeps what a restore ignored in `tags`, where tests can read it.
+    fn restored(ctx: &mut TaskContext<Self>, report: &soundor::RestoreReport) {
+        ctx.state
+            .tags
+            .set(report.ignored.iter().take(4).cloned().collect::<Vec<_>>());
+    }
     type Local = LocalStore;
     type Shared = std::sync::atomic::AtomicU32;
 }

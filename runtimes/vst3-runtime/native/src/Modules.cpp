@@ -96,6 +96,8 @@ namespace soundor::vst3::modules
             std::list<StateListener> listeners;
             std::map<std::string, std::string> cached; // field → JSON of the retained value
             std::map<std::string, char> cacheKeys;     // field → key of the retained value
+            std::uint64_t report = 0;                  // the restore whose report is retained
+            char reportKey = 0;
         };
 
         StateBinding& stateBinding(ContextState& ctx)
@@ -263,6 +265,36 @@ namespace soundor::vst3::modules
                 view.cached[name] = json;
             }
             return { ctx.rt, *bind::retainedValue(ctx, &key) };
+        }
+
+        // A restore's report (RestoreReport's JSON) as a frozen object, the
+        // same one for every caller until the next restore.
+        jsi::Value restoreReport(ContextState& ctx, std::uint64_t restore, const std::string& text)
+        {
+            auto& view = stateBinding(ctx);
+            if (view.report != restore || bind::retainedValue(ctx, &view.reportKey) == nullptr)
+            {
+                const auto report = json::parse(text);
+                const auto& replaced = report.at("replaced").asArray();
+                jsi::Array replacedArray(ctx.rt, replaced.size());
+                for (std::size_t i = 0; i < replaced.size(); ++i)
+                {
+                    bind::ObjectBuilder entry(ctx);
+                    entry.set("path", bind::write(ctx, replaced[i].at("path").asString()));
+                    entry.set("reason", bind::write(ctx, replaced[i].at("reason").asString()));
+                    replacedArray.setValueAtIndex(ctx.rt, i, entry.release());
+                }
+                const auto& ignored = report.at("ignored").asArray();
+                jsi::Array ignoredArray(ctx.rt, ignored.size());
+                for (std::size_t i = 0; i < ignored.size(); ++i)
+                    ignoredArray.setValueAtIndex(ctx.rt, i, bind::write(ctx, ignored[i].asString()));
+                bind::ObjectBuilder object(ctx);
+                object.set("replaced", std::move(replacedArray));
+                object.set("ignored", std::move(ignoredArray));
+                bind::retainValue(ctx, &view.reportKey, freeze(ctx, object.release()));
+                view.report = restore;
+            }
+            return { ctx.rt, *bind::retainedValue(ctx, &view.reportKey) };
         }
 
         jsi::Value subscribeState(ContextState& ctx, std::string field, const jsi::Value* args, std::size_t count)
@@ -477,6 +509,21 @@ namespace soundor::vst3::modules
                                         return bind::invoke(c, "state.onRestored",
                                                             [&] { return subscribeState(c, "", args, count); });
                                     }));
+                  fields.set("lastRestore",
+                             bind::closure(ctx, "lastRestore", 0,
+                                           [](ContextState& c, const jsi::Value&, const jsi::Value*, std::size_t)
+                                           {
+                                               return bind::invoke(
+                                                   c, "state.lastRestore",
+                                                   [&]() -> jsi::Value
+                                                   {
+                                                       const auto [restore, report] =
+                                                           stateBinding(c).controller.store().lastRestore();
+                                                       if (restore == 0)
+                                                           return jsi::Value::null();
+                                                       return restoreReport(c, restore, report);
+                                                   });
+                                           }));
                   bind::setProperty(ctx, exports, "state", freeze(ctx, fields.release()));
               },
               {},
@@ -501,9 +548,10 @@ namespace soundor::vst3::modules
             if (entries.empty())
                 continue;
             jsi::Value value = jsi::Value::undefined();
-            if (! event.restored)
-                if (const auto index = schema.indexOf(field))
-                    value = stateValue(ctx, *index, event.value);
+            if (event.restored)
+                value = restoreReport(ctx, event.restore, event.value);
+            else if (const auto index = schema.indexOf(field))
+                value = stateValue(ctx, *index, event.value);
             for (const auto* entry : entries)
             {
                 const auto* retained = bind::retainedValue(ctx, entry);
@@ -511,8 +559,7 @@ namespace soundor::vst3::modules
                     continue;
                 auto function = retained->getObject(ctx.rt).getFunction(ctx.rt);
                 const jsi::Value args[] = { jsi::Value(ctx.rt, value) };
-                bind::call(ctx, function, jsi::Value::undefined(),
-                           event.restored ? std::span<const jsi::Value>() : std::span<const jsi::Value>(args),
+                bind::call(ctx, function, jsi::Value::undefined(), std::span<const jsi::Value>(args),
                            "state subscriber failed");
             }
         }

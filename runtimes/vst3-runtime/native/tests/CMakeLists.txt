@@ -25,7 +25,8 @@ target_include_directories(soundor_vst3_tests SYSTEM PRIVATE "${SOUNDOR_DOCTEST_
 target_link_libraries(soundor_vst3_tests PRIVATE Soundor::Engine)
 target_compile_definitions(soundor_vst3_tests PRIVATE
   "SOUNDOR_VST3_EXPRESSION_CORPUS=\"${CMAKE_CURRENT_SOURCE_DIR}/generated/expression-corpus.json\""
-  "SOUNDOR_VST3_TEST_DESCRIPTOR=\"${CMAKE_CURRENT_SOURCE_DIR}/generated/descriptor.json\"")
+  "SOUNDOR_VST3_TEST_DESCRIPTOR=\"${CMAKE_CURRENT_SOURCE_DIR}/generated/descriptor.json\""
+  "SOUNDOR_VST3_RESTORE_CORPUS=\"${CMAKE_CURRENT_SOURCE_DIR}/generated/restore-corpus.json\"")
 soundor_configure_target(soundor_vst3_tests)
 add_test(NAME soundor_vst3_tests COMMAND soundor_vst3_tests)
 

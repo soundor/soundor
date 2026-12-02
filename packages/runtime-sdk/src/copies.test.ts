@@ -226,7 +226,7 @@ import { thirdRuntime } from 'soundor-runtime-third';
 export default defineSoundorConfig({
   plugin: { id: 'com.example.copies', name: 'Copies' },
   runtimes: [thirdRuntime({ mode: 'fast' })],
-  parameters: {},
+  schema: { parameters: {} },
 });
 `,
   );

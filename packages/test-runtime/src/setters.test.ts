@@ -7,31 +7,33 @@ function store(): Record<string, any> {
     resolveConfig({
       plugin: { id: 'test.setters', name: 'Setters' },
       runtimes: [],
-      parameters: {
-        gain: { type: 'float32', min: 0, max: 1, default: 0.5 },
-        steps: { type: 'int32', min: 1, max: 10, default: 4 },
-        bypass: { type: 'boolean', default: false },
-        mode: {
-          type: 'choice',
-          options: [
-            { value: 'warm', label: 'Warm' },
-            { value: 'hot', label: 'Hot' },
-          ],
-          default: 'warm',
-        },
-        trim: {
-          type: 'float32',
-          min: -24,
-          max: 24,
-          default: 0,
-          access: 'manual',
-        },
-        reduction: {
-          type: 'float32',
-          min: -60,
-          max: 0,
-          default: 0,
-          access: 'readOnly',
+      schema: {
+        parameters: {
+          gain: { type: 'float32', min: 0, max: 1, default: 0.5 },
+          steps: { type: 'int32', min: 1, max: 10, default: 4 },
+          bypass: { type: 'boolean', default: false },
+          mode: {
+            type: 'choice',
+            options: [
+              { value: 'warm', label: 'Warm' },
+              { value: 'hot', label: 'Hot' },
+            ],
+            default: 'warm',
+          },
+          trim: {
+            type: 'float32',
+            min: -24,
+            max: 24,
+            default: 0,
+            access: 'manual',
+          },
+          reduction: {
+            type: 'float32',
+            min: -60,
+            max: 0,
+            default: 0,
+            access: 'readOnly',
+          },
         },
       },
     }).parameters,

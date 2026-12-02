@@ -19,14 +19,16 @@ plugin (view settings, selections, A/B slots, bypass) as it is.
 | State fields                            | no, by default  | `preset: true` to put one in     |
 
 ```ts
-parameters: {
-  gain: { type: 'float32', min: 0, max: 1, default: 0.5 },          // in
-  solo: { type: 'boolean', default: false, access: 'manual', preset: false }, // out
-  bypass: { type: 'boolean', default: false, role: 'bypass' },       // out
-},
-state: {
-  zoom: { type: 'float32', default: 1 },                             // out
-  pattern: { type: 'int32[]', default: [], audio: true, maxLength: 16, preset: true }, // in
+schema: {
+  parameters: {
+    gain: { type: 'float32', min: 0, max: 1, default: 0.5 },          // in
+    solo: { type: 'boolean', default: false, access: 'manual', preset: false }, // out
+    bypass: { type: 'boolean', default: false, role: 'bypass' },       // out
+  },
+  state: {
+    zoom: { type: 'float32', default: 1 },                             // out
+    pattern: { type: 'int32[]', default: [], audio: true, maxLength: 16, preset: true }, // in
+  },
 },
 ```
 

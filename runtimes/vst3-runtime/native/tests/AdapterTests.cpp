@@ -14,11 +14,13 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>
 #include <fstream>
 #include <limits>
+#include <map>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -247,15 +249,127 @@ TEST_CASE("state: canonical values by type, the audio snapshot, documents")
     const auto read = readStateDocument(*plugin, schema, text);
     CHECK(read.parameters == parameters);
     CHECK(read.state.at("steps") == "[7,8]");
-    // Absent members take their defaults; malformed ones are refused.
+    CHECK(read.report.replaced.empty());
+    CHECK(read.report.ignored.empty());
+    // Absent members take their defaults, reported; what is not a Soundor
+    // document is refused (the corpus below has the rest).
     const auto partial = readStateDocument(*plugin, schema, R"({"version":1,"parameters":{"on":false}})");
     CHECK(partial.parameters[0] == doctest::Approx(1.0));
     CHECK(partial.parameters[1] == 0);
     CHECK(partial.state.at("level") == plugin->state[present(schema.indexOf("level"))].defaultJson);
-    CHECK_THROWS_AS(static_cast<void>(readStateDocument(*plugin, schema, R"({"version":1,"parameters":{"gain":3}})")),
-                    std::invalid_argument);
+    CHECK(partial.report.replaced.front().path == "parameters.gain");
+    CHECK(partial.report.replaced.front().reason == "missing");
+    CHECK(readStateDocument(*plugin, schema, R"({"version":1,"parameters":{"gain":3}})").parameters[0] == 2);
     CHECK_THROWS_AS(static_cast<void>(readStateDocument(*plugin, schema, R"({"version":2})")), std::invalid_argument);
     CHECK_THROWS_AS(static_cast<void>(readStateDocument(*plugin, schema, "<xml/>")), std::invalid_argument);
+}
+
+TEST_CASE("documents: the adapter restores the corpus as @soundor/core does")
+{
+    const auto corpus = json::parse(readFile(SOUNDOR_VST3_RESTORE_CORPUS));
+    const auto plugin = parseDescriptor(json::write(corpus.at("descriptor")));
+    const StateSchema schema(*plugin);
+    const auto sorted = [](std::vector<std::string> values)
+    {
+        std::sort(values.begin(), values.end());
+        return values;
+    };
+    std::size_t checked = 0;
+    for (const auto& test : corpus.at("cases").asArray())
+    {
+        INFO(test.at("name").asString());
+        const auto& text = test.at("document").asString();
+        if (const auto* refused = test.find("refused"); refused != nullptr && refused->asBoolean())
+        {
+            CHECK_THROWS_AS(static_cast<void>(readStateDocument(*plugin, schema, text)), std::invalid_argument);
+            ++checked;
+            continue;
+        }
+        const auto document = readStateDocument(*plugin, schema, text);
+        std::vector<double> parameters;
+        for (const auto& value : test.at("parameters").asArray())
+            parameters.push_back(value.asNumber());
+        CHECK(document.parameters == parameters);
+        std::map<std::string, std::string> state;
+        for (const auto& member : test.at("state").asObject())
+            state.emplace(member.first, json::write(json::parse(member.second.asString())));
+        CHECK(document.state == state);
+        std::vector<std::string> replaced;
+        replaced.reserve(document.report.replaced.size());
+        for (const auto& entry : document.report.replaced)
+            replaced.push_back(entry.path + ": " + entry.reason);
+        std::vector<std::string> expectedReplaced;
+        for (const auto& entry : test.at("report").at("replaced").asArray())
+            expectedReplaced.push_back(entry.at("path").asString() + ": " + entry.at("reason").asString());
+        CHECK(sorted(replaced) == sorted(expectedReplaced));
+        std::vector<std::string> expectedIgnored;
+        for (const auto& path : test.at("report").at("ignored").asArray())
+            expectedIgnored.push_back(path.asString());
+        CHECK(sorted(document.report.ignored) == sorted(expectedIgnored));
+        // The versions, as the report's JSON has them.
+        const auto report = document.report.toJson();
+        for (const char* key : { "savedVersion", "currentVersion", "newer", "migrated", "preserved" })
+            CHECK_MESSAGE(json::write(report.at(key)) == json::write(test.at("report").at(key)), key);
+        ++checked;
+    }
+    CHECK(checked >= 20);
+}
+
+TEST_CASE("documents: the schema version, migration and a newer schema's document")
+{
+    const auto plugin = parseDescriptor(descriptor());
+    const StateSchema schema(*plugin);
+    // Documents are stamped with the schema version.
+    const auto text = writeStateDocument(*plugin, schema, std::vector<double> { 1.0, 1.0 }, schema.defaults());
+    CHECK(text.find(R"({"version":1,"schema":1,"parameters")") == 0);
+
+    // An older document is migrated first, when the plugin has a migrate
+    // function; a newer one is not.
+    const auto later = parseDescriptor(descriptor());
+    later->schemaVersion = 2;
+    const auto& current = *later;
+    std::vector<std::uint32_t> asked;
+    const Migrate migrate = [&](std::uint32_t from, std::string_view document)
+    {
+        asked.push_back(from);
+        soundor::processor::Migration migration;
+        migration.outcome = soundor::processor::Migration::Outcome::Migrated;
+        migration.text = std::string(document);
+        migration.text.replace(migration.text.find("\"level\""), 7, "\"gain\"");
+        return migration;
+    };
+    const auto migrated = readStateDocument(current, schema, R"({"version":1,"parameters":{"level":1.5}})", migrate);
+    CHECK(asked == std::vector<std::uint32_t> { 1 });
+    CHECK(migrated.parameters[0] == 1.5);
+    CHECK(migrated.report.migrated);
+    CHECK(migrated.report.savedVersion == 1);
+    CHECK(migrated.report.currentVersion == 2);
+    CHECK_FALSE(migrated.report.preserved);
+    static_cast<void>(readStateDocument(current, schema, R"({"version":1,"schema":2})", migrate));
+    static_cast<void>(readStateDocument(current, schema, R"({"version":1,"schema":3})", migrate));
+    CHECK(asked.size() == 1);
+
+    // A failing migration is reported, and the document restored as it was.
+    const Migrate failing = [](std::uint32_t, std::string_view)
+    {
+        soundor::processor::Migration migration;
+        migration.outcome = soundor::processor::Migration::Outcome::Failed;
+        migration.text = "panicked: no band";
+        return migration;
+    };
+    const auto unmigrated = readStateDocument(current, schema, R"({"version":1,"parameters":{"gain":0.5}})", failing);
+    CHECK_FALSE(unmigrated.report.migrated);
+    CHECK(unmigrated.report.migrationError == std::optional<std::string>("panicked: no band"));
+    CHECK(unmigrated.parameters[0] == 0.5);
+    CHECK(json::write(unmigrated.report.toJson()).find(R"("migrationError":"panicked: no band")") != std::string::npos);
+
+    // Without a migrate function, nothing is asked of one.
+    CHECK_FALSE(readStateDocument(current, schema, R"({"version":1})", {}).report.migrated);
+
+    // A newer schema's document is preserved.
+    const auto newer = readStateDocument(*plugin, schema, R"({"version":1,"schema":2})");
+    CHECK(newer.report.preserved);
+    CHECK(json::write(newer.report.toJson()).find(R"("newer":true)") != std::string::npos);
 }
 
 TEST_CASE("state: the store's edits, History and notifications")

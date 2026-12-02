@@ -22,6 +22,7 @@ import { createUser, type UserOptions } from '../events/user';
 import { createQueries, resolveNode, type NodeTarget } from '../queries';
 import {
   testParameters as rawTestParameters,
+  testState as rawTestState,
   testHost as rawTestHost,
   testView as rawTestView,
   testEditor as rawTestEditor,
@@ -176,6 +177,9 @@ export const publishStream: typeof rawPublishStream = (name, value) =>
   syncUpdate(() => rawPublishStream(name, value));
 export const testParameters: typeof rawTestParameters = {
   set: (id, value) => syncUpdate(() => rawTestParameters.set(id, value)),
+};
+export const testState: typeof rawTestState = {
+  restore: (document) => syncUpdate(() => rawTestState.restore(document)),
 };
 export const testHost: typeof rawTestHost = {
   set: (state) => syncUpdate(() => rawTestHost.set(state)),

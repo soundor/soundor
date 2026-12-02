@@ -234,15 +234,272 @@ namespace soundor::vst3
         return out;
     }
 
-    std::map<std::string, std::string> StateSchema::read(const json::Value* state) const
+    json::Value RestoreReport::toJson() const
+    {
+        std::vector<json::Value> values;
+        values.reserve(replaced.size());
+        for (const auto& entry : replaced)
+            values.push_back(json::Value::object(
+                { { "path", json::Value::string(entry.path) }, { "reason", json::Value::string(entry.reason) } }));
+        std::vector<json::Value> paths;
+        paths.reserve(ignored.size());
+        for (const auto& path : ignored)
+            paths.push_back(json::Value::string(path));
+        std::vector<json::Value::Member> out {
+            { "savedVersion", json::Value::unsignedInteger(savedVersion) },
+            { "currentVersion", json::Value::unsignedInteger(currentVersion) },
+            { "newer", json::Value::boolean(savedVersion > currentVersion) },
+            { "migrated", json::Value::boolean(migrated) },
+        };
+        if (migrationError)
+            out.emplace_back("migrationError", json::Value::string(*migrationError));
+        out.emplace_back("preserved", json::Value::boolean(preserved));
+        out.emplace_back("replaced", json::Value::array(std::move(values)));
+        out.emplace_back("ignored", json::Value::array(std::move(paths)));
+        return json::Value::object(std::move(out));
+    }
+
+    json::Value StateSchema::zero(const json::Value& type) const
+    {
+        const auto kind = type.stringOr("kind");
+        if (kind == "nullable")
+            return json::Value::null();
+        if (kind == "array")
+            return json::Value::array();
+        if (kind == "declared")
+        {
+            const auto* declaration = declaredType(type.at("name").asString());
+            if (declaration == nullptr)
+                throw std::invalid_argument("unknown type " + type.at("name").asString());
+            if (declaration->stringOr("kind") == "enum")
+                return declaration->at("values").asArray().at(0);
+            std::vector<json::Value::Member> out;
+            for (const auto& field : declaration->at("fields").asArray())
+                out.emplace_back(field.at("name").asString(), zero(field.at("type")));
+            return json::Value::object(std::move(out));
+        }
+        const auto& name = type.at("name").asString();
+        if (name == "boolean")
+            return json::Value::boolean(false);
+        if (name == "string")
+            return json::Value::string({});
+        if (name == "int64" || name == "uint64")
+            return json::Value::string("0");
+        return json::Value::integer(0);
+    }
+
+    namespace
+    {
+        // A decimal integer as state JSON writes a 64-bit one: an optional
+        // minus, no leading zeros, not "-0".
+        bool decimal(const std::string& text)
+        {
+            const std::size_t start = ! text.empty() && text[0] == '-' ? 1 : 0;
+            if (text.size() == start || text == "-0")
+                return false;
+            for (std::size_t i = start; i < text.size(); ++i)
+                if (text[i] < '0' || text[i] > '9')
+                    return false;
+            return text[start] != '0' || text.size() == start + 1;
+        }
+    } // namespace
+
+    std::optional<json::Value> StateSchema::repair(const json::Value& type, const json::Value& value,
+                                                   const std::string& path, RestoreReport& report, std::string& reason,
+                                                   std::size_t depth) const
+    {
+        if (depth > 64)
+            throw std::invalid_argument(path + ": state value exceeds resource limits");
+        const auto reject = [&](const char* why) -> std::optional<json::Value>
+        {
+            reason = why;
+            return std::nullopt;
+        };
+        // A member or element: repaired, or its type's zero value.
+        const auto child = [&](const json::Value& childType, const json::Value& childValue, const std::string& at)
+        {
+            std::string why;
+            if (auto repaired = repair(childType, childValue, at, report, why, depth + 1))
+                return std::move(*repaired);
+            report.replace(at, why);
+            return zero(childType);
+        };
+        const auto kind = type.stringOr("kind");
+        if (kind == "nullable")
+            return value.isNull() ? json::Value::null() : repair(type.at("inner"), value, path, report, reason, depth);
+        if (kind == "array")
+        {
+            if (! value.isArray())
+                return reject("wrong type");
+            const auto& items = value.asArray();
+            if (items.size() > 100000)
+                throw std::invalid_argument(path + ": state value exceeds resource limits");
+            std::vector<json::Value> out;
+            out.reserve(items.size());
+            for (std::size_t i = 0; i < items.size(); ++i)
+                out.push_back(child(type.at("element"), items[i], path + "[" + std::to_string(i) + "]"));
+            return json::Value::array(std::move(out));
+        }
+        if (kind == "declared")
+        {
+            const auto& name = type.at("name").asString();
+            const auto* declaration = declaredType(name);
+            if (declaration == nullptr)
+                throw std::invalid_argument(path + ": unknown type " + name);
+            if (declaration->stringOr("kind") == "enum")
+            {
+                if (! value.isString())
+                    return reject("wrong type");
+                for (const auto& option : declaration->at("values").asArray())
+                    if (option.asString() == value.asString())
+                        return value;
+                return reject("unknown value");
+            }
+            if (! value.isObject())
+                return reject("wrong type");
+            const auto& declaredFields = declaration->at("fields").asArray();
+            const auto memberPath = [&](const std::string& key)
+            {
+                std::string out(path);
+                out += '.';
+                out += key;
+                return out;
+            };
+            for (const auto& [member, memberValue] : value.asObject())
+            {
+                static_cast<void>(memberValue);
+                const bool known =
+                    std::any_of(declaredFields.begin(), declaredFields.end(),
+                                [&](const json::Value& field) { return field.at("name").asString() == member; });
+                if (! known)
+                    report.ignored.push_back(memberPath(member));
+            }
+            std::vector<json::Value::Member> out;
+            for (const auto& field : declaredFields)
+            {
+                const auto& fieldName = field.at("name").asString();
+                const auto at = memberPath(fieldName);
+                if (const auto* member = value.find(fieldName))
+                    out.emplace_back(fieldName, child(field.at("type"), *member, at));
+                else
+                {
+                    report.replace(at, "missing");
+                    out.emplace_back(fieldName, zero(field.at("type")));
+                }
+            }
+            return json::Value::object(std::move(out));
+        }
+        if (kind != "primitive")
+            throw std::invalid_argument(path + ": unsupported state type " + kind);
+        const auto& name = type.at("name").asString();
+        if (name == "boolean")
+            return value.isBoolean() ? std::optional(value) : reject("wrong type");
+        if (name == "string")
+        {
+            if (! value.isString())
+                return reject("wrong type");
+            if (value.asString().find('\0') != std::string::npos || ! json::validUtf8(value.asString()))
+                return reject("invalid string");
+            return value;
+        }
+        if (name == "int64" || name == "uint64")
+        {
+            if (! value.isString() || ! decimal(value.asString()))
+                return reject("wrong type");
+            const auto& text = value.asString();
+            const auto clamp = [&](std::string bound)
+            {
+                report.replace(path, "out of range");
+                return json::Value::string(std::move(bound));
+            };
+            if (name == "int64")
+            {
+                std::int64_t parsed = 0;
+                const auto result = std::from_chars(text.data(), text.data() + text.size(), parsed);
+                if (result.ec == std::errc::result_out_of_range)
+                    return clamp(std::to_string(text[0] == '-' ? std::numeric_limits<std::int64_t>::min()
+                                                               : std::numeric_limits<std::int64_t>::max()));
+                return value;
+            }
+            if (text[0] == '-')
+                return clamp("0");
+            std::uint64_t parsed = 0;
+            const auto result = std::from_chars(text.data(), text.data() + text.size(), parsed);
+            if (result.ec == std::errc::result_out_of_range)
+                return clamp(std::to_string(std::numeric_limits<std::uint64_t>::max()));
+            return value;
+        }
+        if (! value.isNumber() || ! std::isfinite(value.asNumber()))
+            return reject("wrong type");
+        const double number = value.asNumber();
+        if (name == "float64")
+            return json::Value::number(number == 0 ? 0 : number);
+        if (name == "float32")
+        {
+            constexpr double overflow = 3.4028235677973366e38;
+            if (number >= overflow || number <= -overflow)
+            {
+                report.replace(path, "out of range");
+                const auto largest = static_cast<double>(std::numeric_limits<float>::max());
+                return json::Value::number(number < 0 ? -largest : largest);
+            }
+            const auto narrowed = static_cast<float>(number);
+            return json::Value::number(narrowed == 0 ? 0.0 : static_cast<double>(narrowed));
+        }
+        for (const auto& range : integerRanges)
+            if (range.name == name)
+            {
+                // Half up, as every runtime rounds: floor(x + 0.5).
+                const double rounded = std::trunc(number) == number ? number : std::floor(number + 0.5);
+                const double clamped = std::clamp(rounded, range.min, range.max);
+                if (clamped != rounded)
+                    report.replace(path, "out of range");
+                else if (rounded != number)
+                    report.replace(path, "not an integer");
+                return json::Value::integer(static_cast<std::int64_t>(clamped));
+            }
+        throw std::invalid_argument(path + ": unknown primitive " + name);
+    }
+
+    std::map<std::string, std::string> StateSchema::read(const json::Value* state, RestoreReport& report) const
     {
         if (state != nullptr && ! state->isObject())
             throw std::invalid_argument("expected state object");
+        if (state != nullptr)
+            for (const auto& [name, value] : state->asObject())
+            {
+                static_cast<void>(value);
+                if (! indexOf(name))
+                    report.ignored.push_back("state." + name);
+            }
         std::map<std::string, std::string> out;
-        for (std::size_t i = 0; i < fields.size(); ++i)
+        for (const auto& field : fields)
         {
-            const auto* value = state == nullptr ? nullptr : state->find(fields[i].name);
-            out.emplace(fields[i].name, value == nullptr ? fields[i].defaultJson : canonical(i, *value));
+            const auto path = "state." + field.name;
+            const auto* saved = state == nullptr ? nullptr : state->find(field.name);
+            if (saved == nullptr)
+            {
+                report.replace(path, "missing");
+                out.emplace(field.name, field.defaultJson);
+                continue;
+            }
+            std::string reason;
+            auto value = repair(field.type, *saved, path, report, reason, 0);
+            if (! value)
+            {
+                report.replace(path, reason);
+                out.emplace(field.name, field.defaultJson);
+                continue;
+            }
+            if (field.maxLength && value->isArray() && value->asArray().size() > *field.maxLength)
+            {
+                report.replace(path, "too long");
+                value->asArray().resize(*field.maxLength);
+            }
+            auto text = json::write(*value);
+            if (text.size() > maxSnapshotBytes)
+                throw std::length_error("state exceeds 8 MiB");
+            out.emplace(field.name, std::move(text));
         }
         return out;
     }
@@ -359,7 +616,7 @@ namespace soundor::vst3
                     : store(field.store), current(store.values.at(field.name)), next(value)
                 {
                     if (store.connected)
-                        ui.push_back({ field.name, value, false });
+                        ui.push_back({ field.name, value, false, 0 });
                     Notification event { value, {} };
                     for (const auto& [listener, callback] : store.listeners[field.name])
                     {
@@ -499,7 +756,7 @@ namespace soundor::vst3
                 throw std::length_error("state exceeds 8 MiB");
             const auto current = values.find(field);
             if (current == values.end() || current->second != value)
-                changed.push_back({ field, value, false });
+                changed.push_back({ field, value, false, 0 });
         }
         // Every restored field is installed before any observer is told.
         for (const auto& event : changed)
@@ -543,11 +800,19 @@ namespace soundor::vst3
         return values;
     }
 
-    void StateStore::restored()
+    void StateStore::restored(std::string report)
     {
         const std::lock_guard guard(lock);
+        lastReport = std::move(report);
+        ++restores;
         if (connected)
-            events.push_back({ {}, {}, true });
+            events.push_back({ {}, lastReport, true, restores });
+    }
+
+    std::pair<std::uint64_t, std::string> StateStore::lastRestore() const
+    {
+        const std::lock_guard guard(lock);
+        return { restores, lastReport };
     }
 
     StateStore::Session StateStore::connect()

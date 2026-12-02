@@ -6,14 +6,22 @@ import {
   type MidiEvent,
 } from '@soundor/core/midi';
 import { FactoryPresets } from '@soundor/core/presets';
-import { StateHistory, StateStore } from '@soundor/core/state';
+import {
+  StateHistory,
+  StateStore,
+  readSnapshot,
+  restoreSnapshot,
+  stateJson,
+  type RestoreReport,
+  type SoundorDocument,
+} from '@soundor/core/state';
 
 import { version as runtimeVersion } from '../package.json';
 import { TestAnimation } from './animation';
 import { VirtualClock } from './clock';
 import { Listeners } from './listeners';
 import { TestNode, TestEvent } from './node';
-import { createParameterStore } from './parameters';
+import { createParameterStore, setParameterAsHost } from './parameters';
 import { semanticTree, semanticSnapshot, type SemanticNode } from './semantics';
 import {
   MemoryStorage,
@@ -90,6 +98,8 @@ export class TestRuntime {
   readonly parameters: ReturnType<typeof createParameterStore>;
   readonly storage = new MemoryStorage(() => this.assertActive());
   readonly plugin: Readonly<{ id: string; name: string; version: string }>;
+  /** The config's `schema.version`. */
+  readonly schemaVersion: number;
   readonly environment: Readonly<HostEnvironment>;
   readonly env: ReturnType<typeof resolveEnvironment>;
   readonly native: Record<string, (...args: never[]) => unknown>;
@@ -160,9 +170,35 @@ export class TestRuntime {
     return Boolean(this.pointers.get(id)?.buttons);
   }
   readonly keys = new Set<string>();
+  /**
+   * Restores a saved document (its JSON text, or the object) as a host does
+   * when it loads a project: as far as it fits the plugin's declarations,
+   * every value computed before any is applied. Returns the report
+   * `onRestored` listeners receive.
+   */
+  restoreSnapshot(document: string | SoundorDocument): RestoreReport {
+    this.assertActive();
+    const snapshot = readSnapshot(
+      typeof document === 'string' ? document : stateJson(document),
+    );
+    // A JavaScript test has no Rust migrate function: an older document is
+    // restored as it is. Test migrations in Rust (soundor::Document).
+    const restored = restoreSnapshot(
+      snapshot,
+      this.parameters.restorable,
+      this.state.schema,
+      { currentVersion: this.schemaVersion },
+    );
+    restored.parameters.forEach((value, index) =>
+      setParameterAsHost(this.parameters.list[index]!, value as never),
+    );
+    this.state.restore(restored.state, restored.report);
+    return restored.report;
+  }
   constructor(options: RuntimeOptions = {}) {
     this.root = new TestNode(this, 'view');
     this.overlayRoot = new TestNode(this, 'view');
+    this.schemaVersion = options.schemaVersion ?? 1;
     this.parameters = createParameterStore(
       options.parameters ?? [],
       this.history,

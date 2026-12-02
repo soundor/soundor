@@ -1,5 +1,6 @@
 #include "StateDocument.h"
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
@@ -32,6 +33,7 @@ namespace soundor::vst3
         }
         auto document = json::Value::object();
         document.set("version", json::Value::integer(1));
+        document.set("schema", json::Value::unsignedInteger(plugin.schemaVersion));
         document.set("parameters", std::move(values));
         document.set("state", schema.write(state));
         auto text = json::write(document);
@@ -49,46 +51,103 @@ namespace soundor::vst3
         return out;
     }
 
-    StateDocument readStateDocument(const Plugin& plugin, const StateSchema& schema, std::string_view text)
+    std::uint32_t documentSchema(const json::Value& document)
     {
-        if (text.empty() || text.size() > maxSnapshotBytes)
-            throw std::invalid_argument("invalid Soundor snapshot size");
-        json::Value document;
-        try
+        const auto* stamp = document.find("schema");
+        if (stamp == nullptr)
+            return 1;
+        constexpr double largest = 9007199254740991.0; // the largest integer a JavaScript number holds
+        const double value = stamp->isNumber() ? stamp->asNumber() : 0;
+        if (! stamp->isNumber() || ! std::isfinite(value) || std::trunc(value) != value || value < 1 || value > largest)
+            throw std::invalid_argument("invalid Soundor snapshot schema version");
+        // Any version beyond the plugin's is newer: one past 32 bits is too.
+        return static_cast<std::uint32_t>(std::min(value, 4294967295.0));
+    }
+
+    namespace
+    {
+        json::Value parseDocument(std::string_view text)
         {
-            document = json::parse(text);
+            if (text.empty() || text.size() > maxSnapshotBytes)
+                throw std::invalid_argument("invalid Soundor snapshot size");
+            json::Value document;
+            try
+            {
+                document = json::parse(text);
+            }
+            catch (const json::Error& error)
+            {
+                throw std::invalid_argument(std::string("invalid Soundor snapshot: ") + error.what());
+            }
+            if (! document.isObject())
+                throw std::invalid_argument("invalid Soundor snapshot: expected an object");
+            const auto* version = document.find("version");
+            if (version == nullptr || version->asInt64() != 1)
+                throw std::invalid_argument("unsupported Soundor snapshot version");
+            return document;
         }
-        catch (const json::Error& error)
-        {
-            throw std::invalid_argument(std::string("invalid Soundor snapshot: ") + error.what());
-        }
-        if (! document.isObject())
-            throw std::invalid_argument("invalid Soundor snapshot: expected an object");
-        const auto* version = document.find("version");
-        if (version == nullptr || version->asInt64() != 1)
-            throw std::invalid_argument("unsupported Soundor snapshot version");
+    } // namespace
+
+    StateDocument readStateDocument(const Plugin& plugin, const StateSchema& schema, std::string_view text,
+                                    const Migrate& migrate)
+    {
+        auto document = parseDocument(text);
         auto out = defaultStateDocument(plugin, schema);
+        auto& report = out.report;
+        report.savedVersion = documentSchema(document);
+        report.currentVersion = plugin.schemaVersion;
+        report.preserved = report.savedVersion > report.currentVersion;
+        if (report.savedVersion < report.currentVersion && migrate)
+        {
+            auto migration = migrate(report.savedVersion, text);
+            if (migration.outcome == processor::Migration::Outcome::Failed)
+                report.migrationError = std::move(migration.text);
+            else if (migration.outcome == processor::Migration::Outcome::Migrated)
+                try
+                {
+                    document = parseDocument(migration.text);
+                    report.migrated = true;
+                }
+                catch (const std::invalid_argument& error)
+                {
+                    report.migrationError = std::string("migrate returned no Soundor document: ") + error.what();
+                }
+        }
         const auto* saved = document.find("parameters");
         if (saved != nullptr && ! saved->isObject())
             throw std::invalid_argument("parameters: expected an object");
-        for (std::size_t i = 0; saved != nullptr && i < plugin.parameters.size(); ++i)
+        if (saved != nullptr)
+            for (const auto& [id, value] : saved->asObject())
+            {
+                static_cast<void>(value);
+                if (! plugin.indexOf(std::string_view(id)))
+                    report.ignored.push_back("parameters." + id);
+            }
+        for (std::size_t i = 0; i < plugin.parameters.size(); ++i)
         {
             const auto& info = plugin.parameters[i].info;
-            const auto* value = saved->find(info.id);
-            if (value == nullptr)
-                continue;
             const auto where = "parameters." + info.id;
+            const auto* value = saved == nullptr ? nullptr : saved->find(info.id);
+            if (value == nullptr)
+            {
+                report.replace(where, "missing");
+                continue;
+            }
             switch (info.type)
             {
                 case parameters::Type::Boolean:
-                    if (! value->isBoolean())
-                        throw std::invalid_argument(where + ": expected boolean");
-                    out.parameters[i] = value->asBoolean() ? 1.0 : 0.0;
+                    if (value->isBoolean())
+                        out.parameters[i] = value->asBoolean() ? 1.0 : 0.0;
+                    else
+                        report.replace(where, "wrong type");
                     break;
                 case parameters::Type::Choice:
                 {
                     if (! value->isString())
-                        throw std::invalid_argument(where + ": expected choice");
+                    {
+                        report.replace(where, "wrong type");
+                        break;
+                    }
                     bool found = false;
                     for (std::size_t option = 0; option < info.choices.size(); ++option)
                         if (info.choices[option].value == value->asString())
@@ -97,23 +156,34 @@ namespace soundor::vst3
                             found = true;
                         }
                     if (! found)
-                        throw std::invalid_argument(where + ": invalid choice");
+                        report.replace(where, "unknown value");
                     break;
                 }
                 default:
                 {
-                    if (! value->isNumber())
-                        throw std::invalid_argument(where + ": expected number");
+                    if (! value->isNumber() || ! std::isfinite(value->asNumber()))
+                    {
+                        report.replace(where, "wrong type");
+                        break;
+                    }
                     const double number = value->asNumber();
-                    const bool integral = info.type != parameters::Type::Float32;
-                    if (! std::isfinite(number) || number < info.min || number > info.max
-                        || (integral && std::trunc(number) != number))
-                        throw std::invalid_argument(where + ": invalid number");
-                    out.parameters[i] = number;
+                    out.parameters[i] = plugin.constrain(i, number);
+                    if (number < info.min || number > info.max)
+                    {
+                        report.replace(where, "out of range");
+                        break;
+                    }
+                    // A float32 parameter's value as it is held: a document
+                    // written with more digits than a float32 has is on the grid.
+                    const double held = info.type == parameters::Type::Float32
+                                            ? static_cast<double>(static_cast<float>(number))
+                                            : number;
+                    if (plugin.constrain(i, held) != held)
+                        report.replace(where, "off the step grid");
                 }
             }
         }
-        out.state = schema.read(document.find("state"));
+        out.state = schema.read(document.find("state"), report);
         return out;
     }
 } // namespace soundor::vst3

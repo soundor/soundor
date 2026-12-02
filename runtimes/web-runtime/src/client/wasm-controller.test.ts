@@ -5,12 +5,14 @@ import { resolve } from 'node:path';
 
 import { WasmProcessor } from '@soundor/engine/web/processor';
 import { parseConfig } from '@soundor/runtime-sdk';
+import { readSnapshot, stateJson } from '@soundor/runtime-sdk/client';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 
 import { webManifest } from '../codegen';
 import { renderParameterBehaviors } from '../parameter-codegen';
 import { createHostContext, type WebHostContext } from './context';
 import type { WebManifest } from './manifest';
+import { loadMigration } from './migration';
 import type { ParameterBehavior } from './parameters';
 import {
   buildFixture,
@@ -21,11 +23,13 @@ import {
 import { WasmController } from './wasm-controller';
 
 let module: WebAssembly.Module;
+let bytes: Uint8Array<ArrayBuffer>;
 let manifest: WebManifest;
 let behaviors: readonly ParameterBehavior[];
 const instances: WasmController[] = [];
 beforeAll(async () => {
-  module = new WebAssembly.Module(buildFixture());
+  bytes = buildFixture();
+  module = new WebAssembly.Module(bytes);
   const config = await parseConfig({
     path: resolve('../../packages/cli/rust/fixture/soundor.config.ts'),
   });
@@ -93,6 +97,44 @@ it('uses the same parameter, state and History stores as the UI', () => {
   expect(a.context.state.store.fields['tags']!.get()).toEqual(['a', 'b']);
   a.context.parameters.history.undo();
   expect(a.context.state.store.fields['tags']!.get()).toEqual([]);
+});
+it("hands each restore's report to the controller's restored()", () => {
+  const a = instance();
+  const report = a.context.state.restore(
+    readSnapshot(
+      JSON.stringify({
+        version: 1,
+        parameters: { removed: 1 },
+        state: {
+          ...(JSON.parse(
+            stateJson(a.context.state.store.snapshot()),
+          ) as object),
+          old: true,
+        },
+      }),
+    ),
+  );
+  expect(report.ignored).toEqual(['parameters.removed', 'state.old']);
+  // The fixture's restored() keeps what was ignored in `tags`.
+  expect(a.context.state.store.fields['tags']!.get()).toEqual([
+    'parameters.removed',
+    'state.old',
+  ]);
+});
+it("runs the plugin's migrate function from its own instance of the module", async () => {
+  const migrate = await loadMigration(Buffer.from(bytes).toString('base64'));
+  expect(migrate).toBeDefined();
+  expect(
+    JSON.parse(
+      migrate!(1, '{"version":1,"state":{"legacyTags":["a"],"seed":"7"}}'),
+    ),
+  ).toEqual({ version: 1, state: { seed: '7', tags: ['a'] } });
+  expect(() => migrate!(1, '[]')).toThrow('a Soundor document is an object');
+  // A panic aborts the instance, which is used for one hydration only.
+  expect(() => migrate!(1, '{"version":1,"state":{"panic":true}}')).toThrow(
+    'migrate panicked',
+  );
+  expect(await loadMigration(undefined)).toBeUndefined();
 });
 it('encodes enums, nullable values, structs, arrays and binary buffers', () => {
   const a = instance();

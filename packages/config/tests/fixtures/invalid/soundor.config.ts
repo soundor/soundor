@@ -13,12 +13,14 @@ const runtime = {
 export default {
   plugin: { id: 'com.example.invalid', name: 'Invalid' },
   runtimes: [{ id: 'vst3', runtime }],
-  parameters: {
-    gain: { type: 'float32', label: 'Gain', min: 0, max: 1, default: 5 },
-    mode: {
-      type: 'choice',
-      options: [{ value: 'a', label: 'A' }],
-      default: 'b',
+  schema: {
+    parameters: {
+      gain: { type: 'float32', label: 'Gain', min: 0, max: 1, default: 5 },
+      mode: {
+        type: 'choice',
+        options: [{ value: 'a', label: 'A' }],
+        default: 'b',
+      },
     },
   },
 };
