@@ -184,30 +184,45 @@ const PAGE = `<!doctype html>
     const state = new ApplicationState(manifest, parameters);
     await state.ready;
     const controller = new WasmController(new WebAssembly.Module(wasm), { manifest, parameters, state });
-    const context = new OfflineAudioContext(1, 4800, RATE);
-    const lengths = [];
-    const processor = await createProcessorNode(context, {
-      wasm, contract: { parameters: 5, published: 1, streams: 2, state: 80 },
-      inputs: [1, 0], outputs: [1],
-      streams: [{ kind: 'buffer', element: 'float32' }, { kind: 'number', element: 'float32' }],
-      parameters: [0.5, 0, 1, 0, -96], maxFrames: 128,
-      onStreams: (changes) => {
-        for (const [index, value] of changes) if (index === 0) lengths.push(value[4]);
-      },
-    });
-    processor.node.connect(context.destination);
-    await processor.ready; // Match the production host: configure resources after worklet preparation.
-    const off = controller.subscribeResources((index, bytes) => processor.publishResource(index, bytes));
-    const method = manifest.native.methods.find((method) => method.name === 'loadTable');
-    await controller.call(method, [47]);
-    await controller.call(method, [11]);
-    off();
-    controller.dispose(); // transport owns copies, never controller pointers
-    await context.startRendering();
-    await processor.ready;
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    processor.dispose();
-    return lengths;
+    // Offline rendering can finish before queued resource messages are handled.
+    // Keep rendering until the processor reports each new length.
+    const context = new AudioContext({ sampleRate: RATE });
+    let length;
+    const waitForLength = async (expected) => {
+      const deadline = performance.now() + 5000;
+      while (length !== expected) {
+        if (performance.now() > deadline)
+          throw new Error('Timed out waiting for resource length ' + expected + '; last observed: ' + length);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      return length;
+    };
+    let processor;
+    try {
+      processor = await createProcessorNode(context, {
+        wasm, contract: { parameters: 5, published: 1, streams: 2, state: 80 },
+        inputs: [1, 0], outputs: [1],
+        streams: [{ kind: 'buffer', element: 'float32' }, { kind: 'number', element: 'float32' }],
+        parameters: [0.5, 0, 1, 0, -96], maxFrames: 128,
+        onStreams: (changes) => {
+          for (const [index, value] of changes) if (index === 0) length = value[4];
+        },
+      });
+      processor.node.connect(context.destination);
+      await context.resume();
+      await processor.ready; // Match the production host: configure resources after worklet preparation.
+      controller.subscribeResources((index, bytes) => processor.publishResource(index, bytes));
+      const method = manifest.native.methods.find((method) => method.name === 'loadTable');
+      await controller.call(method, [47]);
+      const first = await waitForLength(47);
+      await controller.call(method, [11]);
+      controller.dispose(); // transport owns copies, never controller pointers
+      return [first, await waitForLength(11)];
+    } finally {
+      controller.dispose();
+      processor?.dispose();
+      await context.close();
+    }
   };
   window.midiRoundTrip = async () => {
     const wasm = await (await fetch('./fixture.wasm')).arrayBuffer();
@@ -601,6 +616,5 @@ it('transports real Rust controller publications through MessagePort into the Au
       window as unknown as { controllerResources(): Promise<number[]> }
     ).controllerResources(),
   );
-  expect(lengths).toContain(11);
-  expect(lengths.at(-1)).toBe(11);
+  expect(lengths).toEqual([47, 11]);
 });
