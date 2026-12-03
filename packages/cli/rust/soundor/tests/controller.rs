@@ -269,9 +269,29 @@ fn the_services_are_the_runtimes() {
         assert!(ctx.history.undo());
         assert_eq!(ctx.state.curve.get(), Curve::Linear);
         assert!(ctx.history.redo());
-        assert_eq!(ctx.presets.ids(), ["warm"]);
-        ctx.presets.load("warm").unwrap();
-        assert!(ctx.presets.load("cold").is_err());
+        let list = ctx.presets.list().unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].preset, soundor::PresetRef::factory("warm"));
+        assert_eq!(list[0].name, "Warm");
+        assert_eq!(
+            ctx.presets.selection().unwrap(),
+            soundor::PresetSelection::default()
+        );
+        ctx.presets
+            .load(&soundor::PresetRef::factory("warm"))
+            .unwrap();
+        assert!(
+            ctx.presets
+                .load(&soundor::PresetRef::factory("cold"))
+                .is_err()
+        );
+        assert!(ctx.presets.load(&soundor::PresetRef::user("warm")).is_err());
+        let selection = ctx.presets.selection().unwrap();
+        assert_eq!(
+            selection.selected,
+            Some(soundor::PresetRef::factory("warm"))
+        );
+        assert_eq!(selection.name.as_deref(), Some("Warm"));
         assert_eq!(ctx.plugin.id, "dev.soundor.sdk-fixture");
     });
     assert_eq!(controller.host().parameter("mode"), 2.0);
@@ -280,7 +300,54 @@ fn the_services_are_the_runtimes() {
         controller.host().history_actions(),
         [HistoryAction::Undo, HistoryAction::Redo]
     );
-    assert_eq!(controller.host().loaded_presets(), ["warm"]);
+    assert_eq!(
+        controller.host().loaded_presets(),
+        [soundor::PresetRef::factory("warm")]
+    );
+}
+
+#[test]
+fn user_presets_are_saved_renamed_and_deleted_through_the_runtime() {
+    use soundor::PresetRef;
+    let controller = TestController::<PluginController>::new();
+    controller.task(|ctx| {
+        let mine = ctx.presets.save("Mine", None).unwrap();
+        assert_eq!(mine, PresetRef::user("Mine"));
+        assert_eq!(
+            ctx.presets.save("mine", None).unwrap(),
+            PresetRef::user("mine 2")
+        );
+        assert_eq!(
+            ctx.presets.selection().unwrap().selected,
+            Some(PresetRef::user("mine 2"))
+        );
+        let list = ctx.presets.list().unwrap();
+        assert_eq!(list.len(), 3);
+        assert_eq!(list[1].name, "Mine");
+        let ours = ctx.presets.rename(&mine, "Ours").unwrap();
+        assert_eq!(ours, PresetRef::user("Ours"));
+        assert_eq!(ctx.presets.overwrite(&ours).unwrap(), ours);
+        assert!(
+            ctx.presets
+                .export(&ours)
+                .unwrap()
+                .contains("\"name\":\"Ours\"")
+        );
+        ctx.presets.delete(&ours).unwrap();
+        assert!(ctx.presets.selection().unwrap().missing);
+        assert!(
+            ctx.presets
+                .delete(&PresetRef::factory("warm"))
+                .unwrap_err()
+                .message()
+                .contains("read-only")
+        );
+        assert!(ctx.presets.rename(&ours, "X").is_err());
+    });
+    assert_eq!(
+        controller.host().user_presets(),
+        [("mine 2".to_owned(), "mine 2".to_owned())]
+    );
 }
 
 #[test]
@@ -355,7 +422,9 @@ fn schedule_returns_what_its_callback_returns() {
         let number = ctx.schedule(|ctx| ctx.store.local.counter + 41).await?;
         let text = ctx.schedule(|ctx| ctx.plugin.name.to_owned()).await?;
         let nothing: () = ctx.schedule(|ctx| ctx.params.gain.set(0.25)).await?;
-        let preset = ctx.schedule(|ctx| ctx.presets.load("nope")).await?;
+        let preset = ctx
+            .schedule(|ctx| ctx.presets.load(&soundor::PresetRef::factory("nope")))
+            .await?;
         Ok::<_, ScheduleError>((number, text, nothing, preset.is_err()))
     });
     assert_eq!(values.unwrap(), (41, "SDK Fixture".to_owned(), (), true));

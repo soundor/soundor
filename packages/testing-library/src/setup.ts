@@ -35,6 +35,28 @@ export const testState = {
   },
 };
 
+/**
+ * The user's preset files in the test, in memory: what the plugin saved, and
+ * files to give it, as another instance or an earlier release wrote them.
+ */
+export const testPresets = {
+  /** Every user preset file: its text by id (its name without the extension). */
+  files(): Record<string, string> {
+    return Object.fromEntries(getTestRuntime().presetFiles.files);
+  },
+  /** Writes a file, or removes it (`null`), and lets the plugin read the files again. */
+  write(id: string, text: string | null): Promise<void> {
+    const runtime = getTestRuntime();
+    if (text === null) runtime.presetFiles.files.delete(id);
+    else runtime.presetFiles.files.set(id, text);
+    return runtime.presets.refresh();
+  },
+  /** How many times the plugin asked to show the preset folder (`presets.reveal()`). */
+  revealed(): number {
+    return getTestRuntime().presetFiles.revealed;
+  },
+};
+
 /** Configure the simulated host snapshot and notify host subscribers. */
 export const testHost = {
   set(state: Partial<HostSnapshot>): void {

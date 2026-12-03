@@ -8,8 +8,8 @@ import { Text, useStateValue } from '@soundor/react';
 import { state } from 'soundor:state';
 
 export function PresetName() {
-  const name = useStateValue(state.selectedPreset);
-  return <Text>{name ?? 'No preset selected'}</Text>;
+  const name = useStateValue(state.sessionNote);
+  return <Text>{name ?? 'No note'}</Text>;
 }
 ```
 

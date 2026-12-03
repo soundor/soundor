@@ -3,7 +3,7 @@ title: 'soundor:state'
 description: 'Typed application data persisted independently of the plugin editor.'
 ---
 
-Declared state is application data, such as a preset name or a list of bands.
+Declared state is application data, such as a note saved with the project or a list of bands.
 [Parameters](/docs/api/parameters) represent values shared with host automation;
 state has no host parameter ID, normalized range or implicit smoothing. State
 gestures describe editing lifecycles only. A change to state, but a host's
@@ -23,7 +23,7 @@ export default defineSoundorConfig({
       Band: { struct: { frequency: 'float32', gain: 'float32', q: 'float32' } },
     },
     state: {
-      selectedPreset: { type: 'string?', default: null },
+      sessionNote: { type: 'string?', default: null },
       enabled: { type: 'boolean', default: true },
       bands: { type: 'Band[]', default: [] },
     },
@@ -125,14 +125,14 @@ fn process(&mut self, ctx: &mut ProcessContext) {
 ```ts
 import { state } from 'soundor:state';
 
-state.selectedPreset.get(); // string | null
-state.selectedPreset.set('Warm Vocal');
+state.sessionNote.get(); // string | null
+state.sessionNote.set('Vocal take 3');
 state.bands.set((current) => [
   ...current,
   { frequency: 1000, gain: -3, q: 1.2 },
 ]);
 
-const stop = state.selectedPreset.subscribe((value) => console.log(value));
+const stop = state.sessionNote.subscribe((value) => console.log(value));
 const stopRestored = state.onRestored((report) => {
   if (report.replaced.length > 0) showNotice('Some settings were reset');
 });
@@ -170,8 +170,8 @@ import { Text, useStateValue } from '@soundor/react';
 import { state } from 'soundor:state';
 
 export function PresetName() {
-  const name = useStateValue(state.selectedPreset);
-  return <Text>{name ?? 'No preset selected'}</Text>;
+  const name = useStateValue(state.sessionNote);
+  return <Text>{name ?? 'No note'}</Text>;
 }
 ```
 
@@ -256,9 +256,32 @@ Applications do not need multi-instance management or persistent instance IDs.
 
 ## Snapshot compatibility
 
-Version 1 is UTF-8 JSON with `version`, `schema`, `parameters` and `state`.
-`schema` is the plugin's [`schema.version`](/docs/schema-versions) when the
-document was written; a document without it is schema version 1. Parameters use
+Version 1 is UTF-8 JSON:
+
+```json
+{
+  "version": 1,
+  "kind": "project",
+  "schema": 2,
+  "plugin": { "id": "com.acme.equalizer", "version": "1.4.0" },
+  "preset": { "source": "factory", "id": "warm", "name": "Warm" },
+  "parameters": { "gain": 0.5 },
+  "state": { "bands": [] }
+}
+```
+
+- `kind` is `project` for an instance's state, which hosts save in their
+  projects and their own presets; a document without one is a project. A
+  `preset` document is one of the plugin's preset files, which holds only
+  what presets carry: restoring one as an instance is refused.
+- `schema` is the plugin's [`schema.version`](/docs/schema-versions) when the
+  document was written; a document without it is schema version 1.
+- `plugin` names the plugin and the release that wrote it.
+- `preset` is the [selected preset](/docs/api/presets#the-selection), `null`
+  for none. A document without one (written before the selection was saved)
+  selects the first factory preset its values match.
+
+Parameters use
 plain numbers, booleans and choice strings. State follows its declared shape;
 64-bit integers use canonical decimal strings on the wire to retain every bit.
 Null remains null. Save output uses stable generated field order and native
@@ -283,7 +306,8 @@ runtime:
 | Envelope keys this version does not know                                       | ignored                                                                                            |
 
 Only a document that is not a Soundor snapshot is rejected: not JSON, not an
-object, another `version`, a `schema` that is not an integer from 1,
+object, another `version`, a `schema` that is not an integer from 1, a `kind`
+other than `project` (a preset document, or one this version does not know),
 `parameters` or `state` that is not an object, or one over the limits below.
 
 A document of an older schema version is first rewritten by the plugin's Rust

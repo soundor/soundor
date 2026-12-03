@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use crate::error::Error;
 
 /// The version of the controller's ABI, which every structure carries.
-pub const CONTROLLER_ABI_VERSION: u32 = 3;
+pub const CONTROLLER_ABI_VERSION: u32 = 4;
 
 /// Receives bytes one side writes for the other: the reader copies them
 /// before the call returns, so neither side frees the other's memory.
@@ -54,14 +54,16 @@ pub struct SoundorControllerHost {
     /// A History action ([`HistoryAction`]): for undo and redo 0, or nonzero
     /// when it failed; for the queries 1 or 0.
     pub history: Option<unsafe extern "C" fn(user: *mut c_void, action: u32) -> i32>,
-    /// Loads the factory preset `id` (UTF-8): 0, or nonzero with the reason
-    /// written to `error`.
-    pub preset_load: Option<
+    /// A presets operation ([`PresetOperation`](crate::presets::PresetOperation))
+    /// with its JSON input: 0 with its JSON result written to `out`, or
+    /// nonzero with the reason.
+    pub presets: Option<
         unsafe extern "C" fn(
             user: *mut c_void,
-            id: *const u8,
+            operation: u32,
+            input: *const u8,
             length: usize,
-            error: SoundorWriter,
+            out: SoundorWriter,
         ) -> i32,
     >,
     /// Queues the event's wire-encoded fields. Nonzero if an editor took it.
@@ -198,24 +200,29 @@ impl Host {
         }
     }
 
-    pub fn load_preset(&self, id: &str) -> Result<(), Error> {
-        let Some(load) = self.table.preset_load else {
+    pub fn presets(
+        &self,
+        operation: crate::presets::PresetOperation,
+        input: &str,
+    ) -> Result<String, Error> {
+        let Some(presets) = self.table.presets else {
             return Err(Error::new("this runtime has no presets"));
         };
-        let mut error = Vec::new();
+        let mut out = Vec::new();
         // SAFETY: as `state`.
         let status = unsafe {
-            load(
+            presets(
                 self.table.user,
-                id.as_ptr(),
-                id.len(),
-                writer_into(&mut error),
+                operation as u32,
+                input.as_ptr(),
+                input.len(),
+                writer_into(&mut out),
             )
         };
         if status == 0 {
-            Ok(())
+            Ok(text(out))
         } else {
-            Err(Error::new(text(error)))
+            Err(Error::new(text(out)))
         }
     }
 

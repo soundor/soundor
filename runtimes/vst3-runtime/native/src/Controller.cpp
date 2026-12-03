@@ -134,7 +134,12 @@ namespace soundor::vst3
         }
         for (std::size_t i = 0; i < plugin.parameters.size(); ++i)
             parameterEditors.push_back(std::make_unique<ParameterEditor>(plugin, i, *this, stateHistory));
-        factoryPresets = std::make_unique<FactoryPresets>(plugin, parameterEditors, *stateStore, stateHistory);
+        factoryPresets = std::make_unique<Presets>(plugin, parameterEditors, *stateStore, stateHistory);
+        factoryPresets->onSelectionChanged([this] { sendPreset(); });
+        // The user's preset files, in their documents.
+        if (auto folder = PresetFolder::forPlugin(plugin); ! folder.empty())
+            factoryPresets->useFolder(std::make_unique<PresetFolder>(std::move(folder), plugin.presetExtension),
+                                      stateSchema, migrateDocument);
         // Every state change, from any path, reaches the processor whole.
         for (std::size_t i = 0; i < stateSchema.size(); ++i)
             stateSubscriptions.push_back(
@@ -408,7 +413,7 @@ namespace soundor::vst3
             stateStore->replace(document.state);
             stateStore->restored(json::write(document.report.toJson()));
             restored = true;
-            factoryPresets->restored();
+            factoryPresets->restored(document.preset);
         }
         catch (const std::exception& error)
         {
@@ -564,6 +569,22 @@ namespace soundor::vst3
         message->release();
     }
 
+    void Controller::sendPreset()
+    {
+        if (restoring || shutDown)
+            return;
+        auto* message = allocateMessage();
+        if (message == nullptr)
+            return;
+        const auto selection = factoryPresets->savedJson();
+        message->setMessageID("soundor.preset");
+        message->getAttributes()->setBinary("selection", selection.data(), static_cast<uint32>(selection.size()));
+        sendMessage(message);
+        // A selection that changes no value still changes the project.
+        setDirty(true);
+        message->release();
+    }
+
     // ── The Rust controller's services ───────────────────────────────────────
 
     void Controller::wake() noexcept
@@ -613,8 +634,8 @@ namespace soundor::vst3
         return false;
     }
 
-    void Controller::loadPreset(std::string_view id)
+    std::string Controller::presets(std::uint32_t operation, std::string_view input)
     {
-        factoryPresets->loadFactory(id);
+        return factoryPresets->operation(operation, input);
     }
 } // namespace soundor::vst3

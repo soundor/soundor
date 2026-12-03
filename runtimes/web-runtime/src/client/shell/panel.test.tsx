@@ -1,4 +1,4 @@
-import { FactoryPresets, StateStore } from '@soundor/runtime-sdk/client';
+import { Presets, StateStore } from '@soundor/runtime-sdk/client';
 // @vitest-environment happy-dom
 import {
   findByRole,
@@ -213,7 +213,7 @@ describe('the presets section', () => {
       gain: { type: 'float32', label: 'Gain', min: 0, max: 1, default: 0.5 },
     });
     const state = new StateStore({ fields: [], types: [] }, parameters.history);
-    const catalog = new FactoryPresets(
+    const catalog = new Presets(
       [
         { id: 'init', name: 'Init', parameters: { gain: 0.5 }, state: {} },
         { id: 'warm', name: 'Warm', parameters: { gain: 0.75 }, state: {} },
@@ -233,7 +233,7 @@ describe('the presets section', () => {
       queryByRole(setup().panel, 'heading', { name: 'Presets' }),
     ).toBeNull();
     const parameters = storeOf({});
-    const empty = new FactoryPresets(
+    const empty = new Presets(
       [],
       parameters.list,
       new StateStore({ fields: [], types: [] }, parameters.history),
@@ -255,12 +255,14 @@ describe('the presets section', () => {
       'Warm',
     ]);
     act(() => {
-      fireEvent.change(select, { target: { value: 'warm' } });
+      fireEvent.change(select, { target: { value: 'factory:warm' } });
     });
     expect(parameters.byId['gain']!.get()).toBe(0.75);
     expect(catalog.getSnapshot()).toEqual({
-      factoryId: 'warm',
+      selected: { source: 'factory', id: 'warm' },
+      name: 'Warm',
       modified: false,
+      missing: false,
     });
     expect(shown(select)).toBe('Warm');
     expect(parameters.history.canUndo()).toBe(false);
@@ -273,7 +275,7 @@ describe('the presets section', () => {
     act(() => parameters.byId['gain']!.set(0.25));
     expect(shown(select)).toBe('Init (modified)');
     act(() => {
-      fireEvent.change(select, { target: { value: 'init' } });
+      fireEvent.change(select, { target: { value: 'factory:init' } });
     });
     expect(parameters.byId['gain']!.get()).toBe(0.5);
     expect(shown(select)).toBe('Init');
@@ -287,22 +289,31 @@ describe('the presets section', () => {
     expect(shown(selectOf(panel))).toBe('Custom');
   });
 
+  it('shows a missing preset by its saved name', () => {
+    const { parameters, catalog } = presets();
+    const { panel } = setup({ parameters, presets: catalog });
+    act(() => {
+      catalog.restoring({ source: 'user', id: 'gone', name: 'Mine' });
+      catalog.restored();
+    });
+    expect(shown(selectOf(panel))).toBe('Mine (missing)');
+  });
+
   it('says why a preset could not be loaded, and keeps the selection', () => {
     const { parameters, catalog } = presets();
     const failing = {
-      ...catalog,
-      factory: {
-        list: catalog.factory.list,
-        load: () => {
-          throw new Error('A gesture is in progress');
-        },
+      list: catalog.list,
+      getSnapshot: catalog.getSnapshot,
+      subscribe: catalog.subscribe,
+      load: () => {
+        throw new Error('A gesture is in progress');
       },
     };
     const { panel } = setup({ parameters, presets: failing });
     const report = vi.spyOn(console, 'error').mockImplementation(() => {});
     const select = selectOf(panel);
     act(() => {
-      fireEvent.change(select, { target: { value: 'warm' } });
+      fireEvent.change(select, { target: { value: 'factory:warm' } });
     });
     expect(getByRole(panel, 'alert').textContent).toBe(
       'A gesture is in progress',

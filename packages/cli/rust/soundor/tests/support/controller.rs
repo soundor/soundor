@@ -85,8 +85,10 @@ impl NativeMethods for PluginController {
             assert!(ctx.history.can_redo());
             assert!(ctx.history.redo());
         }
-        assert_eq!(ctx.presets.ids(), &["warm"]);
-        ctx.presets.load("warm").unwrap();
+        assert_eq!(ctx.presets.list().unwrap().len(), 1);
+        ctx.presets
+            .load(&soundor::PresetRef::factory("warm"))
+            .unwrap();
         ctx.store.local.counter = 0;
         ctx.params.gain.set(0.5);
         ctx.state.selected_preset.set(Some("Default".into()));

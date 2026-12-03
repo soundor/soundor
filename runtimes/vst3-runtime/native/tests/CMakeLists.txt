@@ -17,6 +17,9 @@ add_executable(soundor_vst3_tests
   ../src/Descriptor.cpp
   ../src/Expression.cpp
   ../src/Log.cpp
+  ../src/ParameterHost.cpp
+  ../src/PresetFolder.cpp
+  ../src/Presets.cpp
   ../src/State.cpp
   ../src/StateDocument.cpp
   TestPlugin.cpp)

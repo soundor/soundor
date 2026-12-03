@@ -56,6 +56,10 @@ export type WebParameterInfo = {
 export interface WebManifest {
   readonly midi?: { readonly input?: boolean; readonly output?: boolean };
   readonly presets?: readonly import('@soundor/runtime-sdk/client').FactoryPreset[];
+  /** The ids of the parameters presets carry, in the config's order. */
+  readonly presetParameters?: readonly string[];
+  /** The user's preset files' extension, for import and export. */
+  readonly userPresets?: { readonly extension: string };
   /** Host-visible group names. */
   readonly parameterGroups?: Readonly<
     Record<string, { readonly label: string }>

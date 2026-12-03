@@ -193,6 +193,8 @@ export interface SoundorConfig<
   plugin: PluginIdentity;
   /** Factory presets, in the order the plugin lists them. */
   presets?: readonly FactoryPresetDeclaration[];
+  /** The user's preset files. */
+  userPresets?: UserPresetsConfig;
   /** Audio buses, supported combinations and host processing metadata. */
   audio?: AudioConfig;
   /** Independent host MIDI input and output capabilities. */
@@ -223,6 +225,15 @@ export interface SoundorConfig<
   licenses?: LicensesConfig;
 }
 
+/** The user's preset files, the same in every runtime. */
+export interface UserPresetsConfig {
+  /**
+   * Their file extension: `.preset.json` by default. A plugin's own, such as
+   * `.prism`, makes its files recognizable; they are JSON whatever it is.
+   */
+  extension?: string;
+}
+
 /**
  * A validated config, every field decided: what `parseConfig` returns and
  * what runtimes receive. The schema's parameters, groups and state are at
@@ -235,6 +246,8 @@ export interface ResolvedSoundorConfig {
   plugin: PluginIdentity;
   /** Factory presets, complete over what presets carry, in order. */
   presets?: readonly ResolvedFactoryPreset[];
+  /** The user's preset files, when the config declares them; runtimes take `.preset.json` without. */
+  userPresets?: { readonly extension: string };
   /** Audio buses, supported combinations and host processing metadata. */
   audio?: AudioConfig;
   /** Independent host MIDI input and output capabilities. */

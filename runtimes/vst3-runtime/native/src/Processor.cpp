@@ -202,6 +202,31 @@ namespace soundor::vst3
     {
         if (message == nullptr)
             return kInvalidArgument;
+        if (std::strcmp(message->getMessageID(), "soundor.preset") == 0)
+        {
+            // The controller's preset selection changed: the next getState
+            // saves it.
+            const void* data = nullptr;
+            uint32 size = 0;
+            if (message->getAttributes()->getBinary("selection", data, size) != kResultOk || data == nullptr)
+                return kInvalidArgument;
+            try
+            {
+                const auto saved =
+                    savedPresetSelection(json::parse(std::string_view(static_cast<const char*>(data), size)));
+                if (! saved)
+                    throw std::invalid_argument("not a preset selection");
+                const std::lock_guard guard(stateLock);
+                presetSelection = *saved;
+                edited.store(true, std::memory_order_relaxed);
+            }
+            catch (const std::exception& error)
+            {
+                log(std::string("Soundor: the controller sent an invalid preset selection: ") + error.what());
+                return kInvalidArgument;
+            }
+            return kResultOk;
+        }
         if (std::strcmp(message->getMessageID(), "soundor.state") != 0)
             return AudioEffect::notify(message);
         // The controller's persistent state changed (the UI, the Rust
@@ -851,6 +876,7 @@ namespace soundor::vst3
             // edit, so that a newer release's data survives a save here.
             const std::lock_guard guard(stateLock);
             preserved = document.report.preserved ? text : std::string();
+            presetSelection = document.preset.value_or(std::string());
             edited.store(false, std::memory_order_relaxed);
         }
         catch (const std::exception& error)
@@ -874,7 +900,7 @@ namespace soundor::vst3
             const std::lock_guard guard(stateLock);
             text = ! preserved.empty() && ! edited.load(std::memory_order_relaxed)
                        ? preserved
-                       : writeStateDocument(definition, schema, plain, stateValues);
+                       : writeStateDocument(definition, schema, plain, stateValues, presetSelection);
         }
         catch (const std::exception& error)
         {

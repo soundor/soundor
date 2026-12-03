@@ -11,26 +11,27 @@ import { state } from 'soundor:state';
 import { Button } from '../ui/button';
 import { text } from '../ui/theme';
 
-/** A button per factory preset, what is selected, and the saved note. */
+/** A button per preset, one saving a user preset, what is selected, and the saved note. */
 export function PresetRow() {
   const selection = usePresetSelection(presets);
   const note = useStateValue(state.note);
-  const current = presets.factory
-    .list()
-    .find((preset) => preset.id === selection.factoryId);
   return (
     <View style={styles.row}>
-      {presets.factory.list().map((preset) => (
+      {presets.list().map((preset) => (
         <Button
-          key={preset.id}
+          key={`${preset.ref.source}:${preset.ref.id}`}
           label={preset.name}
-          onPress={() => presets.factory.load(preset.id)}
+          onPress={() => presets.load(preset.ref)}
         />
       ))}
+      <Button
+        label="Save preset"
+        onPress={() => void presets.save({ name: 'Mine' })}
+      />
       <Text debugId="preset.current" style={text.muted}>
-        {current
-          ? `${current.name}${selection.modified ? ' (modified)' : ''}`
-          : 'Custom'}
+        {selection.name === null
+          ? 'Custom'
+          : `${selection.name}${selection.modified ? ' (modified)' : ''}`}
       </Text>
       <Text debugId="note" style={text.muted}>
         {`Note: ${note || 'none'}`}

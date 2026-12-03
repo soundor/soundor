@@ -91,6 +91,7 @@ describe('runGen', () => {
             { path: 'rust/soundor/src/midi_ffi.rs', status: 'created' },
             { path: 'rust/soundor/src/midi.rs', status: 'created' },
             { path: 'rust/soundor/src/plugin.rs', status: 'created' },
+            { path: 'rust/soundor/src/presets.rs', status: 'created' },
             { path: 'rust/soundor/src/processor.rs', status: 'created' },
             { path: 'rust/soundor/src/resources.rs', status: 'created' },
             { path: 'rust/soundor/src/restore.rs', status: 'created' },

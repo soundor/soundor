@@ -65,6 +65,7 @@ set(soundor_vst3_sources
   src/Log.cpp
   src/Modules.cpp
   src/ParameterHost.cpp
+  src/PresetFolder.cpp
   src/Presets.cpp
   src/Processor.cpp
   src/State.cpp

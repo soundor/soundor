@@ -178,6 +178,9 @@ export function soundor(options: SoundorOptions = {}): Plugin {
             plugin: project.plugin,
             schemaVersion: project.schemaVersion,
             presets: JSON.parse(stateJson(project.presets ?? [])),
+            ...(project.userPresets === undefined
+              ? {}
+              : { userPresets: { extension: project.userPresets.extension } }),
             env: project.env,
             parameters,
             view,
@@ -330,7 +333,7 @@ function virtualModule(
   if (name === 'midi')
     return `${header}export const midi = Object.freeze({ send: message => getTestRuntime().midi.send(message), subscribe: (listener, options) => getTestRuntime().midi.subscribe(listener, options), subscribeBatch: listener => getTestRuntime().midi.subscribeBatch(listener) });`;
   if (name === 'presets')
-    return `${header}export const presets = Object.freeze({ factory: Object.freeze({ list: () => getTestRuntime().presets.factory.list(), load: (...args) => getTestRuntime().presets.factory.load(...args) }), getSnapshot: () => getTestRuntime().presets.getSnapshot(), subscribe: listener => getTestRuntime().presets.subscribe(listener) });`;
+    return `${header}export const presets = Object.freeze({ ${['list', 'load', 'getSnapshot', 'subscribe', 'save', 'overwrite', 'rename', 'delete', 'import', 'export', 'reveal', 'refresh'].map((name) => `${name}: (...args) => getTestRuntime().presets.${name}(...args)`).join(', ')} });`;
   if (name === 'history')
     return `${header}export const history = Object.freeze({ ${['undo', 'redo', 'clear', 'canUndo', 'canRedo', 'undoLabel', 'redoLabel', 'snapshot', 'subscribe', 'transaction'].map((name) => `${name}: (...args) => getTestRuntime().history.${name}(...args)`).join(', ')} });`;
   if (name === 'state')

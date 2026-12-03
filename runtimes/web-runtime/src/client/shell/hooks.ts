@@ -4,15 +4,21 @@ import type { AudioStatus, WebAudioHost } from '../audio';
 import type { HostSnapshot, WebHost } from '../host';
 import type { ParameterValue, WebParameter } from '../parameters';
 
-/** The plugin's factory presets, as `soundor:presets` has them. */
+/** A preset's identity, as `soundor:presets` has it. */
+export interface PresetRef {
+  readonly source: 'factory' | 'user';
+  readonly id: string;
+}
+
+/** The plugin's presets, as `soundor:presets` has them. */
 export interface PresetCatalog {
-  readonly factory: {
-    list(): readonly { readonly id: string; readonly name: string }[];
-    load(id: string): void;
-  };
+  list(): readonly { readonly ref: PresetRef; readonly name: string }[];
+  load(ref: PresetRef): void;
   getSnapshot(): {
-    readonly factoryId: string | null;
+    readonly selected: PresetRef | null;
+    readonly name: string | null;
     readonly modified: boolean;
+    readonly missing: boolean;
   };
   subscribe(listener: () => void): () => void;
 }
@@ -66,7 +72,7 @@ export function useParameterValue(
   );
 }
 
-/** Which factory preset is selected, and whether it was changed since. */
+/** Which preset is selected, and whether it was changed since. */
 export function usePresetSelection(
   presets: PresetCatalog,
 ): ReturnType<PresetCatalog['getSnapshot']> {

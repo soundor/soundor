@@ -183,7 +183,9 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
         // Undo, Redo: whether it did; the queries their answer.
         virtual bool history(HistoryAction action) = 0;
 
-        virtual void loadPreset(std::string_view id) = 0;
+        // A presets operation (SoundorPresetOperation) with its JSON input:
+        // its JSON result, empty for none.
+        virtual std::string presets(std::uint32_t operation, std::string_view input) = 0;
     };
 
     // One plugin instance's Rust controller. Create, use and destroy it on the

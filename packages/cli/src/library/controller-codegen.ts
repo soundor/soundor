@@ -567,6 +567,8 @@ export function renderControllerRs(
     `use crate::wire::{Reader, Wire, WireError};\n`,
     `/// The ids of the config's factory presets (\`presets\`), in its order.`,
     `pub const PRESET_IDS: &[&str] = &[${(config.presets ?? []).map((preset) => names.string(preset.id)).join(', ')}];\n`,
+    `/// The config's factory presets: each one's id, name and metadata (JSON).`,
+    `pub const PRESETS: &[(&str, &str, &str)] = &[${(config.presets ?? []).map((preset) => `(${names.string(preset.id)}, ${names.string(preset.name)}, ${names.string(JSON.stringify(preset.metadata ?? {}))})`).join(', ')}];\n`,
     `/// The config's native types (\`native.types\`), as native methods and`,
     `/// persistent state hold them.`,
     `pub mod types {`,

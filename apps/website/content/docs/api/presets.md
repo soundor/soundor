@@ -1,13 +1,16 @@
 ---
 title: 'soundor:presets'
-description: 'Config-defined factory presets, what they carry, saved host presets, and synchronous loading with opt-in undo/redo.'
+description: "The plugin's presets: what they carry, factory presets and their metadata, the user's preset files, loading with opt-in undo/redo, and the selection saved with the instance."
 ---
 
-Factory presets are declared in `soundor.config.ts`. They are the plugin's
-own: JavaScript and the Rust controller use the same catalog, in every
-runtime. A preset holds
-the sound: loading one writes what presets carry and leaves the rest of the
-plugin (view settings, selections, A/B slots, bypass) as it is.
+Presets are the plugin's own: JavaScript and the Rust controller use the same
+list, loads and selection, in every runtime. A preset holds the sound:
+loading one writes what presets carry and leaves the rest of the plugin (view
+settings, selections, A/B slots, bypass) as it is.
+
+Each preset is named by a ref, `{ source, id }`: its source, `'factory'` (the
+config's, built into the plugin) or `'user'` (the user's files), and its id
+there. Never by its name: a factory preset and a user preset can share one.
 
 ## What presets carry
 
@@ -48,6 +51,7 @@ presets: [
     name: 'Warm',
     parameters: { gain: 0.75 },
     state: { pattern: [0, 3, 7] },
+    metadata: { author: 'Acme', category: 'Pads', tags: ['soft'] },
   },
 ],
 ```
@@ -61,6 +65,10 @@ ids, and oversized presets are rejected before generation.
 `defineSoundorConfig()` also checks keys and value types when authoring the
 config.
 
+`metadata` is the plugin's own information about a preset: any JSON object of
+at most 16 KiB (an author, a category, tags, a description). Soundor stores
+and returns it and gives it no meaning; `{}` when an entry has none.
+
 Files referenced by state are not embedded or loaded by this API.
 
 ## JavaScript
@@ -69,11 +77,15 @@ Files referenced by state are not embedded or loaded by this API.
 import { history } from 'soundor:history';
 import { presets } from 'soundor:presets';
 
-const factory = presets.factory.list(); // frozen [{ id, name }, ...]
-presets.factory.load('warm', { history: { label: 'Load Warm' } });
+const list = presets.list();
+// frozen [{ ref: { source: 'factory', id: 'init' }, name: 'Init', metadata: {} }, ...]
+presets.load(
+  { source: 'factory', id: 'warm' },
+  { history: { label: 'Load Warm' } },
+);
 
 const selection = presets.getSnapshot();
-// { factoryId: 'warm', modified: false }
+// { selected: { source: 'factory', id: 'warm' }, name: 'Warm', modified: false, missing: false }
 
 const unsubscribe = presets.subscribe(() => {
   console.log(presets.getSnapshot());
@@ -84,21 +96,99 @@ history.redo();
 unsubscribe();
 ```
 
-`load()` is synchronous and returns `void`; an unknown id throws. It uses the
-existing parameter and state setters, including host parameter notifications.
-It does not invoke project restoration or the application's `stateRestored()`
-hook. There is no second parameter/state store.
+`list()` returns every preset, the factory ones in the config's order first.
+It is frozen, and the same array until the list changes.
 
-`getSnapshot()` returns a stable immutable object. `factoryId` is the selected
-factory identity, or `null` for custom content. `modified` compares what
-presets carry with that factory preset; anything else (read-only outputs,
-bypass, state outside presets) does not mark a preset modified. Returning the
-values to the preset's clears the flag.
+`load()` is synchronous and returns `void`; a ref that is not in the list
+throws. It uses the existing parameter and state setters, including host
+parameter notifications. It does not invoke project restoration or the
+application's `stateRestored()` hook. There is no second parameter/state
+store.
 
-Subscriptions report selection/modified changes, not every parameter change,
-and do not call immediately. Unsubscribe when a consumer is destroyed. Native
-UI notifications arrive through the normal runtime dispatch; native C++
-subscriptions are delivered on the message thread and coalesce between ticks.
+Subscriptions report changes of the selection, its modification and the
+list, not every parameter change, and do not call immediately. Unsubscribe
+when a consumer is destroyed. Native UI notifications arrive through the
+normal runtime dispatch; native C++ subscriptions are delivered on the
+message thread and coalesce between ticks.
+
+## The selection
+
+`getSnapshot()` returns a stable immutable object:
+
+| Member     | What it is                                                                                |
+| ---------- | ----------------------------------------------------------------------------------------- |
+| `selected` | The selected preset's ref, or `null` for none (custom).                                   |
+| `name`     | Its name; for a missing preset, the name it was saved with. `null` with none selected.    |
+| `modified` | Whether what presets carry differs from the preset's values.                              |
+| `missing`  | The selected preset is not in the list any more. The values are still the instance's own. |
+
+- **It is saved with the instance**, in the document hosts keep in their
+  projects (`"preset"`), and restored exactly: a project whose view settings
+  changed comes back with its preset, and a modified one comes back
+  modified.
+- **A missing preset** keeps its saved name: a user preset deleted or renamed
+  elsewhere, a factory preset a later release removed. `modified` is false,
+  as there is nothing to compare with.
+- **`modified`** compares only what presets carry: read-only outputs, bypass
+  and state outside presets do not mark a preset modified. Returning the
+  values to the preset's clears the flag.
+- **Older documents**, saved before the selection was, select the first
+  factory preset whose values they match, else none.
+
+## User presets
+
+The user saves presets of their own, which every instance of the plugin
+lists after the factory ones, in name order:
+
+```ts
+const mine = await presets.save({
+  name: 'Vocal Air',
+  metadata: { tags: ['vocal'] },
+});
+// { source: 'user', id: 'Vocal Air' }, now selected
+
+await presets.overwrite(mine); // the current values, same name and metadata
+const renamed = await presets.rename(mine, 'Vocal Air 2');
+await presets.delete(renamed);
+```
+
+| Method                      | What it does                                                                                                                    |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `save({ name, metadata? })` | Saves what presets carry as a new user preset, and selects it. Resolves with its ref once written.                              |
+| `overwrite(ref, details?)`  | Replaces a user preset's values with the current ones (and its `name` or `metadata`, when given), and selects it.               |
+| `rename(ref, name)`         | Renames it; resolves with its new ref. The selection follows it.                                                                |
+| `delete(ref)`               | Deletes it. Selected, it stays selected, `missing`.                                                                             |
+| `export(ref)`               | Any preset as a file: `{ fileName, text }`, to download, attach or share.                                                       |
+| `import(text)`              | Adds a file's text (an export, from any instance or runtime) as a user preset. Another plugin's file, or a project, is refused. |
+| `reveal()`                  | Opens the preset folder in the system's file manager. In the browser it rejects with a `NotSupportedError`.                     |
+| `refresh()`                 | Reads the files again, for changes made outside the plugin.                                                                     |
+
+- **A user preset is a file**, one per preset, named after it: UTF-8 JSON
+  with the plugin's extension (`.preset.json`, or the config's
+  [`userPresets.extension`](/docs/cli/config#userpresets)). It holds only
+  what presets carry, with its name and metadata, and is stamped with the
+  plugin's id and release and the [schema version](/docs/schema-versions):
+  `migrate` updates a file an earlier release wrote, and one that no longer
+  fits loads as far as it can, as projects do.
+- **Its id is its file name**, without the extension. A name with characters
+  files cannot hold keeps its name, and its file replaces them (`A/B` is
+  `A-B.preset.json`). A name another user preset has gets a number:
+  `Warm 2`. A factory preset and a user preset can share a name; they are
+  different presets.
+- **Where:** natively, `Documents/<vendor>/<plugin name>/Presets` (`Soundor`
+  as the vendor when the config names none), which the user can open,
+  back up and share; on Linux, the documents folder is `XDG_DOCUMENTS_DIR`.
+  In the browser, IndexedDB, per `plugin.id` and site.
+- **Several instances** share them: what one saves, renames or deletes, the
+  others list within a second (natively), or at once (another tab of the
+  site). Writes are atomic: a file is replaced whole or not at all.
+- **Files added by hand** (copied from another machine) are listed as they
+  appear. A file of another plugin, a broken one, or a project is left
+  out, with a warning in the log.
+- **Saving, renaming and deleting** are not History entries: files are not
+  undone. Loading a user preset is, as loading a factory preset.
+- Factory presets are read-only: `overwrite`, `rename` and `delete` reject
+  them.
 
 ## History
 
@@ -108,7 +198,7 @@ still applies the preset together and invalidates redo if it changes values.
 
 ```ts
 history.transaction('Load Warm and Adjust Gain', () => {
-  presets.factory.load('warm');
+  presets.load({ source: 'factory', id: 'warm' });
   parameters.gain.set(0.8);
 });
 ```
@@ -126,18 +216,18 @@ are not guaranteed to change at the same sample.
 import { Pressable, Text, usePresetSelection, View } from '@soundor/react';
 import { presets } from 'soundor:presets';
 
-function FactoryPresets() {
-  const selection = usePresetSelection(presets);
+function PresetBrowser() {
+  const { name, modified } = usePresetSelection(presets);
   return (
     <View>
       <Text>
-        {selection.factoryId ?? 'Custom'}
-        {selection.modified ? ' *' : ''}
+        {name ?? 'Custom'}
+        {modified ? ' *' : ''}
       </Text>
-      {presets.factory.list().map((preset) => (
+      {presets.list().map((preset) => (
         <Pressable
-          key={preset.id}
-          onPress={() => presets.factory.load(preset.id, { history: true })}
+          key={`${preset.ref.source}:${preset.ref.id}`}
+          onPress={() => presets.load(preset.ref, { history: true })}
         >
           <Text>{preset.name}</Text>
         </Pressable>
@@ -149,27 +239,42 @@ function FactoryPresets() {
 
 ## The Rust controller
 
-The plugin's [Rust controller](/docs/rust-controller) reaches the same catalog:
-it can load a factory preset and read the selection, on the control thread,
-with the same History options. Snapshot checks run on the control thread,
-never in the audio callback; the processor reads its parameters as usual.
+The plugin's [Rust controller](/docs/rust-controller) reaches the same list,
+loads and selection, on the control thread:
 
-## DAW programs and saved presets
+```rust
+let list = ctx.presets.list()?; // Vec<Preset { preset, name, metadata }>
+ctx.presets.load(&PresetRef::factory("warm"))?;
+ctx.presets.load_recorded(&PresetRef::factory("warm"), "Load Warm")?;
+let selection = ctx.presets.selection()?; // PresetSelection { selected, name, modified, missing }
+let mine = ctx.presets.save("Vocal Air", None)?; // and overwrite, rename, delete, export
+```
+
+A controller's user preset calls change the list at once; the file is
+written by the time they return natively, and right after in the browser.
+A controller cannot import files.
+
+Snapshot checks run on the control thread, never in the audio callback; the
+processor reads its parameters as usual.
+
+## Host presets
+
+A DAW's own presets (VST3 preset files, a host's preset menu) save and
+restore the **whole instance**: every parameter and state field, whatever
+presets carry, including the selected preset. Loading one is like copying
+the plugin from another project, so it also restores, for example, "Vocal
+Presence ● modified" and the view settings it was saved with. A host preset
+is not one of the plugin's presets, and hosts do not tell the plugin which
+file they loaded. Use the plugin's presets for presets.
 
 Factory presets are not a host program list: the plugin's UI shows and loads
 them. A program list identifies presets by index, shows only their names, and
 presents them differently in every host. Without one, MIDI Program Change
 reaches the plugin's [MIDI handler](/docs/midi) as any other message.
 
-A DAW can save and restore plugin state using its normal preset system,
-including VST3 preset files. The Soundor snapshot format is unchanged. Accepted
-restoration clears local History and infers the first factory entry whose
-values match what presets carry; otherwise the selection is Custom. Host preset filenames
-are not assumed to be available to the plugin.
-
-This API does not enumerate a DAW's preset files, generate/install `.vstpreset`
-files, or save user presets. Those are separate storage/distribution features.
-The Web and simulated runtimes use the same catalog and loading/history semantics.
-The [Web runtime's host](/docs/web-runtime#the-host-ui) has a preset selector
-of its own, in its panel, a development tool which loads presets without a
-History entry, and shows the one the UI, the controller or History selected.
+The Web and simulated runtimes use the same presets and loading/history
+semantics. In tests, the user's preset files are in memory: a test reads
+and writes them with Testing Library's [`testPresets`](/docs/testing/test-presets). The [Web runtime's host](/docs/web-runtime#the-host-ui) has a
+preset selector of its own, in its panel, a development tool which loads
+presets without a History entry, and shows the one the UI, the controller or
+History selected.

@@ -5,7 +5,7 @@ import {
   type MidiMessage,
   type MidiEvent,
 } from '@soundor/core/midi';
-import { FactoryPresets } from '@soundor/core/presets';
+import { Presets, savedPresetSelection } from '@soundor/core/presets';
 import {
   StateHistory,
   StateStore,
@@ -22,6 +22,7 @@ import { VirtualClock } from './clock';
 import { Listeners } from './listeners';
 import { TestNode, TestEvent } from './node';
 import { createParameterStore, setParameterAsHost } from './parameters';
+import { TestPresetFiles } from './preset-files';
 import { semanticTree, semanticSnapshot, type SemanticNode } from './semantics';
 import {
   MemoryStorage,
@@ -94,7 +95,9 @@ export class TestRuntime {
   readonly overlayRoot: TestNode;
   readonly history = new StateHistory();
   readonly state: StateStore;
-  readonly presets: FactoryPresets;
+  readonly presets: Presets;
+  /** The user's preset files, in memory. */
+  readonly presetFiles: TestPresetFiles;
   readonly parameters: ReturnType<typeof createParameterStore>;
   readonly storage = new MemoryStorage(() => this.assertActive());
   readonly plugin: Readonly<{ id: string; name: string; version: string }>;
@@ -189,6 +192,7 @@ export class TestRuntime {
       this.state.schema,
       { currentVersion: this.schemaVersion },
     );
+    this.presets.restoring(savedPresetSelection(snapshot.preset));
     restored.parameters.forEach((value, index) =>
       setParameterAsHost(this.parameters.list[index]!, value as never),
     );
@@ -207,11 +211,6 @@ export class TestRuntime {
       options.state ?? { fields: [], types: [] },
       this.history,
     );
-    this.presets = new FactoryPresets(
-      options.presets ?? [],
-      this.parameters.list,
-      this.state,
-    );
     this.env = resolveEnvironment(options.env, 'development');
     this.environment = Object.freeze({
       runtime: 'test',
@@ -225,6 +224,29 @@ export class TestRuntime {
       version: options.plugin?.version ?? '0.1.0',
       ...(options.plugin ?? { id: 'soundor.test', name: 'Soundor Test' }),
     });
+    this.presetFiles = new TestPresetFiles(options.userPresets?.files);
+    this.presets = new Presets(
+      options.presets ?? [],
+      this.parameters.list,
+      this.state,
+      {
+        presetParameters: (options.parameters ?? [])
+          .filter((p) => {
+            const scoped = p as { preset?: boolean; role?: string };
+            return (
+              scoped.preset !== false &&
+              scoped.role !== 'bypass' &&
+              p.access !== 'readOnly'
+            );
+          })
+          .map((p) => p.id),
+        restorable: this.parameters.restorable,
+        files: this.presetFiles,
+        plugin: { id: this.plugin.id, version: this.plugin.version },
+        schemaVersion: this.schemaVersion,
+        extension: options.userPresets?.extension ?? '.preset.json',
+      },
+    );
     this.nativeMethods =
       options.nativeMethods && new Set(options.nativeMethods);
     this.nativeEvents = options.nativeEvents && new Set(options.nativeEvents);

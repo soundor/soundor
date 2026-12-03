@@ -13,7 +13,7 @@ settles later: storage, files, native async methods, effects.
 
 ```ts
 await user.keyboard('{Enter}');
-await waitFor(async () => expect(await storage.get('presetName')).toBe('Warm'));
+await waitFor(async () => expect(await storage.get('lastNote')).toBe('Take 3'));
 ```
 
 | Option     | Default | What it is               |

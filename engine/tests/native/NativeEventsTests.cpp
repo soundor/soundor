@@ -129,7 +129,7 @@ namespace
         std::string state(std::uint32_t) override { return {}; }
         void setState(std::uint32_t, std::string_view) override {}
         bool history(HistoryAction) override { return false; }
-        void loadPreset(std::string_view) override {}
+        std::string presets(std::uint32_t, std::string_view) override { return {}; }
     };
 
     // What a context logged, by level.

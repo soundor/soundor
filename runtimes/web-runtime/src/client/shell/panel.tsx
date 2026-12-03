@@ -8,6 +8,7 @@ import { report } from '../report';
 import { IconButton, Row, Section } from './controls';
 import {
   type PresetCatalog,
+  type PresetRef,
   useAudioStatus,
   useHostSnapshot,
   usePresetSelection,
@@ -29,7 +30,7 @@ export interface PanelProps {
   >;
   readonly parameters: ParameterStore;
   /**
-   * The factory presets, which the panel selects as a DAW's program
+   * The presets, which the panel selects as a DAW's program
    * selector does; none shown without any.
    */
   readonly presets?: PresetCatalog;
@@ -44,7 +45,7 @@ export interface PanelProps {
 
 /**
  * Host settings beside the plugin: the transport, the audio, the
- * factory presets, the parameters and, in `dev`, the host state. Hidden rather than unmounted
+ * presets, the parameters and, in `dev`, the host state. Hidden rather than unmounted
  * when closed, so it keeps what was open in it.
  */
 export function Panel(props: PanelProps) {
@@ -74,7 +75,7 @@ export function Panel(props: PanelProps) {
         {props.midi && (props.midi.inputEnabled || props.midi.outputEnabled) ? (
           <MidiDevices host={props.midi} />
         ) : null}
-        {props.presets && props.presets.factory.list().length > 0 ? (
+        {props.presets && props.presets.list().length > 0 ? (
           <Presets presets={props.presets} />
         ) : null}
         <Section title="Parameters">
@@ -315,23 +316,29 @@ function Audio({
   );
 }
 
-/** What the select shows while no factory preset is, as it was loaded. */
+/** What the select shows while no preset is, as it was loaded. */
 const CHANGED = '';
 
+/** A preset's option value. */
+const key = (ref: PresetRef) => `${ref.source}:${ref.id}`;
+
 /**
- * The factory presets, as a DAW's program selector shows them: the one
- * selected, marked when its values changed since, or Custom. Loading one
- * records no History entry, as a host's program change does not; choosing
- * the selected preset again while it is modified loads it again.
+ * The presets, as a DAW's program selector shows them: the one selected,
+ * marked when its values changed since or it is missing, or Custom. Loading
+ * one records no History entry, as a host's program change does not;
+ * choosing the selected preset again while it is modified loads it again.
  */
 function Presets({ presets }: { readonly presets: PresetCatalog }) {
   const id = useId();
   const selection = usePresetSelection(presets);
   const [failure, setFailure] = useState<string | null>(null);
-  const list = presets.factory.list();
-  const selected = list.find((preset) => preset.id === selection.factoryId);
+  const list = presets.list();
+  const selected =
+    selection.selected === null || selection.missing
+      ? undefined
+      : list.find((preset) => key(preset.ref) === key(selection.selected!));
   const value =
-    selected === undefined || selection.modified ? CHANGED : selected.id;
+    selected === undefined || selection.modified ? CHANGED : key(selected.ref);
   return (
     <Section title="Presets">
       <Row label="Preset" id={id}>
@@ -343,9 +350,10 @@ function Presets({ presets }: { readonly presets: PresetCatalog }) {
             const chosen = event.currentTarget.value;
             // A failed load leaves the selection as it was.
             event.currentTarget.value = value;
-            if (chosen === CHANGED) return;
+            const preset = list.find((p) => key(p.ref) === chosen);
+            if (chosen === CHANGED || preset === undefined) return;
             try {
-              presets.factory.load(chosen);
+              presets.load(preset.ref);
               setFailure(null);
             } catch (error) {
               setFailure(
@@ -357,14 +365,18 @@ function Presets({ presets }: { readonly presets: PresetCatalog }) {
         >
           {value === CHANGED ? (
             <option value={CHANGED} disabled>
-              {selected === undefined
-                ? 'Custom'
-                : `${selected.name} (modified)`}
+              {selection.missing
+                ? `${selection.name} (missing)`
+                : selected === undefined
+                  ? 'Custom'
+                  : `${selected.name} (modified)`}
             </option>
           ) : null}
           {list.map((preset) => (
-            <option key={preset.id} value={preset.id}>
-              {preset.name}
+            <option key={key(preset.ref)} value={key(preset.ref)}>
+              {preset.ref.source === 'user'
+                ? `${preset.name} (user)`
+                : preset.name}
             </option>
           ))}
         </select>

@@ -126,5 +126,8 @@ namespace soundor::vst3
         // returns it until a parameter or the state changes (`edited`).
         std::string preserved;
         std::atomic<bool> edited { false };
+        // The selected preset, as the document saves it (the controller's
+        // Presets::savedJson()); empty when the restored document had none.
+        std::string presetSelection; // under stateLock
     };
 } // namespace soundor::vst3

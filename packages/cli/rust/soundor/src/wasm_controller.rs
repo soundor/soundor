@@ -49,13 +49,19 @@ unsafe extern "C" fn state_set(
 unsafe extern "C" fn history(_: *mut c_void, action: u32) -> i32 {
     unsafe { service(4, action, std::ptr::null(), 0) as i32 }
 }
-unsafe extern "C" fn preset_load(
+unsafe extern "C" fn presets(
     _: *mut c_void,
+    operation: u32,
     data: *const u8,
     len: usize,
     out: SoundorWriter,
 ) -> i32 {
-    text_service(5, 0, unsafe { std::slice::from_raw_parts(data, len) }, out)
+    text_service(
+        5,
+        operation,
+        unsafe { std::slice::from_raw_parts(data, len) },
+        out,
+    )
 }
 unsafe extern "C" fn publish_event(_: *mut c_void, index: u32, data: *const u8, len: usize) -> i32 {
     unsafe { service(6, index, data, len) as i32 }
@@ -71,7 +77,7 @@ fn host() -> Host {
         state_get: Some(state_get),
         state_set: Some(state_set),
         history: Some(history),
-        preset_load: Some(preset_load),
+        presets: Some(presets),
         publish_event: Some(publish_event),
     })
     .expect("browser host")

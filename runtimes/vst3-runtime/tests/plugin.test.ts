@@ -24,7 +24,7 @@ import {
   type ParameterInfo,
   type Vst3Host,
 } from '@soundor/vst3-host';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
 
 import { classIds, parameterVstId } from '../src/descriptor';
 
@@ -34,6 +34,13 @@ const plugin = fileURLToPath(
     import.meta.url,
   ),
 );
+// The user's preset folder: a temporary one on Linux, where the plugin
+// takes the documents folder from XDG_DOCUMENTS_DIR, which hosts inherit.
+const documents = mkdtempSync(join(tmpdir(), 'soundor-documents-'));
+process.env['XDG_DOCUMENTS_DIR'] = documents;
+const presetFolder = join(documents, 'Soundor', 'Soundor VST3 Test', 'Presets');
+afterAll(() => rmSync(documents, { recursive: true, force: true }));
+
 // Linux needs an X server; macOS and Windows runners have a desktop.
 const display =
   process.platform !== 'linux' ||
@@ -121,7 +128,10 @@ function parameter(parameters: ParameterInfo[], id: string): ParameterInfo {
 function document(bytes: Uint8Array) {
   return JSON.parse(new TextDecoder().decode(bytes)) as {
     version: number;
+    kind?: string;
     schema?: number;
+    plugin?: { id: string; version: string };
+    preset?: unknown;
     parameters: Record<string, unknown>;
     state: Record<string, unknown>;
   };
@@ -600,6 +610,58 @@ describe('the VST3 test plugin', () => {
       expect(
         (await host.getParameter(parameterVstId('gain'))).plain,
       ).toBeCloseTo(0.5);
+      // The component saves the selection with the project, and a project
+      // that saved one keeps it, even a preset that is gone.
+      await expect
+        .poll(async () => document((await host.getState()).component).preset)
+        .toEqual({ source: 'factory', id: 'quiet', name: 'Quiet' });
+      const after = document((await host.getState()).component);
+      expect(after).toMatchObject({
+        version: 1,
+        kind: 'project',
+        plugin: { id: expect.any(String), version: expect.any(String) },
+      });
+      const gone = { source: 'user', id: 'gone', name: 'Mine' };
+      await host.setState({
+        component: new TextEncoder().encode(
+          JSON.stringify({ ...after, preset: gone }),
+        ),
+        controller: current.controller,
+      });
+      expect(document((await host.getState()).component).preset).toEqual(gone);
+    },
+  );
+
+  it.runIf(display && process.platform === 'linux')(
+    "saves the UI's user presets as files in the user's preset folder",
+    async () => {
+      const host = await open(true);
+      await host.openEditor();
+      // A restored label naming the save makes the UI save (src/main.ts).
+      const current = await host.getState();
+      const saved = document(current.component);
+      await host.setState({
+        component: new TextEncoder().encode(
+          JSON.stringify({
+            ...saved,
+            state: { ...saved.state, label: 'Save mine' },
+          }),
+        ),
+        controller: current.controller,
+      });
+      const file = join(presetFolder, 'Mine.preset.json');
+      await expect.poll(() => existsSync(file)).toBe(true);
+      expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({
+        version: 1,
+        kind: 'preset',
+        plugin: { id: 'dev.soundor.test.vst3' },
+        name: 'Mine',
+      });
+      // Selected, and saved with the project.
+      await expect
+        .poll(async () => document((await host.getState()).component).preset)
+        .toEqual({ source: 'user', id: 'Mine', name: 'Mine' });
+      rmSync(file);
     },
   );
 

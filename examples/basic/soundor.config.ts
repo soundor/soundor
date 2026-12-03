@@ -46,6 +46,7 @@ export default defineSoundorConfig({
         unit: 'dB',
       },
     },
-    state: { presetName: { type: 'string', default: 'Init' } },
+    // A note saved with the project, as hosts save the plugin's state.
+    state: { note: { type: 'string', default: '' } },
   },
 });

@@ -1,8 +1,10 @@
 import {
   cleanRestore,
   StateStore,
-  FactoryPresets,
+  Presets,
+  projectDocument,
   readSnapshot,
+  savedPresetSelection,
   restoreSnapshot,
   stateJson,
   type RestoreReport,
@@ -13,6 +15,7 @@ import {
 import type { WebManifest } from './manifest';
 import { publishParameter, type ParameterStore } from './parameters';
 import { pluginDatabase, transaction, result, STORES } from './persistence';
+import { browserPresetFiles } from './preset-files';
 import { report } from './report';
 
 /**
@@ -25,7 +28,7 @@ export type Migrate = (from: number, document: string) => string;
 export class ApplicationState {
   readonly store: StateStore;
   readonly ready: Promise<void>;
-  readonly presets: FactoryPresets;
+  readonly presets: Presets;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #saving = Promise.resolve();
   #hydrated = false;
@@ -44,12 +47,27 @@ export class ApplicationState {
       manifest.state ?? { fields: [], types: [] },
       parameters.history,
     );
-    this.presets = new FactoryPresets(
+    this.presets = new Presets(
       manifest.presets ?? [],
       parameters.list,
       this.store,
+      {
+        ...(manifest.presetParameters === undefined
+          ? {}
+          : { presetParameters: manifest.presetParameters }),
+        restorable: parameters.restorable,
+        files: browserPresetFiles(manifest.plugin.id),
+        plugin: {
+          id: manifest.plugin.id,
+          version: manifest.plugin.version ?? '0.1.0',
+        },
+        schemaVersion: manifest.schemaVersion ?? 1,
+        extension: manifest.userPresets?.extension ?? '.preset.json',
+        migrate: async (from, document) =>
+          (await this.migration?.())?.(from, document),
+      },
     );
-    this.ready = this.load();
+    this.ready = Promise.all([this.load(), this.presets.ready]).then(() => {});
     const changed = () => {
       if (!this.#hydrated) return;
       this.#preserved = undefined;
@@ -58,20 +76,33 @@ export class ApplicationState {
     for (const field of Object.values(this.store.fields))
       field.subscribe(changed);
     for (const parameter of parameters.list) parameter.subscribe(changed);
+    // Selecting a preset whose values the plugin already has changes no
+    // value, but the saved selection.
+    let selection = this.presets.saved();
+    this.presets.subscribe(() => {
+      const next = this.presets.saved();
+      if (next === selection) return;
+      selection = next;
+      changed();
+    });
   }
   /** The schema's version, which saved snapshots carry. */
   get schemaVersion(): number {
     return this.manifest.schemaVersion ?? 1;
   }
   snapshot(): SoundorSnapshot {
-    return {
-      version: 1,
+    return projectDocument({
       schema: this.schemaVersion,
+      plugin: {
+        id: this.manifest.plugin.id,
+        version: this.manifest.plugin.version ?? '0.1.0',
+      },
+      preset: this.presets.saved(),
       parameters: Object.fromEntries(
         this.parameters.list.map((p) => [p.id, p.get()]),
       ),
       state: this.store.snapshot(),
-    };
+    });
   }
   /**
    * Restores a saved document as far as it fits the plugin's declarations,
@@ -89,6 +120,7 @@ export class ApplicationState {
       { ...versions, currentVersion: this.schemaVersion },
     );
     this.#preserved = undefined;
+    this.presets.restoring(savedPresetSelection(snapshot.preset));
     this.#apply(restored.parameters, restored.state, restored.report);
     return restored.report;
   }

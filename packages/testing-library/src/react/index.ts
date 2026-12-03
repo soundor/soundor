@@ -23,6 +23,7 @@ import { createQueries, resolveNode, type NodeTarget } from '../queries';
 import {
   testParameters as rawTestParameters,
   testState as rawTestState,
+  testPresets as rawTestPresets,
   testHost as rawTestHost,
   testView as rawTestView,
   testEditor as rawTestEditor,
@@ -180,6 +181,11 @@ export const testParameters: typeof rawTestParameters = {
 };
 export const testState: typeof rawTestState = {
   restore: (document) => syncUpdate(() => rawTestState.restore(document)),
+};
+export const testPresets: typeof rawTestPresets = {
+  files: () => rawTestPresets.files(),
+  write: (id, text) => wrap(() => rawTestPresets.write(id, text)),
+  revealed: () => rawTestPresets.revealed(),
 };
 export const testHost: typeof rawTestHost = {
   set: (state) => syncUpdate(() => rawTestHost.set(state)),

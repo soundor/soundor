@@ -266,9 +266,33 @@ namespace soundor::vst3
                                         static_cast<std::size_t>(field.numberOr("dataOffset")),
                                         static_cast<std::size_t>(field.numberOr("maxLength")) });
 
+        if (const auto* scope = root.find("presetParameters"))
+            for (const auto& id : scope->asArray())
+            {
+                const auto index = out->indexOf(std::string_view(id.asString()));
+                if (! index)
+                    throw json::Error("presets carry an unknown parameter \"" + id.asString() + "\"");
+                out->presetParameters.push_back(*index);
+            }
+        else
+            for (std::size_t i = 0; i < out->parameters.size(); ++i)
+                if (out->parameters[i].info.access != parameters::Access::ReadOnly)
+                    out->presetParameters.push_back(i);
+        if (const auto* scope = root.find("presetState"))
+            for (const auto& field : scope->asArray())
+                out->presetState.push_back(field.asString());
+        if (const auto* files = root.find("userPresets"); files != nullptr && files->isObject())
+            out->presetExtension = files->stringOr("extension", ".preset.json");
+
         for (const auto& preset : root.at("presets").asArray())
         {
-            Preset parsed { preset.at("id").asString(), preset.stringOr("name"), {}, {} };
+            Preset parsed { preset.at("id").asString(), preset.stringOr("name"), {}, {}, "{}" };
+            if (const auto* metadata = preset.find("metadata"))
+            {
+                if (! metadata->isObject())
+                    throw json::Error("preset \"" + parsed.id + "\" has metadata that is not an object");
+                parsed.metadata = json::write(*metadata);
+            }
             for (const auto& [id, value] : preset.at("parameters").asObject())
             {
                 const auto index = out->indexOf(id);

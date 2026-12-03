@@ -150,6 +150,19 @@ const soundorConfigSchema = z.strictObject({
   runtimes: z.array(runtimeSchema),
   native: nativeSchema.optional(),
   presets: z.unknown().optional(),
+  userPresets: z
+    .object({
+      extension: z
+        .string()
+        .max(32)
+        .regex(
+          /^(\.[A-Za-z0-9_-]+)+$/,
+          "expected a file extension such as '.preset.json': dot-separated letters, digits, '_' and '-'",
+        )
+        .optional(),
+    })
+    .strict()
+    .optional(),
   signing: signingSchema.optional(),
   licenses: licensesSchema.optional(),
 });
@@ -506,6 +519,13 @@ function normalize(
       version: data.plugin.version,
     },
     midi: { ...data.midi },
+    ...(data.userPresets === undefined
+      ? {}
+      : {
+          userPresets: {
+            extension: data.userPresets.extension ?? '.preset.json',
+          },
+        }),
     ...(data.audio === undefined
       ? data.plugin.kind === 'midiEffect'
         ? { audio: { buses: {}, layouts: { midi: {} }, defaultLayout: 'midi' } }

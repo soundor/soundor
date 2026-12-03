@@ -99,7 +99,7 @@ export interface ShellOptions {
     Record<string, { readonly label: string }>
   >;
   readonly parameters: ParameterStore;
-  /** The factory presets, which the panel selects. */
+  /** The plugin's presets, which the panel selects. */
   readonly presets?: PresetCatalog;
   readonly audio: WebAudioHost;
 }
