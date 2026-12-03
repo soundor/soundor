@@ -317,7 +317,8 @@ saving returns it as it was until the first edit. The previous live values then 
 the failure is logged.
 
 Renaming a field creates a new field with its default, and the old value is
-ignored.
+ignored. What each kind of change does to saved state, and to automation,
+is in [Compatibility after release](/docs/compatibility).
 
 ### Restore reports
 

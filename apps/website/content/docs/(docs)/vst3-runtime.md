@@ -227,7 +227,8 @@ and rebuilds, and renaming the bundle keeps the plugin. They are the same on
 every platform, as hosts write them (`moduleinfo.json`), so a project made on
 one opens the plugin on another. Changing `plugin.id` makes another plugin. A parameter's VST3 id is a hash of its id in the config
 (as JUCE's VST3 wrapper derives it), so renaming a parameter's key breaks automation that
-hosts recorded for it.
+hosts recorded for it. What else a release may change is in
+[Compatibility after release](/docs/compatibility).
 
 **Installing.** Copy or link the bundle where hosts look, then rescan in the
 host:
