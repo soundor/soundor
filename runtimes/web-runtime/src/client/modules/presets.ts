@@ -5,4 +5,12 @@ export const presets = Object.freeze({
   load: service.load,
   getSnapshot: service.getSnapshot,
   subscribe: service.subscribe,
+  save: service.save,
+  overwrite: service.overwrite,
+  rename: service.rename,
+  delete: service.delete,
+  import: service.import,
+  export: service.export,
+  reveal: service.reveal,
+  refresh: service.refresh,
 });

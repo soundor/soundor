@@ -193,6 +193,11 @@ export interface EditorInit {
 export interface RuntimeOptions {
   /** Config-resolved factory snapshots, with state in wire form. */
   presets?: readonly import('@soundor/core/presets').FactoryPreset[];
+  /** The user's preset files: their extension, and the files there are at first (text by id). */
+  userPresets?: {
+    readonly extension?: string;
+    readonly files?: Readonly<Record<string, string>>;
+  };
   /** Explicit custom values; built-ins use development mode in tests. */
   env?: Readonly<Record<string, string | boolean | number>>;
   /** Persistent schema, supplied by the Vitest plugin. */

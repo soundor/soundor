@@ -136,6 +136,10 @@ namespace soundor::vst3
             parameterEditors.push_back(std::make_unique<ParameterEditor>(plugin, i, *this, stateHistory));
         factoryPresets = std::make_unique<Presets>(plugin, parameterEditors, *stateStore, stateHistory);
         factoryPresets->onSelectionChanged([this] { sendPreset(); });
+        // The user's preset files, in their documents.
+        if (auto folder = PresetFolder::forPlugin(plugin); ! folder.empty())
+            factoryPresets->useFolder(std::make_unique<PresetFolder>(std::move(folder), plugin.presetExtension),
+                                      stateSchema, migrateDocument);
         // Every state change, from any path, reaches the processor whole.
         for (std::size_t i = 0; i < stateSchema.size(); ++i)
             stateSubscriptions.push_back(

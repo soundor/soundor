@@ -10,13 +10,21 @@
 // document ("preset"), and setComponentState() hands it back to restored().
 // A document without one (older ones) selects the first factory preset its
 // values match, as every runtime does (@soundor/core's Presets).
+//
+// User presets are the files of a PresetFolder, read through
+// readPresetDocument() (migrated, and as far as they fit) and kept in
+// memory, so that loading one is synchronous like loading a factory preset.
+// Saving, renaming and deleting one writes the folder at once.
 
 #include "Descriptor.h"
 #include "ParameterHost.h"
+#include "PresetFolder.h"
 #include "State.h"
+#include "StateDocument.h"
 
 #include <soundor/history/StateHistory.h>
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -38,6 +46,13 @@ namespace soundor::vst3
     class Presets
     {
     public:
+        // A preset as a file.
+        struct Exported
+        {
+            std::string fileName;
+            std::string text;
+        };
+
         struct Selection
         {
             std::optional<PresetRef> selected;
@@ -72,6 +87,37 @@ namespace soundor::vst3
         void restored(const std::optional<std::string>& saved);
         // Called when the saved selection changes (not after a restore).
         void onSelectionChanged(std::function<void()> callback) { selectionChanged = std::move(callback); }
+        // The user's preset files, read now; without them (never called, or a
+        // null folder), there are no user presets.
+        void useFolder(std::unique_ptr<PresetFolder> folder, const StateSchema& schema, Migrate migrate = {});
+        [[nodiscard]] bool userPresets() const noexcept { return files != nullptr; }
+        [[nodiscard]] const PresetFolder* folder() const noexcept { return files.get(); }
+        // Reads the user's preset files again: what another instance saved,
+        // renamed or deleted.
+        void refresh();
+        // refresh(), when the folder changed, at most once a second.
+        void refreshIfDue();
+
+        // The user presets' operations: each throws std::invalid_argument for
+        // a bad request (an unknown or factory preset, an invalid name) and
+        // std::runtime_error when the folder cannot be written.
+        // Saves what presets carry as a new user preset, and selects it.
+        PresetRef save(std::string_view name, const std::optional<std::string>& metadata);
+        // Replaces a user preset's values with the current ones (and its name
+        // or metadata, when given), and selects it.
+        PresetRef overwrite(const PresetRef& preset, const std::optional<std::string>& name,
+                            const std::optional<std::string>& metadata);
+        PresetRef rename(const PresetRef& preset, std::string_view name);
+        // Selected, it stays selected, missing.
+        void remove(const PresetRef& preset);
+        // A preset file's text (another instance's export) as a user preset.
+        PresetRef import(std::string_view text);
+        [[nodiscard]] Exported exportPreset(const PresetRef& preset) const;
+        void reveal() const;
+
+        // A preset name as a file id (@soundor/core's presetFileId).
+        [[nodiscard]] static std::string fileId(std::string_view name);
+
         // A Rust controller's presets operation (SoundorPresetOperation):
         // its JSON result. Throws std::invalid_argument for a bad request.
         std::string operation(std::uint32_t which, std::string_view input);
@@ -81,7 +127,19 @@ namespace soundor::vst3
 
     private:
         struct SelectionField;
+        struct UserPreset
+        {
+            Preset preset;
+            std::string text;
+        };
         [[nodiscard]] const Preset* find(const PresetRef& preset) const;
+        [[nodiscard]] UserPreset& userPreset(const PresetRef& preset);
+        // Writes a user preset (replacing `previous`, renamed when its name
+        // changed) and puts it in the list.
+        PresetRef store(const UserPreset* previous, std::string_view name, const std::string& metadata,
+                        std::optional<std::string> text, bool select, const PresetDocument* values);
+        void selectPreset(const PresetRef& preset, const std::string& name);
+        void sortUser();
         [[nodiscard]] bool matches(const Preset& preset) const;
 
         const Plugin& definition;
@@ -91,5 +149,10 @@ namespace soundor::vst3
         std::unique_ptr<SelectionField> selection;
         std::function<void()> selectionChanged;
         std::uint64_t revision = 0;
+        std::unique_ptr<PresetFolder> files;
+        const StateSchema* schema = nullptr;
+        Migrate migrateDocument;
+        std::vector<UserPreset> user;
+        std::chrono::steady_clock::time_point checked;
     };
 } // namespace soundor::vst3

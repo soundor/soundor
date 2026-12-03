@@ -31,7 +31,7 @@ use std::task::{Context, Poll};
 use crate::error::{Error, panic_message};
 use crate::executor::{Executor, Task, TaskFuture};
 use crate::host::{HistoryAction, Host, Wake};
-use crate::json::StateValue;
+use crate::json::{Json, StateValue};
 use crate::plugin::{
     self, EventPublishers, NativeMethods, ParameterAccess, ResourcePublishers, ResourceSlots,
     StateAccess,
@@ -258,6 +258,51 @@ impl PresetsAccess<'_> {
     /// missing.
     pub fn selection(&self) -> Result<PresetSelection, Error> {
         crate::presets::parse_selection(&self.host.presets(PresetOperation::Selection, "")?)
+    }
+
+    /// Saves what presets carry as a new user preset named `name` (with
+    /// `metadata`, a JSON object, when given) and selects it. The list
+    /// changes at once; the file is written after the call returns. A name
+    /// another user preset has gets a number.
+    pub fn save(&self, name: &str, metadata: Option<&Json>) -> Result<PresetRef, Error> {
+        let mut request = String::from("{");
+        request.push_str(&crate::presets::details(Some(name), metadata)[1..]);
+        request.push('}');
+        crate::presets::parse_ref(&self.host.presets(PresetOperation::Save, &request)?)
+    }
+
+    /// Replaces a user preset's values with the current ones, and selects
+    /// it.
+    pub fn overwrite(&self, preset: &PresetRef) -> Result<PresetRef, Error> {
+        crate::presets::parse_ref(&self.host.presets(
+            PresetOperation::Overwrite,
+            &crate::presets::ref_request(preset, ""),
+        )?)
+    }
+
+    /// Renames a user preset; its new ref.
+    pub fn rename(&self, preset: &PresetRef, name: &str) -> Result<PresetRef, Error> {
+        crate::presets::parse_ref(&self.host.presets(
+            PresetOperation::Rename,
+            &crate::presets::ref_request(preset, &crate::presets::details(Some(name), None)),
+        )?)
+    }
+
+    /// Deletes a user preset. Selected, it stays selected, missing.
+    pub fn delete(&self, preset: &PresetRef) -> Result<(), Error> {
+        self.host.presets(
+            PresetOperation::Delete,
+            &crate::presets::ref_request(preset, ""),
+        )?;
+        Ok(())
+    }
+
+    /// A preset's file text, as user preset files hold it.
+    pub fn export(&self, preset: &PresetRef) -> Result<String, Error> {
+        crate::presets::parse_string(&self.host.presets(
+            PresetOperation::Export,
+            &crate::presets::ref_request(preset, ""),
+        )?)
     }
 }
 

@@ -307,6 +307,50 @@ fn the_services_are_the_runtimes() {
 }
 
 #[test]
+fn user_presets_are_saved_renamed_and_deleted_through_the_runtime() {
+    use soundor::PresetRef;
+    let controller = TestController::<PluginController>::new();
+    controller.task(|ctx| {
+        let mine = ctx.presets.save("Mine", None).unwrap();
+        assert_eq!(mine, PresetRef::user("Mine"));
+        assert_eq!(
+            ctx.presets.save("mine", None).unwrap(),
+            PresetRef::user("mine 2")
+        );
+        assert_eq!(
+            ctx.presets.selection().unwrap().selected,
+            Some(PresetRef::user("mine 2"))
+        );
+        let list = ctx.presets.list().unwrap();
+        assert_eq!(list.len(), 3);
+        assert_eq!(list[1].name, "Mine");
+        let ours = ctx.presets.rename(&mine, "Ours").unwrap();
+        assert_eq!(ours, PresetRef::user("Ours"));
+        assert_eq!(ctx.presets.overwrite(&ours).unwrap(), ours);
+        assert!(
+            ctx.presets
+                .export(&ours)
+                .unwrap()
+                .contains("\"name\":\"Ours\"")
+        );
+        ctx.presets.delete(&ours).unwrap();
+        assert!(ctx.presets.selection().unwrap().missing);
+        assert!(
+            ctx.presets
+                .delete(&PresetRef::factory("warm"))
+                .unwrap_err()
+                .message()
+                .contains("read-only")
+        );
+        assert!(ctx.presets.rename(&ours, "X").is_err());
+    });
+    assert_eq!(
+        controller.host().user_presets(),
+        [("mine 2".to_owned(), "mine 2".to_owned())]
+    );
+}
+
+#[test]
 fn plugin_instances_have_stores_of_their_own() {
     let first = TestController::<PluginController>::new();
     let second = TestController::<PluginController>::new();

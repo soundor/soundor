@@ -492,6 +492,7 @@ namespace soundor::vst3::modules
         jsi::Value presetList(ContextState& ctx)
         {
             auto& view = presetsBinding(ctx);
+            view.service.refreshIfDue();
             const auto revision = view.service.listRevision();
             if (bind::retainedValue(ctx, &view.listKey) == nullptr || revision != view.cachedList)
             {
@@ -527,6 +528,78 @@ namespace soundor::vst3::modules
                 view.cached = next;
             }
             return { ctx.rt, *bind::retainedValue(ctx, &view.snapshotKey) };
+        }
+
+        // `work`'s result as a settled promise: resolved with its value, or
+        // rejected with a TypeError (std::invalid_argument) or an Error.
+        template <typename Work>
+        jsi::Value settled(ContextState& ctx, Work&& work)
+        {
+            auto promise = ctx.rt.global().getPropertyAsObject(ctx.rt, "Promise");
+            const auto reject = [&](const char* type, const std::string& message)
+            {
+                auto error = ctx.rt.global()
+                                 .getPropertyAsFunction(ctx.rt, type)
+                                 .callAsConstructor(ctx.rt, bind::write(ctx, message));
+                return promise.getPropertyAsFunction(ctx.rt, "reject").callWithThis(ctx.rt, promise, error);
+            };
+            try
+            {
+                jsi::Value value = work();
+                return promise.getPropertyAsFunction(ctx.rt, "resolve").callWithThis(ctx.rt, promise, value);
+            }
+            catch (const jsi::JSError& error)
+            {
+                return promise.getPropertyAsFunction(ctx.rt, "reject")
+                    .callWithThis(ctx.rt, promise, jsi::Value(ctx.rt, error.value()));
+            }
+            catch (const std::invalid_argument& error)
+            {
+                return reject("TypeError", error.what());
+            }
+            catch (const std::exception& error)
+            {
+                return reject("Error", error.what());
+            }
+        }
+
+        jsi::Value refValue(ContextState& ctx, const PresetRef& ref)
+        {
+            bind::ObjectBuilder object(ctx);
+            object.set("source", bind::write(ctx, ref.source));
+            object.set("id", bind::write(ctx, ref.id));
+            return freeze(ctx, object.release());
+        }
+
+        std::string stringArgument(ContextState& ctx, const jsi::Value& value, const char* message)
+        {
+            if (! value.isString())
+                throw std::invalid_argument(message);
+            return value.getString(ctx.rt).utf8(ctx.rt);
+        }
+
+        // An optional `{ name?, metadata? }` argument: metadata as JSON text.
+        std::pair<std::optional<std::string>, std::optional<std::string>>
+        detailsArgument(ContextState& ctx, const jsi::Value* args, std::size_t count, std::size_t index)
+        {
+            if (index >= count || args[index].isUndefined())
+                return {};
+            const auto& value = args[index];
+            if (! value.isObject())
+                throw std::invalid_argument("expected preset details: { name?, metadata? }");
+            const auto object = value.getObject(ctx.rt);
+            std::pair<std::optional<std::string>, std::optional<std::string>> out;
+            const auto name = object.getProperty(ctx.rt, "name");
+            if (! name.isUndefined())
+                out.first = stringArgument(ctx, name, "A preset name is a nonempty string");
+            const auto metadata = object.getProperty(ctx.rt, "metadata");
+            if (! metadata.isUndefined())
+            {
+                auto json = ctx.rt.global().getPropertyAsObject(ctx.rt, "JSON");
+                const auto text = json.getPropertyAsFunction(ctx.rt, "stringify").callWithThis(ctx.rt, json, metadata);
+                out.second = text.isString() ? text.getString(ctx.rt).utf8(ctx.rt) : std::string("null");
+            }
+            return out;
         }
 
         // A preset ref argument: { source: 'factory' | 'user', id }.
@@ -688,6 +761,97 @@ namespace soundor::vst3::modules
                                               });
                                       });
                               }));
+                  // The user presets' operations, which settle at once: the
+                  // folder is written before they return.
+                  const auto async = [&](const char* name, std::size_t arity, auto work)
+                  {
+                      api.set(name, bind::closure(ctx, name, static_cast<unsigned>(arity),
+                                                  [work](ContextState& c, const jsi::Value&, const jsi::Value* args,
+                                                         std::size_t count) {
+                                                      return settled(
+                                                          c, [&]() -> jsi::Value
+                                                          { return work(c, presetsBinding(c).service, args, count); });
+                                                  }));
+                  };
+                  async("save", 1,
+                        [](ContextState& c, Presets& service, const jsi::Value* args, std::size_t count) -> jsi::Value
+                        {
+                            const auto [name, metadata] = detailsArgument(c, args, count, 0);
+                            return refValue(c, service.save(name.value_or(std::string()), metadata));
+                        });
+                  async("overwrite", 2,
+                        [](ContextState& c, Presets& service, const jsi::Value* args, std::size_t count) -> jsi::Value
+                        {
+                            if (count < 1)
+                                throw std::invalid_argument("overwrite expects a preset ref");
+                            const auto ref = presetRefArgument(c, args[0]);
+                            const auto [name, metadata] = detailsArgument(c, args, count, 1);
+                            return refValue(c, service.overwrite(ref, name, metadata));
+                        });
+                  async("rename", 2,
+                        [](ContextState& c, Presets& service, const jsi::Value* args, std::size_t count) -> jsi::Value
+                        {
+                            if (count < 2)
+                                throw std::invalid_argument("rename expects a preset ref and a name");
+                            const auto ref = presetRefArgument(c, args[0]);
+                            return refValue(
+                                c,
+                                service.rename(ref, stringArgument(c, args[1], "A preset name is a nonempty string")));
+                        });
+                  async("delete", 1,
+                        [](ContextState& c, Presets& service, const jsi::Value* args, std::size_t count) -> jsi::Value
+                        {
+                            if (count < 1)
+                                throw std::invalid_argument("delete expects a preset ref");
+                            service.remove(presetRefArgument(c, args[0]));
+                            return jsi::Value::undefined();
+                        });
+                  async("import", 1,
+                        [](ContextState& c, Presets& service, const jsi::Value* args, std::size_t count) -> jsi::Value
+                        {
+                            if (count < 1)
+                                throw std::invalid_argument("import expects a preset file's text");
+                            return refValue(
+                                c, service.import(stringArgument(c, args[0], "import expects a preset file's text")));
+                        });
+                  async("reveal", 0,
+                        [](ContextState&, Presets& service, const jsi::Value*, std::size_t) -> jsi::Value
+                        {
+                            service.reveal();
+                            return jsi::Value::undefined();
+                        });
+                  async("refresh", 0,
+                        [](ContextState&, Presets& service, const jsi::Value*, std::size_t) -> jsi::Value
+                        {
+                            service.refresh();
+                            return jsi::Value::undefined();
+                        });
+                  api.set("export",
+                          bind::closure(
+                              ctx, "export", 1,
+                              [](ContextState& c, const jsi::Value&, const jsi::Value* args, std::size_t count)
+                              {
+                                  return bind::invoke(c, "presets.export",
+                                                      [&]() -> jsi::Value
+                                                      {
+                                                          if (count != 1)
+                                                              bind::throwTypeError(c, "export expects a preset ref");
+                                                          const auto ref = presetRefArgument(c, args[0]);
+                                                          Presets::Exported exported;
+                                                          try
+                                                          {
+                                                              exported = presetsBinding(c).service.exportPreset(ref);
+                                                          }
+                                                          catch (const std::invalid_argument& error)
+                                                          {
+                                                              bind::throwTypeError(c, error.what());
+                                                          }
+                                                          bind::ObjectBuilder object(c);
+                                                          object.set("fileName", bind::write(c, exported.fileName));
+                                                          object.set("text", bind::write(c, exported.text));
+                                                          return freeze(c, object.release());
+                                                      });
+                              }));
                   api.set("getSnapshot",
                           bind::closure(ctx, "getSnapshot", 0,
                                         [](ContextState& c, const jsi::Value&, const jsi::Value*, std::size_t count)
@@ -734,9 +898,12 @@ namespace soundor::vst3::modules
     {
         auto& ctx = js::stateOf(context);
         auto* view = bind::contextData<PresetsBinding>(ctx, &presetsKey);
-        if (view == nullptr || ctx.halted()
-            || std::none_of(view->listeners.begin(), view->listeners.end(),
-                            [](const PresetListener& listener) { return listener.active; }))
+        if (view == nullptr || ctx.halted())
+            return;
+        // What another instance saved, renamed or deleted.
+        view->service.refreshIfDue();
+        if (std::none_of(view->listeners.begin(), view->listeners.end(),
+                         [](const PresetListener& listener) { return listener.active; }))
             return;
         auto next = view->service.snapshot();
         const auto list = view->service.listRevision();

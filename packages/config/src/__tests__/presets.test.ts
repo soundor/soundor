@@ -249,3 +249,18 @@ it('checks a factory preset against an array field’s maxLength', () => {
     }),
   ).toThrow('Invalid Soundor config');
 });
+
+it("takes the user preset files' extension, .preset.json by default", () => {
+  expect(resolveConfig(base).userPresets).toBeUndefined();
+  expect(resolveConfig({ ...base, userPresets: {} }).userPresets).toEqual({
+    extension: '.preset.json',
+  });
+  expect(
+    resolveConfig({ ...base, userPresets: { extension: '.prism' } })
+      .userPresets,
+  ).toEqual({ extension: '.prism' });
+  expect(
+    issues({ ...base, userPresets: { extension: 'prism' } })[0]!.path,
+  ).toBe('userPresets.extension');
+  expect(issues({ ...base, userPresets: { folder: 'x' } })).not.toEqual([]);
+});

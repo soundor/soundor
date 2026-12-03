@@ -8,6 +8,7 @@
 #include "Descriptor.h"
 #include "Expression.h"
 #include "ParameterHost.h"
+#include "PresetFolder.h"
 #include "Presets.h"
 #include "State.h"
 #include "StateDocument.h"
@@ -20,10 +21,12 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <limits>
 #include <map>
 #include <optional>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -515,4 +518,109 @@ TEST_CASE("documents: the saved selection, the plugin and the kind")
     CHECK_THROWS_AS(static_cast<void>(readStateDocument(*plugin, schema, R"({"version":1,"kind":"bank"})")),
                     std::invalid_argument);
     CHECK_NOTHROW(static_cast<void>(readStateDocument(*plugin, schema, R"({"version":1,"kind":"project"})")));
+}
+
+TEST_CASE("user presets: files in a folder, saved, renamed, deleted, imported and read again")
+{
+    const auto plugin = parseDescriptor(descriptor());
+    const StateSchema schema(*plugin);
+    soundor::history::StateHistory history;
+    StateStore store(history);
+    for (std::size_t i = 0; i < schema.size(); ++i)
+        store.initialize(schema.field(i).name, schema.field(i).defaultJson, [](const std::string&) {});
+    Values values(*plugin);
+    std::vector<std::unique_ptr<ParameterEditor>> editors;
+    for (std::size_t i = 0; i < plugin->parameters.size(); ++i)
+        editors.push_back(std::make_unique<ParameterEditor>(*plugin, i, values, history));
+    Presets presets(*plugin, editors, store, history);
+    const auto directory =
+        std::filesystem::temp_directory_path() / ("soundor-presets-" + std::to_string(std::random_device {}()));
+    presets.useFolder(std::make_unique<PresetFolder>(directory, ".tone"), schema);
+    const auto file = [&](const std::string& id) { return readFile((directory / (id + ".tone")).string().c_str()); };
+
+    // File ids, as @soundor/core's presetFileId makes them.
+    CHECK(Presets::fileId("A/B: test") == "A-B- test");
+    CHECK(Presets::fileId("con") == "con-");
+    CHECK(Presets::fileId("...") == "Preset");
+    CHECK(Presets::fileId("  Warm.  ") == "Warm");
+
+    // Saved: what presets carry, stamped, and selected.
+    values.plains[0] = 1.5;
+    const auto warm = presets.save("Warm", std::string(R"({"author":"Me"})"));
+    CHECK(warm == PresetRef { "user", "Warm" });
+    const auto saved = json::parse(file("Warm"));
+    CHECK(saved.at("kind").asString() == "preset");
+    CHECK(saved.at("plugin").at("id").asString() == "dev.soundor.test.native");
+    CHECK(saved.at("name").asString() == "Warm");
+    CHECK(saved.at("metadata").at("author").asString() == "Me");
+    CHECK(saved.at("parameters").at("gain").asNumber() == 1.5);
+    CHECK(presets.snapshot().selected == std::optional<PresetRef>(warm));
+    CHECK(presets.listJson().find(R"({"ref":{"source":"user","id":"Warm"},"name":"Warm","metadata":{"author":"Me"}})")
+          != std::string::npos);
+    CHECK(presets.save("warm", std::nullopt) == PresetRef { "user", "warm 2" });
+    CHECK(presets.snapshot().name == "warm 2");
+    CHECK_THROWS_AS(static_cast<void>(presets.save("  ", std::nullopt)), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(presets.save("X", std::string("[]"))), std::invalid_argument);
+
+    // Loaded, modified, overwritten.
+    presets.load(warm);
+    editors[0]->set(0.5);
+    CHECK(presets.snapshot().modified);
+    CHECK(presets.overwrite(warm, std::nullopt, std::nullopt) == warm);
+    CHECK_FALSE(presets.snapshot().modified);
+    CHECK(json::parse(file("Warm")).at("metadata").at("author").asString() == "Me");
+
+    // Renamed, the selection follows; deleted, it stays, missing.
+    const auto hot = presets.rename(warm, "Hot");
+    CHECK(hot == PresetRef { "user", "Hot" });
+    CHECK_FALSE(std::filesystem::exists(directory / "Warm.tone"));
+    CHECK(presets.snapshot().selected == std::optional<PresetRef>(hot));
+    presets.remove(hot);
+    CHECK_FALSE(std::filesystem::exists(directory / "Hot.tone"));
+    CHECK(presets.snapshot().missing);
+    CHECK(presets.snapshot().name == "Hot");
+    CHECK_THROWS_AS(presets.remove({ "factory", "up" }), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(presets.rename({ "user", "nope" }, "X")), std::invalid_argument);
+
+    // Exported and imported; another plugin's, and a project, refused.
+    const auto exported = presets.exportPreset({ "factory", "up" });
+    CHECK(exported.fileName == "Up.tone");
+    CHECK(presets.import(exported.text) == PresetRef { "user", "Up" });
+    CHECK(json::parse(presets.exportPreset({ "user", "Up" }).text).at("name").asString() == "Up");
+    std::string foreign = exported.text;
+    foreign.replace(foreign.find("dev.soundor.test.native"), 23, "other");
+    CHECK_THROWS_AS(static_cast<void>(presets.import(foreign)), std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(presets.import(R"({"version":1,"kind":"project"})")), std::invalid_argument);
+
+    // Another instance's file, as far as it fits, and its name.
+    {
+        std::ofstream out(directory / "Other.tone");
+        out << R"({"version":1,"kind":"preset","plugin":{"id":"dev.soundor.test.native","version":"0"},"name":"Before","parameters":{"gain":9}})";
+    }
+    {
+        std::ofstream out(directory / "Broken.tone");
+        out << "{";
+    }
+    presets.refresh();
+    const auto list = json::parse(presets.listJson());
+    std::vector<std::string> names;
+    for (const auto& item : list.asArray())
+        names.push_back(item.at("name").asString());
+    CHECK(names == std::vector<std::string> { "Up", "Other", "Up", "warm 2" });
+    presets.load({ "user", "Other" });
+    CHECK(values.plains[0] == 2);
+
+    // The Rust controller's operations.
+    CHECK(presets.operation(SOUNDOR_PRESETS_SAVE, R"({"name":"Rusty"})") == R"({"source":"user","id":"Rusty"})");
+    CHECK(presets.operation(SOUNDOR_PRESETS_RENAME, R"({"source":"user","id":"Rusty","name":"Iron"})")
+          == R"({"source":"user","id":"Iron"})");
+    CHECK(json::parse(
+              json::parse(presets.operation(SOUNDOR_PRESETS_EXPORT, R"({"source":"user","id":"Iron"})")).asString())
+              .at("name")
+              .asString()
+          == "Iron");
+    CHECK(presets.operation(SOUNDOR_PRESETS_DELETE, R"({"source":"user","id":"Iron"})").empty());
+    CHECK_THROWS_AS(static_cast<void>(presets.operation(SOUNDOR_PRESETS_DELETE, R"({"source":"factory","id":"up"})")),
+                    std::invalid_argument);
+    std::filesystem::remove_all(directory);
 }

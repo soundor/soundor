@@ -11,7 +11,7 @@ import { state } from 'soundor:state';
 import { Button } from '../ui/button';
 import { text } from '../ui/theme';
 
-/** A button per preset, what is selected, and the saved note. */
+/** A button per preset, one saving a user preset, what is selected, and the saved note. */
 export function PresetRow() {
   const selection = usePresetSelection(presets);
   const note = useStateValue(state.note);
@@ -24,6 +24,10 @@ export function PresetRow() {
           onPress={() => presets.load(preset.ref)}
         />
       ))}
+      <Button
+        label="Save preset"
+        onPress={() => void presets.save({ name: 'Mine' })}
+      />
       <Text debugId="preset.current" style={text.muted}>
         {selection.name === null
           ? 'Custom'

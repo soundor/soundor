@@ -81,6 +81,26 @@ test('the Rust controller answers, and the processor streams what it plays', asy
   );
 });
 
+test('saves a user preset, which the next page lists and loads', async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+  await openPlugin(page);
+  await page.getByRole('button', { name: 'Save preset', exact: true }).click();
+  await expect(byDebugId(page, 'preset.current')).toHaveText('Mine');
+  // The page saves its state 100 ms after the last change.
+  await page.waitForTimeout(500);
+  await page.reload();
+  await page
+    .getByRole('button', { name: 'Host settings', exact: true })
+    .click();
+  const preset = page.getByLabel('Preset', { exact: true });
+  // Saved with the page's state, and listed from IndexedDB.
+  await expect(preset).toHaveValue('user:Mine');
+  await expect(preset.locator('option:checked')).toHaveText('Mine (user)');
+  expect(errors).toEqual([]);
+});
+
 test("the host's preset selector loads a factory preset and follows the plugin's", async ({
   page,
 }) => {

@@ -163,6 +163,11 @@ namespace soundor::vst3
         std::vector<AudioField> audioState;
         std::size_t audioStateSize = 0;
         std::vector<Preset> presets;
+        // What presets carry: parameters by index, state fields by name.
+        std::vector<std::size_t> presetParameters;
+        std::vector<std::string> presetState;
+        // The user's preset files' extension (".preset.json").
+        std::string presetExtension = ".preset.json";
         std::vector<Stream> streams;
         std::vector<std::string> events;
         processor::RustContract contract;

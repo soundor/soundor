@@ -47,6 +47,8 @@ struct Services {
     history: Vec<HistoryAction>,
     presets: Vec<PresetRef>,
     selected: Option<PresetRef>,
+    // User presets: id and name.
+    user: Vec<(String, String)>,
 }
 
 /// A runtime's services for a controller under test: the parameters (at
@@ -117,6 +119,12 @@ impl TestHost {
     /// The History actions the controller took, in order.
     pub fn history_actions(&self) -> Vec<HistoryAction> {
         self.services().history.clone()
+    }
+
+    /// The user presets the controller saved (and did not delete): each
+    /// one's id and name, in the order saved.
+    pub fn user_presets(&self) -> Vec<(String, String)> {
+        self.services().user.clone()
     }
 
     /// The presets the controller loaded, in order.
@@ -316,8 +324,8 @@ unsafe extern "C" fn history(user: *mut c_void, action: u32) -> i32 {
     }
 }
 
-// The factory presets: loads are recorded and select the preset, without
-// writing its values.
+// The presets: loads are recorded and select the preset, without writing
+// its values; user presets are kept by name, without files.
 unsafe extern "C" fn presets(
     user: *mut c_void,
     operation: u32,
@@ -328,68 +336,177 @@ unsafe extern "C" fn presets(
     // SAFETY: as `state_set`.
     let (host, input) = unsafe { (host(user), std::slice::from_raw_parts(input, length)) };
     let input = String::from_utf8_lossy(input).into_owned();
-    let name = |preset: &PresetRef| {
-        PRESETS
+    match preset_operation(&mut host.services(), operation, &input) {
+        Ok(answer) => {
+            out.send(answer.as_bytes());
+            0
+        }
+        Err(error) => {
+            out.send(error.as_bytes());
+            1
+        }
+    }
+}
+
+fn preset_operation(
+    services: &mut Services,
+    operation: u32,
+    input: &str,
+) -> Result<String, String> {
+    use crate::json::{self, Json};
+    let request = || json::parse(input).map_err(|error| error.0);
+    let preset =
+        || request().and_then(|value| PresetRef::from_json(&value).map_err(|error| error.0));
+    let name_of = |value: &Json| match value {
+        Json::Object(members) => match json::member(members, "name") {
+            Ok(Json::String(name)) if !name.trim().is_empty() => Ok(name.trim().to_owned()),
+            _ => Err("A preset name is a nonempty string".to_owned()),
+        },
+        _ => Err("expected a request object".to_owned()),
+    };
+    let name = |services: &Services, preset: &PresetRef| match preset.source {
+        PresetSource::Factory => PRESETS
             .iter()
-            .find(|(id, _, _)| preset.source == PresetSource::Factory && *id == preset.id)
-            .map(|(_, name, _)| *name)
+            .find(|(id, _, _)| *id == preset.id)
+            .map(|(_, name, _)| (*name).to_owned()),
+        PresetSource::User => services
+            .user
+            .iter()
+            .find(|(id, _)| *id == preset.id)
+            .map(|(_, name)| name.clone()),
+    };
+    let unique = |services: &Services, wanted: &str, except: Option<&str>| {
+        let taken = |id: &str| {
+            services
+                .user
+                .iter()
+                .any(|(other, _)| Some(other.as_str()) != except && other.eq_ignore_ascii_case(id))
+        };
+        let mut id = wanted.to_owned();
+        let mut n = 2;
+        while taken(&id) {
+            id = format!("{wanted} {n}");
+            n += 1;
+        }
+        id
+    };
+    let user_preset = |services: &Services, preset: &PresetRef| {
+        if preset.source == PresetSource::Factory {
+            return Err(format!("The factory preset '{}' is read-only", preset.id));
+        }
+        if name(services, preset).is_none() {
+            return Err(format!("Unknown user preset '{}'", preset.id));
+        }
+        Ok(())
     };
     match operation {
         0 => {
-            let mut json = String::from("[");
-            for (index, (id, name, metadata)) in PRESETS.iter().enumerate() {
-                if index > 0 {
-                    json.push(',');
+            let mut answer = String::from("[");
+            let mut first = true;
+            let mut entry = |preset: PresetRef, name: &str, metadata: &str| {
+                if !first {
+                    answer.push(',');
                 }
-                json.push_str("{\"ref\":");
-                json.push_str(&PresetRef::factory(*id).to_json());
-                json.push_str(",\"name\":");
-                crate::json::write_string(name, &mut json);
-                json.push_str(",\"metadata\":");
-                json.push_str(metadata);
-                json.push('}');
+                first = false;
+                answer.push_str("{\"ref\":");
+                answer.push_str(&preset.to_json());
+                answer.push_str(",\"name\":");
+                json::write_string(name, &mut answer);
+                answer.push_str(",\"metadata\":");
+                answer.push_str(metadata);
+                answer.push('}');
+            };
+            for (id, name, metadata) in PRESETS {
+                entry(PresetRef::factory(*id), name, metadata);
             }
-            json.push(']');
-            out.send(json.as_bytes());
-            0
+            for (id, name) in &services.user {
+                entry(PresetRef::user(id.clone()), name, "{}");
+            }
+            answer.push(']');
+            Ok(answer)
         }
         1 => {
-            let preset =
-                match crate::json::parse(&input).and_then(|value| PresetRef::from_json(&value)) {
-                    Ok(preset) => preset,
-                    Err(error) => {
-                        out.send(error.0.as_bytes());
-                        return 1;
-                    }
-                };
-            if name(&preset).is_none() {
-                out.send(format!("Unknown preset '{}'", preset.id).as_bytes());
-                return 1;
+            let preset = preset()?;
+            if name(services, &preset).is_none() {
+                return Err(format!("Unknown preset '{}'", preset.id));
             }
-            let mut services = host.services();
             services.presets.push(preset.clone());
             services.selected = Some(preset);
-            0
+            Ok(String::new())
         }
         2 => {
-            let selected = host.services().selected.clone();
-            let mut json = String::from("{\"selected\":");
-            match &selected {
+            let mut answer = String::from("{\"selected\":");
+            match &services.selected {
                 Some(preset) => {
-                    json.push_str(&preset.to_json());
-                    json.push_str(",\"name\":");
-                    crate::json::write_string(name(preset).unwrap_or_default(), &mut json);
+                    let found = name(services, preset);
+                    answer.push_str(&preset.to_json());
+                    answer.push_str(",\"name\":");
+                    json::write_string(found.as_deref().unwrap_or_default(), &mut answer);
+                    answer.push_str(",\"modified\":false,\"missing\":");
+                    answer.push_str(if found.is_some() { "false" } else { "true" });
                 }
-                None => json.push_str("null,\"name\":null"),
+                None => answer.push_str("null,\"name\":null,\"modified\":false,\"missing\":false"),
             }
-            json.push_str(",\"modified\":false,\"missing\":false}");
-            out.send(json.as_bytes());
-            0
+            answer.push('}');
+            Ok(answer)
         }
-        _ => {
-            out.send(b"Unknown presets operation");
-            1
+        3 => {
+            let wanted = name_of(&request()?)?;
+            let id = unique(services, &wanted, None);
+            services.user.push((id.clone(), id.clone()));
+            let preset = PresetRef::user(id);
+            services.selected = Some(preset.clone());
+            Ok(preset.to_json())
         }
+        4 => {
+            let preset = preset()?;
+            user_preset(services, &preset)?;
+            services.selected = Some(preset.clone());
+            Ok(preset.to_json())
+        }
+        5 => {
+            let preset = preset()?;
+            user_preset(services, &preset)?;
+            let wanted = name_of(&request()?)?;
+            let id = unique(services, &wanted, Some(&preset.id));
+            for entry in &mut services.user {
+                if entry.0 == preset.id {
+                    *entry = (id.clone(), id.clone());
+                }
+            }
+            let renamed = PresetRef::user(id);
+            if services.selected.as_ref() == Some(&preset) {
+                services.selected = Some(renamed.clone());
+            }
+            Ok(renamed.to_json())
+        }
+        6 => {
+            let preset = preset()?;
+            user_preset(services, &preset)?;
+            services.user.retain(|(id, _)| *id != preset.id);
+            Ok(String::new())
+        }
+        7 => {
+            let preset = preset()?;
+            let found = name(services, &preset).ok_or_else(|| {
+                format!(
+                    "Unknown {} preset '{}'",
+                    if preset.source == PresetSource::User {
+                        "user"
+                    } else {
+                        "factory"
+                    },
+                    preset.id
+                )
+            })?;
+            let mut document = String::from("{\"version\":1,\"kind\":\"preset\",\"name\":");
+            json::write_string(&found, &mut document);
+            document.push('}');
+            let mut answer = String::new();
+            json::write_string(&document, &mut answer);
+            Ok(answer)
+        }
+        _ => Err("Unknown presets operation".to_owned()),
     }
 }
 

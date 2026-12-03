@@ -81,6 +81,31 @@ namespace soundor::vst3
     // JSON, not an object, an unknown version or schema, over the size limit).
     [[nodiscard]] StateDocument readStateDocument(const Plugin& plugin, const StateSchema& schema,
                                                   std::string_view text, const Migrate& migrate = {});
+    // One of the plugin's preset files ("kind":"preset"), read as far as it
+    // fits: only what presets carry (Plugin::presetParameters and
+    // presetState), with its name and metadata.
+    struct PresetDocument
+    {
+        std::optional<std::string> name;
+        // A JSON object, as text.
+        std::string metadata = "{}";
+        // Plain values by parameter index.
+        std::vector<std::pair<std::size_t, double>> parameters;
+        // Canonical JSON by state field name.
+        std::map<std::string, std::string> state;
+    };
+
+    // Throws std::invalid_argument when `text` is not a preset file of this
+    // plugin (another plugin's, a project, not a Soundor document).
+    [[nodiscard]] PresetDocument readPresetDocument(const Plugin& plugin, const StateSchema& schema,
+                                                    std::string_view text, const Migrate& migrate = {});
+    // `state` holds the fields presets carry, as canonical JSON; `metadata`
+    // a JSON object as text.
+    [[nodiscard]] std::string writePresetDocument(const Plugin& plugin, const StateSchema& schema,
+                                                  std::string_view name, std::string_view metadata,
+                                                  std::span<const std::pair<std::size_t, double>> parameters,
+                                                  const std::map<std::string, std::string>& state);
+
     // A document's "preset" member as the selection's canonical JSON
     // ("null" for none), or nullopt when it is not one this version reads.
     [[nodiscard]] std::optional<std::string> savedPresetSelection(const json::Value& value);

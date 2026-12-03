@@ -1,4 +1,4 @@
-/** The plugin's presets: the config's factory presets, in every runtime. */
+/** The plugin's presets: the config's factory presets and the user's, in every runtime. */
 declare module 'soundor:presets' {
   /** Where a preset comes from: the config (`factory`) or the user's files (`user`). */
   export type PresetSource = 'factory' | 'user';
@@ -23,6 +23,19 @@ declare module 'soundor:presets' {
     /** The selected preset is not in the list any more; the values are still the instance's own. */
     readonly missing: boolean;
   }
+  /** What `save()` and `overwrite()` take. */
+  export interface PresetDetails {
+    readonly name?: string;
+    /** The plugin's own information about the preset: a JSON object of at most 16 KiB. */
+    readonly metadata?: Readonly<Record<string, unknown>>;
+  }
+  /** A preset as a file. */
+  export interface PresetExport {
+    /** The preset's name, made a file name, with the plugin's extension (`userPresets.extension`). */
+    readonly fileName: string;
+    /** The file's text: UTF-8 JSON, the same in every runtime. */
+    readonly text: string;
+  }
   export interface Presets {
     /** Every preset, factory ones first; frozen, the same array until the list changes. */
     list(): readonly Preset[];
@@ -38,6 +51,38 @@ declare module 'soundor:presets' {
     getSnapshot(): PresetSelection;
     /** Subscribe to changes of the selection or the list; does not call immediately. */
     subscribe(listener: () => void): () => void;
+    /**
+     * Saves what presets carry, with a name and metadata, as a new user
+     * preset, and selects it. A name another user preset has gets a number
+     * ("Warm 2"). Resolves with its ref once it is written.
+     */
+    save(
+      details: PresetDetails & { readonly name: string },
+    ): Promise<PresetRef>;
+    /**
+     * Replaces a user preset's values with the current ones, and its name
+     * or metadata when given, and selects it. Resolves with its ref (a new
+     * one when the name changed).
+     */
+    overwrite(ref: PresetRef, details?: PresetDetails): Promise<PresetRef>;
+    /** Renames a user preset; resolves with its new ref. */
+    rename(ref: PresetRef, name: string): Promise<PresetRef>;
+    /** Deletes a user preset. Selected, it stays selected, `missing`. */
+    delete(ref: PresetRef): Promise<void>;
+    /**
+     * Adds a preset file's text (`export()`'s, from any instance or runtime)
+     * as a user preset; rejects another plugin's, and what is not a preset.
+     */
+    import(text: string): Promise<PresetRef>;
+    /** A preset (factory or user) as a file, to save or share. */
+    export(ref: PresetRef): PresetExport;
+    /**
+     * Shows the user's preset folder in the system's file manager. Rejects
+     * with a NotSupportedError where there is none (the browser).
+     */
+    reveal(): Promise<void>;
+    /** Reads the user's preset files again, for changes made outside the plugin. */
+    refresh(): Promise<void>;
   }
   export const presets: Presets;
 }

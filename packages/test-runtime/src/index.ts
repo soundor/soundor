@@ -49,3 +49,5 @@ export type {
   SoundorDocument,
   SoundorSnapshot,
 } from '@soundor/core/state';
+
+export { TestPresetFiles } from './preset-files';

@@ -17,6 +17,7 @@ import {
   describeAudioState,
   describeNativeApi,
   describeState,
+  inPreset,
   initialBusLayout,
   resolveEditor,
   stateJson,
@@ -360,6 +361,13 @@ export function describePlugin(
             : {}),
         })),
       },
+    },
+    presetParameters: config.parameters.filter(inPreset).map((p) => p.id),
+    presetState: describeState(config.state, config.native)
+      .fields.filter((field) => field.preset === true)
+      .map((field) => field.name),
+    userPresets: {
+      extension: config.userPresets?.extension ?? '.preset.json',
     },
     presets: (config.presets ?? []).map((preset) => ({
       id: preset.id,

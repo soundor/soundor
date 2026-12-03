@@ -1,6 +1,6 @@
 ---
 title: 'soundor:presets'
-description: "The plugin's presets: what they carry, factory presets and their metadata, loading with opt-in undo/redo, and the selection saved with the instance."
+description: "The plugin's presets: what they carry, factory presets and their metadata, the user's preset files, loading with opt-in undo/redo, and the selection saved with the instance."
 ---
 
 Presets are the plugin's own: JavaScript and the Rust controller use the same
@@ -135,6 +135,61 @@ message thread and coalesce between ticks.
 - **Older documents**, saved before the selection was, select the first
   factory preset whose values they match, else none.
 
+## User presets
+
+The user saves presets of their own, which every instance of the plugin
+lists after the factory ones, in name order:
+
+```ts
+const mine = await presets.save({
+  name: 'Vocal Air',
+  metadata: { tags: ['vocal'] },
+});
+// { source: 'user', id: 'Vocal Air' }, now selected
+
+await presets.overwrite(mine); // the current values, same name and metadata
+const renamed = await presets.rename(mine, 'Vocal Air 2');
+await presets.delete(renamed);
+```
+
+| Method                      | What it does                                                                                                                    |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `save({ name, metadata? })` | Saves what presets carry as a new user preset, and selects it. Resolves with its ref once written.                              |
+| `overwrite(ref, details?)`  | Replaces a user preset's values with the current ones (and its `name` or `metadata`, when given), and selects it.               |
+| `rename(ref, name)`         | Renames it; resolves with its new ref. The selection follows it.                                                                |
+| `delete(ref)`               | Deletes it. Selected, it stays selected, `missing`.                                                                             |
+| `export(ref)`               | Any preset as a file: `{ fileName, text }`, to download, attach or share.                                                       |
+| `import(text)`              | Adds a file's text (an export, from any instance or runtime) as a user preset. Another plugin's file, or a project, is refused. |
+| `reveal()`                  | Opens the preset folder in the system's file manager. In the browser it rejects with a `NotSupportedError`.                     |
+| `refresh()`                 | Reads the files again, for changes made outside the plugin.                                                                     |
+
+- **A user preset is a file**, one per preset, named after it: UTF-8 JSON
+  with the plugin's extension (`.preset.json`, or the config's
+  [`userPresets.extension`](/docs/cli/config#userpresets)). It holds only
+  what presets carry, with its name and metadata, and is stamped with the
+  plugin's id and release and the [schema version](/docs/schema-versions):
+  `migrate` updates a file an earlier release wrote, and one that no longer
+  fits loads as far as it can, as projects do.
+- **Its id is its file name**, without the extension. A name with characters
+  files cannot hold keeps its name, and its file replaces them (`A/B` is
+  `A-B.preset.json`). A name another user preset has gets a number:
+  `Warm 2`. A factory preset and a user preset can share a name; they are
+  different presets.
+- **Where:** natively, `Documents/<vendor>/<plugin name>/Presets` (`Soundor`
+  as the vendor when the config names none), which the user can open,
+  back up and share; on Linux, the documents folder is `XDG_DOCUMENTS_DIR`.
+  In the browser, IndexedDB, per `plugin.id` and site.
+- **Several instances** share them: what one saves, renames or deletes, the
+  others list within a second (natively), or at once (another tab of the
+  site). Writes are atomic: a file is replaced whole or not at all.
+- **Files added by hand** (copied from another machine) are listed as they
+  appear. A file of another plugin, a broken one, or a project is left
+  out, with a warning in the log.
+- **Saving, renaming and deleting** are not History entries: files are not
+  undone. Loading a user preset is, as loading a factory preset.
+- Factory presets are read-only: `overwrite`, `rename` and `delete` reject
+  them.
+
 ## History
 
 Recording is opt-in. One recorded load groups the parameters, the state
@@ -192,7 +247,12 @@ let list = ctx.presets.list()?; // Vec<Preset { preset, name, metadata }>
 ctx.presets.load(&PresetRef::factory("warm"))?;
 ctx.presets.load_recorded(&PresetRef::factory("warm"), "Load Warm")?;
 let selection = ctx.presets.selection()?; // PresetSelection { selected, name, modified, missing }
+let mine = ctx.presets.save("Vocal Air", None)?; // and overwrite, rename, delete, export
 ```
+
+A controller's user preset calls change the list at once; the file is
+written by the time they return natively, and right after in the browser.
+A controller cannot import files.
 
 Snapshot checks run on the control thread, never in the audio callback; the
 processor reads its parameters as usual.
@@ -213,7 +273,8 @@ presents them differently in every host. Without one, MIDI Program Change
 reaches the plugin's [MIDI handler](/docs/midi) as any other message.
 
 The Web and simulated runtimes use the same presets and loading/history
-semantics. The [Web runtime's host](/docs/web-runtime#the-host-ui) has a
+semantics. In tests, the user's preset files are in memory: a test reads
+and writes them with Testing Library's [`testPresets`](/docs/testing/test-presets). The [Web runtime's host](/docs/web-runtime#the-host-ui) has a
 preset selector of its own, in its panel, a development tool which loads
 presets without a History entry, and shows the one the UI, the controller or
 History selected.

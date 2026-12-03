@@ -5,6 +5,17 @@
     "id": "com.example.fixture",
     "name": "Fixture"
   },
+  "presetParameters": [
+    "gain",
+    "steps",
+    "bypass",
+    "mode",
+    "frequency",
+    "trim"
+  ],
+  "userPresets": {
+    "extension": ".preset.json"
+  },
   "midi": {
     "input": false,
     "output": false

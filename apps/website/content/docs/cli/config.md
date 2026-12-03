@@ -167,6 +167,18 @@ The same presets power [`soundor:presets`](/docs/api/presets) and the Rust
 controller's presets. Loading is synchronous with opt-in History, and the
 selected preset is saved with the instance.
 
+### `userPresets`
+
+The user's preset files: their `extension`, `.preset.json` by default. A
+plugin's own (`.prism`) makes its files recognizable; they are JSON whatever
+it is. Dot-separated letters, digits, `_` and `-`, at most 32 characters.
+
+```ts
+userPresets: { extension: '.prism' },
+```
+
+See [user presets](/docs/api/presets#user-presets) for where they are kept.
+
 ### `editor`
 
 The plugin editor's size in logical pixels, and whether it can be resized.

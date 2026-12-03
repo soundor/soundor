@@ -18,6 +18,7 @@ import {
   screen,
   testEditor,
   testHost,
+  testPresets,
   testState,
 } from '@soundor/testing-library/react';
 import { StrictMode } from 'react';
@@ -213,6 +214,27 @@ describe('usePresetSelection', () => {
     await act(() => presets.load({ source: 'factory', id: 'bright' }));
     expect(screen.getByText('bright')).toBeDefined();
     expect(renders).toHaveBeenCalledTimes(4);
+  });
+
+  it('selects a saved user preset, whose file the test reads and removes', async () => {
+    function Shown() {
+      const { name, missing } = usePresetSelection(presets);
+      return <Text>{`${name ?? 'custom'}${missing ? ' (missing)' : ''}`}</Text>;
+    }
+    await render(<Shown />);
+    await act(async () => {
+      await presets.save({ name: 'Mine', metadata: { by: 'test' } });
+    });
+    expect(screen.getByText('Mine')).toBeDefined();
+    expect(JSON.parse(testPresets.files()['Mine']!)).toMatchObject({
+      kind: 'preset',
+      name: 'Mine',
+      metadata: { by: 'test' },
+    });
+    await testPresets.write('Mine', null);
+    expect(screen.getByText('Mine (missing)')).toBeDefined();
+    await act(() => presets.reveal());
+    expect(testPresets.revealed()).toBe(1);
   });
 
   it('returns the snapshot the module does', async () => {

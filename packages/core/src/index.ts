@@ -152,6 +152,8 @@ export {
 
 export {
   MAX_PRESET_METADATA_BYTES,
+  MAX_PRESET_NAME_LENGTH,
+  presetFileId,
   PRESET_OPERATIONS,
   Presets,
   presetOperation,
@@ -163,7 +165,11 @@ export {
 export type {
   FactoryPreset,
   Preset,
+  PresetDetails,
+  PresetExport,
+  PresetFiles,
   PresetMetadata,
+  PresetsOptions,
   PresetParameter,
   PresetRef,
   PresetSelection,

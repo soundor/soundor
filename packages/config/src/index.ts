@@ -11,6 +11,7 @@ export type {
 } from './audio';
 export { initialBusLayout } from './audio';
 export type {
+  UserPresetsConfig,
   EditorConfig,
   EditorFit,
   EditorResize,

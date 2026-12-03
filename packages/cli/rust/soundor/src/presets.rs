@@ -112,6 +112,16 @@ pub enum PresetOperation {
     Load = 1,
     /// → the selection, as JSON.
     Selection = 2,
+    /// `{ name, metadata? }` → the new user preset's ref.
+    Save = 3,
+    /// A ref with `name?` and `metadata?` → its ref.
+    Overwrite = 4,
+    /// A ref with `name` → its new ref.
+    Rename = 5,
+    /// A ref → nothing.
+    Delete = 6,
+    /// A ref → its file text, as a JSON string.
+    Export = 7,
 }
 
 fn string(members: &[(String, Json)], name: &str) -> Result<Option<String>, JsonError> {
@@ -166,6 +176,42 @@ pub(crate) fn parse_selection(text: &str) -> Result<PresetSelection, Error> {
         modified: boolean(&members, "modified"),
         missing: boolean(&members, "missing"),
     })
+}
+
+/// A ref with more members: `extra` is `,"name":…` and so on.
+pub(crate) fn ref_request(preset: &PresetRef, extra: &str) -> String {
+    let mut out = preset.to_json();
+    out.pop();
+    out.push_str(extra);
+    out.push('}');
+    out
+}
+
+/// `,"name":…` and `,"metadata":…` members, for those given.
+pub(crate) fn details(name: Option<&str>, metadata: Option<&Json>) -> String {
+    let mut out = String::new();
+    if let Some(name) = name {
+        out.push_str(",\"name\":");
+        json::write_string(name, &mut out);
+    }
+    if let Some(metadata) = metadata {
+        out.push_str(",\"metadata\":");
+        json::write(metadata, &mut out);
+    }
+    out
+}
+
+pub(crate) fn parse_ref(text: &str) -> Result<PresetRef, Error> {
+    json::parse(text)
+        .and_then(|value| PresetRef::from_json(&value))
+        .map_err(|e| Error::new(format!("the runtime's preset ref: {}", e.0)))
+}
+
+pub(crate) fn parse_string(text: &str) -> Result<String, Error> {
+    match json::parse(text) {
+        Ok(Json::String(text)) => Ok(text),
+        _ => Err(Error::new("the runtime's answer is not a string")),
+    }
 }
 
 /// A load request: the ref, with the History label when it is recorded.

@@ -84,6 +84,16 @@ extern "C"
         SOUNDOR_PRESETS_LOAD = 1,
         // → {"selected","name","modified","missing"}.
         SOUNDOR_PRESETS_SELECTION = 2,
+        // {"name","metadata"?} → the new user preset's ref.
+        SOUNDOR_PRESETS_SAVE = 3,
+        // A ref with "name"? and "metadata"? → its ref.
+        SOUNDOR_PRESETS_OVERWRITE = 4,
+        // A ref with "name" → its new ref.
+        SOUNDOR_PRESETS_RENAME = 5,
+        // A ref → nothing.
+        SOUNDOR_PRESETS_DELETE = 6,
+        // A ref → its file text, as a JSON string.
+        SOUNDOR_PRESETS_EXPORT = 7,
     };
 
     // The runtime's services. Every callback but wake runs on the control

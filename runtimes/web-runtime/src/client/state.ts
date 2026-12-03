@@ -15,6 +15,7 @@ import {
 import type { WebManifest } from './manifest';
 import { publishParameter, type ParameterStore } from './parameters';
 import { pluginDatabase, transaction, result, STORES } from './persistence';
+import { browserPresetFiles } from './preset-files';
 import { report } from './report';
 
 /**
@@ -50,8 +51,23 @@ export class ApplicationState {
       manifest.presets ?? [],
       parameters.list,
       this.store,
+      {
+        ...(manifest.presetParameters === undefined
+          ? {}
+          : { presetParameters: manifest.presetParameters }),
+        restorable: parameters.restorable,
+        files: browserPresetFiles(manifest.plugin.id),
+        plugin: {
+          id: manifest.plugin.id,
+          version: manifest.plugin.version ?? '0.1.0',
+        },
+        schemaVersion: manifest.schemaVersion ?? 1,
+        extension: manifest.userPresets?.extension ?? '.preset.json',
+        migrate: async (from, document) =>
+          (await this.migration?.())?.(from, document),
+      },
     );
-    this.ready = this.load();
+    this.ready = Promise.all([this.load(), this.presets.ready]).then(() => {});
     const changed = () => {
       if (!this.#hydrated) return;
       this.#preserved = undefined;

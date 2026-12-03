@@ -22,6 +22,7 @@ import { VirtualClock } from './clock';
 import { Listeners } from './listeners';
 import { TestNode, TestEvent } from './node';
 import { createParameterStore, setParameterAsHost } from './parameters';
+import { TestPresetFiles } from './preset-files';
 import { semanticTree, semanticSnapshot, type SemanticNode } from './semantics';
 import {
   MemoryStorage,
@@ -95,6 +96,8 @@ export class TestRuntime {
   readonly history = new StateHistory();
   readonly state: StateStore;
   readonly presets: Presets;
+  /** The user's preset files, in memory. */
+  readonly presetFiles: TestPresetFiles;
   readonly parameters: ReturnType<typeof createParameterStore>;
   readonly storage = new MemoryStorage(() => this.assertActive());
   readonly plugin: Readonly<{ id: string; name: string; version: string }>;
@@ -208,11 +211,6 @@ export class TestRuntime {
       options.state ?? { fields: [], types: [] },
       this.history,
     );
-    this.presets = new Presets(
-      options.presets ?? [],
-      this.parameters.list,
-      this.state,
-    );
     this.env = resolveEnvironment(options.env, 'development');
     this.environment = Object.freeze({
       runtime: 'test',
@@ -226,6 +224,29 @@ export class TestRuntime {
       version: options.plugin?.version ?? '0.1.0',
       ...(options.plugin ?? { id: 'soundor.test', name: 'Soundor Test' }),
     });
+    this.presetFiles = new TestPresetFiles(options.userPresets?.files);
+    this.presets = new Presets(
+      options.presets ?? [],
+      this.parameters.list,
+      this.state,
+      {
+        presetParameters: (options.parameters ?? [])
+          .filter((p) => {
+            const scoped = p as { preset?: boolean; role?: string };
+            return (
+              scoped.preset !== false &&
+              scoped.role !== 'bypass' &&
+              p.access !== 'readOnly'
+            );
+          })
+          .map((p) => p.id),
+        restorable: this.parameters.restorable,
+        files: this.presetFiles,
+        plugin: { id: this.plugin.id, version: this.plugin.version },
+        schemaVersion: this.schemaVersion,
+        extension: options.userPresets?.extension ?? '.preset.json',
+      },
+    );
     this.nativeMethods =
       options.nativeMethods && new Set(options.nativeMethods);
     this.nativeEvents = options.nativeEvents && new Set(options.nativeEvents);

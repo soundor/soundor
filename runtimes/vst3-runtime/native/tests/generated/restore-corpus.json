@@ -2440,6 +2440,17 @@
     "fields": []
    }
   },
+  "presetParameters": [
+   "gain",
+   "detune",
+   "octave",
+   "mode",
+   "on"
+  ],
+  "presetState": [],
+  "userPresets": {
+   "extension": ".preset.json"
+  },
   "presets": [],
   "streams": [],
   "events": [],

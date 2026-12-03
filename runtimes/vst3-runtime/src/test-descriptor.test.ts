@@ -39,6 +39,7 @@ const config = resolveConfig({
       steps: { type: 'int32[]', default: [1], audio: true, maxLength: 4 },
     },
   },
+  userPresets: { extension: '.tone' },
   presets: [
     {
       id: 'up',

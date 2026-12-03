@@ -10,6 +10,7 @@ import {
  */
 import {
   describeNativeApi,
+  inPreset,
   initialBusLayout,
   resolveEditor,
   SoundorError,
@@ -137,6 +138,10 @@ export function webManifest(config: ResolvedSoundorConfig): WebManifest {
     ...(config.presets === undefined
       ? {}
       : { presets: JSON.parse(stateJson(config.presets)) }),
+    presetParameters: config.parameters.filter(inPreset).map((p) => p.id),
+    userPresets: {
+      extension: config.userPresets?.extension ?? '.preset.json',
+    },
     midi: {
       input: config.midi?.input ?? false,
       output: config.midi?.output ?? false,

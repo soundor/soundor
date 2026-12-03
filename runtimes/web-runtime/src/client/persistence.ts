@@ -1,12 +1,17 @@
 /**
  * The plugin's persistent data in the browser: one IndexedDB database per
  * plugin id, so plugins on the same site never share data. It holds the
- * `soundor:storage` entries and the `soundor:fs` files. IndexedDB is
- * asynchronous like both APIs, and a transaction makes every write atomic.
+ * `soundor:storage` entries, the `soundor:fs` files and the user's presets.
+ * IndexedDB is asynchronous like these APIs, and a transaction makes every
+ * write atomic.
  */
 
-/** The object stores: storage entries (JSON text) and fs entries. */
-export const STORES = { storage: 'storage', files: 'files' } as const;
+/** The object stores: storage entries (JSON text), fs entries and user preset files (their text, by id). */
+export const STORES = {
+  storage: 'storage',
+  files: 'files',
+  presets: 'presets',
+} as const;
 
 /** A database per plugin; each opened once per page. */
 const databases = new Map<string, Promise<IDBDatabase>>();
@@ -27,14 +32,16 @@ function open(name: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     let request: IDBOpenDBRequest;
     try {
-      request = indexedDB.open(name, 1);
+      request = indexedDB.open(name, 2);
     } catch (error) {
       reject(unavailable(error));
       return;
     }
+    // Version 2 added the user's presets.
     request.onupgradeneeded = () => {
-      request.result.createObjectStore(STORES.storage);
-      request.result.createObjectStore(STORES.files);
+      for (const store of Object.values(STORES))
+        if (!request.result.objectStoreNames.contains(store))
+          request.result.createObjectStore(store);
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(unavailable(request.error));
