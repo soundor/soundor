@@ -9,12 +9,18 @@
 #include <thread>
 
 #if defined(_WIN32)
+    // windows.h first: shellapi.h and shlobj.h need its declarations.
+    // clang-format off
+    #include <windows.h>
     #include <shellapi.h>
     #include <shlobj.h>
-    #include <windows.h>
+    // clang-format on
     #pragma comment(lib, "shell32")
     #pragma comment(lib, "ole32")
 #else
+    #if defined(__APPLE__)
+        #include <crt_externs.h>
+    #endif
     #include <spawn.h>
     #include <sys/wait.h>
 extern char** environ; // NOLINT(readability-redundant-declaration): POSIX declares it nowhere else
@@ -139,7 +145,7 @@ namespace soundor::vst3
         {
             std::error_code ignored;
             out << toUtf8(entry->path().filename()) << ':' << entry->file_size(ignored) << ':'
-                << entry->last_write_time(ignored).time_since_epoch().count() << '\n';
+                << static_cast<long long>(entry->last_write_time(ignored).time_since_epoch().count()) << '\n';
         }
         return out.str();
     }
