@@ -626,11 +626,12 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::a11y::atspi
             const auto nextStates =
                 states(node, windowFocused && node.id == tree.focus(), windowFocused && node.id == tree.root());
             constexpr std::pair<unsigned, const char*> names[] {
-                { 1, "active" },      { 3, "busy" },           { 4, "checked" },    { 5, "collapsed" },
-                { 7, "editable" },    { 8, "enabled" },        { 9, "expandable" }, { 10, "expanded" },
-                { 11, "focusable" },  { 12, "focused" },       { 16, "modal" },     { 20, "pressed" },
-                { 22, "selectable" }, { 23, "selected" },      { 24, "sensitive" }, { 25, "showing" },
-                { 30, "visible" },    { 32, "indeterminate" }, { 41, "checkable" }, { 43, "read-only" }
+                { 1, "active" },     { 3, "busy" },        { 4, "checked" },        { 5, "collapsed" },
+                { 7, "editable" },   { 8, "enabled" },     { 9, "expandable" },     { 10, "expanded" },
+                { 11, "focusable" }, { 12, "focused" },    { 16, "modal" },         { 18, "multiselectable" },
+                { 20, "pressed" },   { 22, "selectable" }, { 23, "selected" },      { 24, "sensitive" },
+                { 25, "showing" },   { 30, "visible" },    { 32, "indeterminate" }, { 41, "checkable" },
+                { 43, "read-only" }
             };
             for (const auto& [bit, name] : names)
             {

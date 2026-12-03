@@ -67,6 +67,40 @@ describe('accessibility props', () => {
     expect(list.queryByRole('text')).toBeNull();
   });
 
+  it('queries a listbox that allows several selected choices', async () => {
+    await show(
+      <View
+        accessibilityRole="listbox"
+        accessibilityLabel="Bands"
+        accessibilityState={{ multiselectable: true }}
+      >
+        <Pressable
+          accessibilityRole="option"
+          accessibilityState={{ selected: true }}
+        >
+          <Text>Low</Text>
+        </Pressable>
+        <Pressable accessibilityRole="option">
+          <Text>Mid</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="option"
+          accessibilityState={{ selected: true }}
+        >
+          <Text>High</Text>
+        </Pressable>
+      </View>,
+    );
+    const list = screen.getByRole('listbox', { multiselectable: true });
+    expect(list).toBe(child(0));
+    expect(
+      within(list).getAllByRole('option', { selected: true }),
+    ).toHaveLength(2);
+    expect(
+      screen.queryByRole('listbox', { multiselectable: false }),
+    ).toBeNull();
+  });
+
   it('become the node accessibility, by their soundor:ui names', async () => {
     await show(
       <View

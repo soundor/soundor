@@ -52,6 +52,7 @@ export interface NormalizedAccessibility {
     readonly checked: boolean | 'mixed' | null;
     readonly selected: boolean | null;
     readonly expanded: boolean | null;
+    readonly multiselectable: boolean;
   };
   readonly value: {
     readonly min: number | null;
@@ -150,6 +151,9 @@ export function normalizeAccessibility(
       checked: checked as boolean | 'mixed' | null,
       selected: optional(state, 'selected', 'boolean', 'accessibility.state'),
       expanded: optional(state, 'expanded', 'boolean', 'accessibility.state'),
+      multiselectable:
+        optional(state, 'multiselectable', 'boolean', 'accessibility.state') ??
+        false,
     },
     value: {
       min: number('min'),

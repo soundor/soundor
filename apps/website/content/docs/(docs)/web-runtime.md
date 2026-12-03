@@ -299,7 +299,7 @@ UiNodes.
   - Label: `aria-label`, or for an element read whole (a button, a slider)
     the text inside it; hint: `aria-description`; state: `aria-disabled`,
     `aria-selected`, `aria-checked` (or `aria-pressed`), `aria-expanded`,
-    `aria-busy`; ranges: `aria-valuemin`/`max`/`now`/`text`.
+    `aria-busy`, `aria-multiselectable` (a listbox's or tablist's); ranges: `aria-valuemin`/`max`/`now`/`text`.
   - `accessible: false` leaves a node without role or label, and hides a
     text node's own text; what a view holds is still read.
   - `accessibilityParent` is `aria-owns` on the parent: a portal opened

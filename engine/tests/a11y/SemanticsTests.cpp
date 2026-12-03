@@ -287,6 +287,33 @@ TEST_SUITE("a11y semantics")
         CHECK(tree.find(options.at(1))->state.selected == false);
     }
 
+    TEST_CASE("a listbox says whether several options can be selected; other roles never do")
+    {
+        A11yFixture f;
+        f.build(R"(
+            const list = createView();
+            list.accessibility = { role: 'listbox', label: 'Bands', state: { multiselectable: true } };
+            for (const [label, selected] of [['Low', true], ['Mid', false], ['High', true]]) {
+                const option = createView();
+                option.accessibility = { role: 'option', state: { selected } };
+                option.appendChild(createText(label));
+                list.appendChild(option);
+            }
+            const group = createView();
+            group.accessibility = { role: 'toolbar', label: 'Tools', state: { multiselectable: true } };
+            root.appendChild(list);
+            root.appendChild(group);
+        )");
+        const auto& tree = f.adapter.tree;
+        const auto& children = tree.find(tree.root())->children;
+        const auto* list = tree.find(children.at(0));
+        CHECK(list->state.multiselectable);
+        CHECK_FALSE(tree.find(children.at(1))->state.multiselectable);
+        CHECK(tree.find(list->children.at(0))->state.selected == true);
+        CHECK(tree.find(list->children.at(1))->state.selected == false);
+        CHECK(tree.find(list->children.at(2))->state.selected == true);
+    }
+
     TEST_CASE("checked states")
     {
         A11yFixture f;

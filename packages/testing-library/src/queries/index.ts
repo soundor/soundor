@@ -38,6 +38,8 @@ export interface RoleOptions extends MatchOptions {
   checked?: boolean | 'mixed';
   expanded?: boolean;
   busy?: boolean;
+  /** A listbox or tablist that allows selecting several choices. */
+  multiselectable?: boolean;
   value?: { min?: number; max?: number; now?: number; text?: TextMatch };
 }
 function matches(
@@ -191,6 +193,7 @@ export function createQueries(
             'checked',
             'expanded',
             'busy',
+            'multiselectable',
           ] as const)
             if (
               options[key] !== undefined &&

@@ -327,6 +327,11 @@ TEST_SUITE("Linux AT-SPI")
         CHECK((state[0] & (1U << 16)) != 0);
         CHECK((state[0] & (1U << 23)) != 0);
         CHECK((state[1] & 1U) != 0);
+        CHECK((state[0] & (1U << 18)) == 0);
+        Node list;
+        list.role = Role::ListBox;
+        list.state.multiselectable = true;
+        CHECK((atspi::states(list, false, false)[0] & (1U << 18)) != 0);
         Tree tree;
         tree.apply(update);
         const ViewGeometry geometry { 5, 7, 2, { 100, 200, 600, 400 } };

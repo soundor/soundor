@@ -196,6 +196,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::a11y
             element.state = properties.state;
             if (element.role == Role::Option && ! element.state.selected.has_value())
                 element.state.selected = false;
+            if (element.role != Role::ListBox && element.role != Role::TabList)
+                element.state.multiselectable = false;
             element.state.disabled = node.inputDisabled();
             element.value = properties.value;
             element.actions = properties.actions;

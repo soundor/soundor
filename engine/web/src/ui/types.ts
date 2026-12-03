@@ -286,6 +286,8 @@ export interface AccessibilityState {
   checked?: boolean | 'mixed';
   busy?: boolean;
   expanded?: boolean;
+  /** On a listbox or tablist: more than one choice can be selected. */
+  multiselectable?: boolean;
 }
 
 /** A range's value (fractional values welcome), and how to read it. */

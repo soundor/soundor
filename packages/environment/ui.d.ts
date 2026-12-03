@@ -419,6 +419,12 @@ declare module 'soundor:ui' {
     checked?: boolean | 'mixed';
     busy?: boolean;
     expanded?: boolean;
+    /**
+     * On a `listbox` or `tablist`: more than one of its choices can be
+     * selected at once. Describes the container only; each choice reports
+     * its own `selected`.
+     */
+    multiselectable?: boolean;
   }
 
   /** A range's value (fractional values welcome), and how to read it. */

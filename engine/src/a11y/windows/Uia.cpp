@@ -133,6 +133,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::a11y::uia
                 result += *node.state.expanded ? ";expanded=true" : ";expanded=false";
             if (node.state.selected)
                 result += *node.state.selected ? ";selected=true" : ";selected=false";
+            if (node.state.multiselectable)
+                result += ";multiselectable=true";
             if (node.modal)
                 result += ";modal=true";
             return result;
@@ -247,6 +249,13 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::a11y::uia
         changed(before.role != after.role, UIA_AriaRolePropertyId);
         changed(before.state.checked != after.state.checked, UIA_ToggleToggleStatePropertyId);
         changed(selected(before) != selected(after), UIA_SelectionItemIsSelectedPropertyId);
+        if (selection(after))
+        {
+            changed(before.state.multiselectable != after.state.multiselectable,
+                    UIA_SelectionCanSelectMultiplePropertyId);
+            changed(before.state.multiselectable != after.state.multiselectable,
+                    UIA_SelectionIsSelectionRequiredPropertyId);
+        }
         changed(before.state.expanded != after.state.expanded, UIA_ExpandCollapseExpandCollapseStatePropertyId);
         changed(before.modal != after.modal || before.role != after.role, UIA_IsDialogPropertyId);
         const bool readOnlyChanged = (before.state.readOnly || ! before.supports(Action::SetValue))
@@ -650,7 +659,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::a11y::uia
                 {
                     if (selected(node))
                         return S_OK;
-                    if (const Node* container = selectionContainer(node))
+                    if (const Node* container = selectionContainer(node);
+                        container != nullptr && ! container->state.multiselectable)
                         for (const NodeId child : container->children)
                             if (const Node* sibling = state->tree.find(child); sibling != nullptr && selected(*sibling))
                                 return static_cast<HRESULT>(UIA_E_INVALIDOPERATION);
@@ -664,8 +674,10 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::a11y::uia
                 {
                     if (! selected(node))
                         return S_OK;
-                    return selectionContainer(node) != nullptr ? static_cast<HRESULT>(UIA_E_INVALIDOPERATION)
-                                                               : enqueue(node, Action::Activate);
+                    const Node* container = selectionContainer(node);
+                    return container != nullptr && ! container->state.multiselectable
+                               ? static_cast<HRESULT>(UIA_E_INVALIDOPERATION)
+                               : enqueue(node, Action::Activate);
                 });
         }
 
@@ -724,8 +736,14 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::a11y::uia
                     return S_OK;
                 });
         }
-        HRESULT STDMETHODCALLTYPE get_CanSelectMultiple(BOOL* out) override { return selectionFlag(out, false); }
-        HRESULT STDMETHODCALLTYPE get_IsSelectionRequired(BOOL* out) override { return selectionFlag(out, true); }
+        HRESULT STDMETHODCALLTYPE get_CanSelectMultiple(BOOL* out) override
+        {
+            return selectionState(out, [](const Node& node) { return node.state.multiselectable; });
+        }
+        HRESULT STDMETHODCALLTYPE get_IsSelectionRequired(BOOL* out) override
+        {
+            return selectionState(out, [](const Node& node) { return ! node.state.multiselectable; });
+        }
         HRESULT STDMETHODCALLTYPE Expand() override { return ask(Action::Expand); }
         HRESULT STDMETHODCALLTYPE Collapse() override { return ask(Action::Collapse); }
         HRESULT STDMETHODCALLTYPE get_ExpandCollapseState(ExpandCollapseState* out) override
@@ -860,6 +878,10 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::a11y::uia
                     return integer(toggleState(node));
                 case UIA_SelectionItemIsSelectedPropertyId:
                     return boolean(selected(node));
+                case UIA_SelectionCanSelectMultiplePropertyId:
+                    return selection(node) ? boolean(node.state.multiselectable) : S_OK;
+                case UIA_SelectionIsSelectionRequiredPropertyId:
+                    return selection(node) ? boolean(! node.state.multiselectable) : S_OK;
                 case UIA_ExpandCollapseExpandCollapseStatePropertyId:
                     return integer(! node.state.expanded  ? ExpandCollapseState_LeafNode
                                    : *node.state.expanded ? ExpandCollapseState_Expanded
@@ -939,6 +961,19 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::a11y::uia
                 return E_POINTER;
             *out = std::numeric_limits<double>::quiet_NaN();
             return read([](const Node&) { return S_OK; });
+        }
+        template <typename Read>
+        HRESULT selectionState(BOOL* out, Read value)
+        {
+            if (out == nullptr)
+                return E_POINTER;
+            *out = FALSE;
+            return read(
+                [&](const Node& node)
+                {
+                    *out = value(node) ? TRUE : FALSE;
+                    return S_OK;
+                });
         }
         HRESULT selectionFlag(BOOL* out, bool value)
         {

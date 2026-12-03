@@ -197,6 +197,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::debug
                 states["checked"] = name(element->state.checked, { "unset", "false", "true", "mixed" });
             if (element->state.selected)
                 states["selected"] = *element->state.selected;
+            if (element->state.multiselectable)
+                states["multiselectable"] = true;
             if (element->state.expanded)
                 states["expanded"] = *element->state.expanded;
             data["states"] = states;

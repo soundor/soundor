@@ -21,7 +21,8 @@ client API.
 
 - Accessible names, hints/descriptions, roles, stable object identities,
   parent/child navigation, attributes and bulk cache queries.
-- Disabled, checked/mixed, selected, expanded, busy and modal states.
+- Disabled, checked/mixed, selected, expanded, busy, multiselectable and modal
+  states.
 - Numeric ranges and formatted values through Value; readable static and input
   text through basic Text queries, with Unicode character offsets. Editable
   text supports replacing the whole value through SetTextContents.

@@ -29,6 +29,7 @@ screen.getByRole('switch', { name: 'Bypass', checked: true });
 | `checked`                       | `true`, `false` or `'mixed'`.                                         |
 | `expanded`                      | Expanded, or not.                                                     |
 | `busy`                          | Busy, or not.                                                         |
+| `multiselectable`               | A listbox or tablist that allows several selected choices, or not.    |
 | `value`                         | `{ min, max, now, text }`: an adjustable's or a progress bar's value. |
 | `exact`, `hidden`, `normalizer` | As for every [query](/docs/testing/queries#text-matching).            |
 

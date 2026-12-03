@@ -456,6 +456,46 @@ TEST_SUITE("a11y Windows UIA")
         REQUIRE(requests.size() == 1);
         CHECK(requests[0].target == update.nodes[5].id);
         CHECK(requests[0].action == Action::Activate);
+        BOOL flag = TRUE;
+        CHECK(selection->get_CanSelectMultiple(&flag) == S_OK);
+        CHECK(flag == FALSE);
+        CHECK(selection->get_IsSelectionRequired(&flag) == S_OK);
+        CHECK(flag == TRUE);
+        CHECK(unselected->AddToSelection() == static_cast<HRESULT>(UIA_E_INVALIDOPERATION));
+        CHECK(selected->RemoveFromSelection() == static_cast<HRESULT>(UIA_E_INVALIDOPERATION));
+    }
+
+    TEST_CASE("a multi-select listbox lets UI Automation add and remove options")
+    {
+        Window window;
+        uia::Session session(window.handle, "Plugin");
+        auto update = tree();
+        update.nodes[3].role = Role::ListBox;
+        update.nodes[3].state.multiselectable = true;
+        update.nodes[4].role = Role::Option;
+        update.nodes[5].role = Role::Option;
+        update.nodes[5].state.selected = false;
+        session.update(update, {}, true);
+
+        auto provider = root(session);
+        auto list = navigate(provider.Get(), NavigateDirection_LastChild);
+        auto first = navigate(list.Get(), NavigateDirection_FirstChild);
+        auto second = navigate(list.Get(), NavigateDirection_LastChild);
+        auto selection = pattern<ISelectionProvider>(list.Get(), UIA_SelectionPatternId);
+        BOOL flag = FALSE;
+        CHECK(selection->get_CanSelectMultiple(&flag) == S_OK);
+        CHECK(flag == TRUE);
+        CHECK(selection->get_IsSelectionRequired(&flag) == S_OK);
+        CHECK(flag == FALSE);
+        auto selected = pattern<ISelectionItemProvider>(first.Get(), UIA_SelectionItemPatternId);
+        auto unselected = pattern<ISelectionItemProvider>(second.Get(), UIA_SelectionItemPatternId);
+        CHECK(unselected->AddToSelection() == S_OK);
+        CHECK(selected->RemoveFromSelection() == S_OK);
+        const auto requests = session.takeRequests();
+        REQUIRE(requests.size() == 2);
+        CHECK(requests[0].target == update.nodes[5].id);
+        CHECK(requests[1].target == update.nodes[4].id);
+        CHECK(requests[1].action == Action::Activate);
     }
 
     TEST_CASE("retained COM references become unavailable after removal, reload and close")
