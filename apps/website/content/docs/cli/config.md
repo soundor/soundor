@@ -317,7 +317,7 @@ elsewhere, and so does validation of a config that is not type-checked.
 What a saved document (a project, a host preset) depends on: the parameters,
 the persistent state, the types the state uses, and the version of their
 shape. Changing anything here is the signal to think about the documents
-earlier releases saved: see [Snapshot compatibility](/docs/api/state#snapshot-compatibility).
+earlier releases saved: see [Compatibility after release](/docs/compatibility).
 
 ```ts
 schema: {
@@ -356,7 +356,8 @@ they were before `schema`, are errors naming their place in `schema`.
 #### `schema.parameters`
 
 The plugin's parameters, by id: the key is the stable identity hosts store in
-sessions and automation, so never rename one after release.
+sessions and automation, so never rename one after release (see
+[Compatibility after release](/docs/compatibility)).
 
 ```ts
 parameters: {
@@ -393,7 +394,7 @@ parameters: {
 | `unit`            | Shown after the value (`'dB'`), and optional in typed text.                                                                                                           |
 | `mapping`         | `float32` only: `'linear'` (default), `'log'`, `{ type: 'power', exponent }`, `{ type: 'symmetricPower', exponent }`, or `{ type: 'custom', toValue, toNormalized }`. |
 | `format`, `parse` | A numeric parameter's text, as expressions. A `format` needs a `parse` (or `parse: 'default'`).                                                                       |
-| `options`         | A choice's `{ value, label }` list. Hosts store the index: add options at the end.                                                                                    |
+| `options`         | A choice's `{ value, label }` list. Saves store the `value`; automation the index, so adding or reordering options breaks it ([compatibility](/docs/compatibility)).  |
 
 Loading the config checks each parameter and reports every problem with its
 path, custom mappings and `format`/`parse` round trips included. See

@@ -37,6 +37,8 @@ is all a plugin needs:
 
 Each restore reports what it [replaced and ignored](/docs/api/state#restore-reports),
 so the plugin can tell the user. None of this needs a version bump.
+[Compatibility after release](/docs/compatibility) lists every kind of
+change, and what it does to automation as well.
 
 ## When to bump the version
 
@@ -148,4 +150,6 @@ struct member for a while, with a fixed value.
 
 Hosts store automation by the parameter's identity and its normalized value.
 Renaming or removing a parameter orphans its automation whatever `migrate`
-does: keep a parameter's key once released.
+does, and changing its range, its mapping or its choice options moves what
+recorded automation plays: see
+[Compatibility after release](/docs/compatibility#saved-state-can-be-repaired-automation-cannot).

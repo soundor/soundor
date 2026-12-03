@@ -270,7 +270,9 @@ file they loaded. Use the plugin's presets for presets.
 Factory presets are not a host program list: the plugin's UI shows and loads
 them. A program list identifies presets by index, shows only their names, and
 presents them differently in every host. Without one, MIDI Program Change
-reaches the plugin's [MIDI handler](/docs/midi) as any other message.
+reaches the plugin's [MIDI handler](/docs/midi) as any other message, and a
+release may add, reorder and rename factory presets freely; their `id` is
+what instances remember (see [Compatibility after release](/docs/compatibility)).
 
 The Web and simulated runtimes use the same presets and loading/history
 semantics. In tests, the user's preset files are in memory: a test reads

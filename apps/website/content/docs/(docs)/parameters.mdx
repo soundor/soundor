@@ -18,8 +18,9 @@ same text as your UI, even with the plugin's editor closed.
 
 `parameters` is a record: each key is the parameter's **id**, the stable
 identity hosts store in sessions and automation. Rename a key and saved
-projects lose that parameter's value; `label` is only what hosts show, and
-can change freely.
+projects lose that parameter's value, and its automation is orphaned; `label`
+is only what hosts show, and can change freely. What else a release may
+change is in [Compatibility after release](/docs/compatibility).
 
 ```ts
 import { defineSoundorConfig } from '@soundor/config';
@@ -67,10 +68,12 @@ carry every parameter as a normalized 32-bit float, so their values could not
 survive automation exactly. For the same reason an integer parameter's values
 stay within ±2^24 and its range spans at most 2^23 values.
 
-A choice's `value` is what code sees and `label` what screens show. Hosts
-store a choice as its option's **index**: add new options at the end, since
-reordering or removing options changes what saved sessions and automation
-mean. TypeScript knows the values from the declaration itself, without
+A choice's `value` is what code sees and `label` what screens show. Saved
+state stores the option's `value`, so reordering options keeps saved projects
+as they were, and a removed value loads as the default. Automation stores the
+option's position, its index over the number of options: adding an option,
+even at the end, or reordering them moves every recorded position. See
+[Compatibility after release](/docs/compatibility). TypeScript knows the values from the declaration itself, without
 `as const`: a `default` that is not an option, or an option value or label
 that repeats an earlier one, is a type error.
 
