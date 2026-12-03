@@ -51,7 +51,7 @@ impl Document {
     /// The document's JSON.
     pub fn to_json(&self) -> String {
         let mut out = String::new();
-        write(&Json::Object(self.members.clone()), &mut out);
+        json::write(&Json::Object(self.members.clone()), &mut out);
         out
     }
 
@@ -233,37 +233,6 @@ fn remove_at(value: &mut Json, segments: &[&str]) {
         }
         (false, child) => remove_at(child, rest),
         _ => {}
-    }
-}
-
-fn write(value: &Json, out: &mut String) {
-    match value {
-        Json::Null => out.push_str("null"),
-        Json::Bool(value) => out.push_str(if *value { "true" } else { "false" }),
-        Json::Number(text) => out.push_str(text),
-        Json::String(text) => json::write_string(text, out),
-        Json::Array(items) => {
-            out.push('[');
-            for (index, item) in items.iter().enumerate() {
-                if index > 0 {
-                    out.push(',');
-                }
-                write(item, out);
-            }
-            out.push(']');
-        }
-        Json::Object(members) => {
-            out.push('{');
-            for (index, (key, item)) in members.iter().enumerate() {
-                if index > 0 {
-                    out.push(',');
-                }
-                json::write_string(key, out);
-                out.push(':');
-                write(item, out);
-            }
-            out.push('}');
-        }
     }
 }
 

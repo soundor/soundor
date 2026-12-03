@@ -121,7 +121,10 @@ function parameter(parameters: ParameterInfo[], id: string): ParameterInfo {
 function document(bytes: Uint8Array) {
   return JSON.parse(new TextDecoder().decode(bytes)) as {
     version: number;
+    kind?: string;
     schema?: number;
+    plugin?: { id: string; version: string };
+    preset?: unknown;
     parameters: Record<string, unknown>;
     state: Record<string, unknown>;
   };
@@ -600,6 +603,25 @@ describe('the VST3 test plugin', () => {
       expect(
         (await host.getParameter(parameterVstId('gain'))).plain,
       ).toBeCloseTo(0.5);
+      // The component saves the selection with the project, and a project
+      // that saved one keeps it, even a preset that is gone.
+      await expect
+        .poll(async () => document((await host.getState()).component).preset)
+        .toEqual({ source: 'factory', id: 'quiet', name: 'Quiet' });
+      const after = document((await host.getState()).component);
+      expect(after).toMatchObject({
+        version: 1,
+        kind: 'project',
+        plugin: { id: expect.any(String), version: expect.any(String) },
+      });
+      const gone = { source: 'user', id: 'gone', name: 'Mine' };
+      await host.setState({
+        component: new TextEncoder().encode(
+          JSON.stringify({ ...after, preset: gone }),
+        ),
+        controller: current.controller,
+      });
+      expect(document((await host.getState()).component).preset).toEqual(gone);
     },
   );
 

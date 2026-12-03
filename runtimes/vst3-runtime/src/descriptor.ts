@@ -364,6 +364,7 @@ export function describePlugin(
     presets: (config.presets ?? []).map((preset) => ({
       id: preset.id,
       name: preset.name,
+      metadata: preset.metadata ?? {},
       parameters: Object.fromEntries(
         Object.entries(preset.parameters).flatMap(([id, value]) => {
           const parameter = parameters.find((candidate) => candidate.id === id);

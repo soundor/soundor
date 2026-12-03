@@ -167,7 +167,7 @@ gets a `&mut TaskContext`, made for that one call:
 | `state`        | every persistent state field, typed as declared: `get()`, `set()` and `try_set()`, through the state store the UI uses                                |
 | `events`       | typed [native event](/docs/api/native#events) publishers                                                                                              |
 | `history`      | `undo()`, `redo()`, `can_undo()`, `can_redo()`: the plugin's one History                                                                              |
-| `presets`      | `ids()` and `load(id)`: the config's factory presets, loaded as `soundor:presets` does                                                                |
+| `presets`      | `list()`, `load(&PresetRef)`, `load_recorded(&PresetRef, label)` and `selection()`: the plugin's presets, as `soundor:presets` has them               |
 | `processor`    | `resources()`: the processor's audio resources, to publish                                                                                            |
 | `plugin`       | `id` and `name`                                                                                                                                       |
 
@@ -234,7 +234,7 @@ JavaScript and no other callback runs meanwhile, and it never interrupts
 JavaScript that is running. Callbacks run in the order they were queued.
 
 A callback's own failure is its return value: with a fallible service,
-`ctx.schedule(|ctx| ctx.presets.load("warm")).await??`, the first `?` for
+`ctx.schedule(|ctx| ctx.presets.load(&PresetRef::factory("warm"))).await??`, the first `?` for
 scheduling, the second for the preset.
 
 `ScheduleError` is why there is no value: `ShutDown` (the plugin instance was

@@ -1,5 +1,6 @@
 /** One plugin's Rust controller, in its own main-thread WASM instance. */
 import {
+  presetOperation,
   stateFieldValue,
   stateJson,
   type RestoreReport,
@@ -506,8 +507,9 @@ export class WasmController {
           this.#serviceResult = new Uint8Array();
         }
       } else if (op === 5) {
-        state.presets.factory.load(text());
-        this.#serviceResult = new Uint8Array();
+        this.#serviceResult = new TextEncoder().encode(
+          presetOperation(state.presets, index, text()),
+        );
       } else throw new Error('Unknown controller service');
       return this.#serviceResult.length;
     } catch (error) {

@@ -1,7 +1,8 @@
 import { hostContext } from '../context';
 const service = hostContext().state.presets;
 export const presets = Object.freeze({
-  factory: service.factory,
+  list: service.list,
+  load: service.load,
   getSnapshot: service.getSnapshot,
   subscribe: service.subscribe,
 });

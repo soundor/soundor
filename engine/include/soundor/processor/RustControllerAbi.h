@@ -25,7 +25,7 @@
 #include <cstdint>
 
 // The version every controller structure carries, as the SDK's host.rs has it.
-inline constexpr std::uint32_t SOUNDOR_CONTROLLER_ABI_VERSION = 3;
+inline constexpr std::uint32_t SOUNDOR_CONTROLLER_ABI_VERSION = 4;
 
 extern "C"
 {
@@ -74,6 +74,18 @@ extern "C"
         SOUNDOR_HISTORY_CAN_REDO = 3,
     };
 
+    // A presets operation of SoundorControllerHost::presets (@soundor/core's
+    // PRESET_OPERATIONS).
+    enum SoundorPresetOperation : std::uint32_t
+    {
+        // → [{"ref":{"source","id"},"name","metadata"}], factory then user.
+        SOUNDOR_PRESETS_LIST = 0,
+        // {"source","id","history"?} → nothing.
+        SOUNDOR_PRESETS_LOAD = 1,
+        // → {"selected","name","modified","missing"}.
+        SOUNDOR_PRESETS_SELECTION = 2,
+    };
+
     // The runtime's services. Every callback but wake runs on the control
     // thread; wake runs on any, until soundor_controller_destroy returns.
     struct SoundorControllerHost
@@ -94,8 +106,10 @@ extern "C"
                                  SoundorWriter error);
         // Undo and redo: 0, or nonzero when they failed; the queries 1 or 0.
         std::int32_t (*history)(void* user, std::uint32_t action);
-        // Loads the factory preset `id` (UTF-8): 0, or nonzero with the reason.
-        std::int32_t (*presetLoad)(void* user, const std::uint8_t* id, std::size_t length, SoundorWriter error);
+        // A presets operation (SoundorPresetOperation) with its JSON input: 0
+        // with its JSON result written to `out`, or nonzero with the reason.
+        std::int32_t (*presets)(void* user, std::uint32_t operation, const std::uint8_t* input, std::size_t length,
+                                SoundorWriter out);
         // Queues the event's wire-encoded fields. Nonzero if an editor took it.
         std::int32_t (*publishEvent)(void* user, std::uint32_t index, const std::uint8_t* data, std::size_t length);
     };

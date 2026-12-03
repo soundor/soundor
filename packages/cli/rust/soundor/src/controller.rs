@@ -36,6 +36,7 @@ use crate::plugin::{
     self, EventPublishers, NativeMethods, ParameterAccess, ResourcePublishers, ResourceSlots,
     StateAccess,
 };
+use crate::presets::{Preset, PresetOperation, PresetRef, PresetSelection};
 use crate::schedule::{ControlItem, ControlQueue, Schedule, ScheduleError};
 
 /// A plugin's controller: the type that implements its generated
@@ -182,7 +183,7 @@ pub struct TaskContext<'a, C: Controller> {
     pub events: EventPublishers<'a>,
     /// The plugin's History: undo and redo.
     pub history: HistoryAccess<'a>,
-    /// The config's factory presets.
+    /// The plugin's presets, as `soundor:presets` has them.
     pub presets: PresetsAccess<'a>,
     /// The processor's audio resources.
     pub processor: &'a ProcessorHandle,
@@ -220,21 +221,43 @@ impl HistoryAccess<'_> {
     }
 }
 
-/// The config's factory presets, from the control thread.
+/// The plugin's presets, from the control thread: the list, loads and the
+/// selection of `soundor:presets`, the same ones the UI sees.
 pub struct PresetsAccess<'a> {
     host: &'a Host,
 }
 
 impl PresetsAccess<'_> {
-    /// The ids of the config's factory presets, in its order.
-    pub fn ids(&self) -> &'static [&'static str] {
-        plugin::PRESET_IDS
+    /// Every preset: the factory ones in the config's order, then the
+    /// user's.
+    pub fn list(&self) -> Result<Vec<Preset>, Error> {
+        crate::presets::parse_list(&self.host.presets(PresetOperation::List, "")?)
     }
 
-    /// Loads the factory preset `id`, as `soundor:presets` does: its
-    /// parameters and state, as one History entry.
-    pub fn load(&self, id: &str) -> Result<(), Error> {
-        self.host.load_preset(id)
+    /// Loads a preset, as `soundor:presets` does: what presets carry, and
+    /// the selection, without a History entry. An unknown preset is an
+    /// error.
+    pub fn load(&self, preset: &PresetRef) -> Result<(), Error> {
+        self.host.presets(
+            PresetOperation::Load,
+            &crate::presets::load_request(preset, None),
+        )?;
+        Ok(())
+    }
+
+    /// Loads a preset as one History entry, labelled `label`.
+    pub fn load_recorded(&self, preset: &PresetRef, label: &str) -> Result<(), Error> {
+        self.host.presets(
+            PresetOperation::Load,
+            &crate::presets::load_request(preset, Some(label)),
+        )?;
+        Ok(())
+    }
+
+    /// The selected preset, its name and whether it was modified or is
+    /// missing.
+    pub fn selection(&self) -> Result<PresetSelection, Error> {
+        crate::presets::parse_selection(&self.host.presets(PresetOperation::Selection, "")?)
     }
 }
 
@@ -479,7 +502,7 @@ impl<C: Controller> AsyncTaskContext<C> {
     /// Fails with [`ScheduleError::ShutDown`] when the plugin instance shut
     /// down before the callback ran, and [`ScheduleError::Panicked`] when it
     /// panicked. A callback's own errors are its return value:
-    /// `ctx.schedule(|ctx| ctx.presets.load("warm")).await??`.
+    /// `ctx.schedule(|ctx| ctx.presets.load(&PresetRef::factory("warm"))).await??`.
     pub fn schedule<R, F>(&self, callback: F) -> Schedule<C, F, R>
     where
         F: FnOnce(&mut TaskContext<'_, C>) -> R + Send + 'static,

@@ -124,6 +124,8 @@ namespace soundor::vst3
         std::vector<std::pair<std::size_t, double>> parameters;
         // Canonical JSON by state field name.
         std::map<std::string, std::string> state;
+        // The plugin's own information about it: a JSON object, as text.
+        std::string metadata = "{}";
     };
 
     struct Plugin

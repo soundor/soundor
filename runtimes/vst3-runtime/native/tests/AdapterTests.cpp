@@ -7,6 +7,8 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "Descriptor.h"
 #include "Expression.h"
+#include "ParameterHost.h"
+#include "Presets.h"
 #include "State.h"
 #include "StateDocument.h"
 
@@ -321,7 +323,10 @@ TEST_CASE("documents: the schema version, migration and a newer schema's documen
     const StateSchema schema(*plugin);
     // Documents are stamped with the schema version.
     const auto text = writeStateDocument(*plugin, schema, std::vector<double> { 1.0, 1.0 }, schema.defaults());
-    CHECK(text.find(R"({"version":1,"schema":1,"parameters")") == 0);
+    CHECK(
+        text.find(
+            R"({"version":1,"kind":"project","schema":1,"plugin":{"id":"dev.soundor.test.native","version":"0.1.0"},"parameters")")
+        == 0);
 
     // An older document is migrated first, when the plugin has a migrate
     // function; a newer one is not.
@@ -398,4 +403,116 @@ TEST_CASE("state: the store's edits, History and notifications")
     store.replace({ { "label", "\"Restored\"" } });
     CHECK(store.committed("label") == "\"Restored\"");
     unsubscribe();
+}
+
+namespace
+{
+    // The controller's side of its parameters' editors: plain values.
+    class Values final : public ParameterTarget
+    {
+    public:
+        explicit Values(const Plugin& plugin)
+        {
+            for (const auto& parameter : plugin.parameters)
+                plains.push_back(parameter.info.defaultValue);
+        }
+        [[nodiscard]] double plain(std::size_t index) const override { return plains.at(index); }
+        void installPlain(std::size_t index, double plain) override { plains.at(index) = plain; }
+        void notifyPlain(std::size_t) override {}
+        void beginHostEdit(std::size_t) override {}
+        void endHostEdit(std::size_t) override {}
+        std::vector<double> plains;
+    };
+} // namespace
+
+TEST_CASE("presets: loads, the saved selection, restores and the Rust controller's operations")
+{
+    const auto plugin = parseDescriptor(descriptor());
+    const StateSchema schema(*plugin);
+    soundor::history::StateHistory history;
+    StateStore store(history);
+    for (std::size_t i = 0; i < schema.size(); ++i)
+        store.initialize(schema.field(i).name, schema.field(i).defaultJson, [](const std::string&) {});
+    Values values(*plugin);
+    std::vector<std::unique_ptr<ParameterEditor>> editors;
+    for (std::size_t i = 0; i < plugin->parameters.size(); ++i)
+        editors.push_back(std::make_unique<ParameterEditor>(*plugin, i, values, history));
+    Presets presets(*plugin, editors, store, history);
+    int changes = 0;
+    presets.onSelectionChanged([&] { ++changes; });
+
+    // The defaults match no preset: none is selected.
+    CHECK(presets.snapshot() == Presets::Selection {});
+    CHECK(presets.savedJson() == "null");
+    CHECK(presets.listJson()
+          == R"([{"ref":{"source":"factory","id":"up"},"name":"Up","metadata":{"author":"Soundor"}}])");
+
+    // A recorded load: the values, and the selection, as one entry.
+    presets.load({ "factory", "up" }, soundor::history::Options(true));
+    CHECK(values.plains[0] == 2);
+    CHECK(presets.snapshot().selected == std::optional<PresetRef>(PresetRef { "factory", "up" }));
+    CHECK(presets.snapshot().name == "Up");
+    CHECK_FALSE(presets.snapshot().modified);
+    CHECK(presets.savedJson() == R"({"source":"factory","id":"up","name":"Up"})");
+    CHECK(changes == 1);
+    editors[0]->set(1.5);
+    CHECK(presets.snapshot().modified);
+    editors[0]->set(2);
+    CHECK_FALSE(presets.snapshot().modified);
+    history.undo();
+    CHECK(presets.savedJson() == "null");
+    CHECK(values.plains[0] == 1);
+    CHECK_THROWS_AS(presets.load({ "user", "up" }), std::invalid_argument);
+    CHECK_THROWS_AS(presets.load({ "factory", "down" }), std::invalid_argument);
+
+    // A restore selects what the document saved, even a preset that is not
+    // in the list any more; without one, the values' match.
+    presets.restored(std::string(R"({"source":"user","id":"gone","name":"Mine"})"));
+    CHECK(presets.snapshot().missing);
+    CHECK(presets.snapshot().name == "Mine");
+    CHECK_FALSE(presets.snapshot().modified);
+    presets.restored(std::string("null"));
+    CHECK(presets.snapshot() == Presets::Selection {});
+    values.plains[0] = 2;
+    presets.restored(std::nullopt);
+    CHECK(presets.snapshot().selected == std::optional<PresetRef>(PresetRef { "factory", "up" }));
+    // The load and its undo changed the saved selection; restores are no edit.
+    CHECK(changes == 2);
+
+    // The Rust controller's operations.
+    CHECK(presets.operation(SOUNDOR_PRESETS_LIST, "") == presets.listJson());
+    CHECK(presets.operation(SOUNDOR_PRESETS_SELECTION, "")
+          == R"({"selected":{"source":"factory","id":"up"},"name":"Up","modified":false,"missing":false})");
+    values.plains[0] = 1;
+    CHECK(
+        presets.operation(SOUNDOR_PRESETS_LOAD, R"({"source":"factory","id":"up","history":{"label":"Up!"}})").empty());
+    CHECK(history.status().undoLabel == std::optional<std::string>("Up!"));
+    CHECK_THROWS_AS(static_cast<void>(presets.operation(SOUNDOR_PRESETS_LOAD, R"({"source":"pack","id":"up"})")),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(presets.operation(99, "")), std::invalid_argument);
+}
+
+TEST_CASE("documents: the saved selection, the plugin and the kind")
+{
+    const auto plugin = parseDescriptor(descriptor());
+    const StateSchema schema(*plugin);
+    const std::vector<double> parameters { 1, 1 };
+    const auto text = writeStateDocument(*plugin, schema, parameters, schema.defaults(),
+                                         R"({"source":"factory","id":"up","name":"Up"})");
+    CHECK(text.find(R"("preset":{"source":"factory","id":"up","name":"Up"},"parameters")") != std::string::npos);
+    CHECK(readStateDocument(*plugin, schema, text).preset
+          == std::optional<std::string>(R"({"source":"factory","id":"up","name":"Up"})"));
+    // None selected; none saved (older documents); one this version cannot read.
+    CHECK(readStateDocument(*plugin, schema, R"({"version":1,"preset":null})").preset
+          == std::optional<std::string>("null"));
+    CHECK_FALSE(readStateDocument(*plugin, schema, R"({"version":1})").preset.has_value());
+    CHECK_FALSE(readStateDocument(*plugin, schema, R"({"version":1,"preset":{"source":"pack","id":"a","name":"A"}})")
+                    .preset.has_value());
+    CHECK(writeStateDocument(*plugin, schema, parameters, schema.defaults()).find("\"preset\"") == std::string::npos);
+    // A preset document is not a saved instance; an unknown kind is refused.
+    CHECK_THROWS_AS(static_cast<void>(readStateDocument(*plugin, schema, R"({"version":1,"kind":"preset"})")),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(static_cast<void>(readStateDocument(*plugin, schema, R"({"version":1,"kind":"bank"})")),
+                    std::invalid_argument);
+    CHECK_NOTHROW(static_cast<void>(readStateDocument(*plugin, schema, R"({"version":1,"kind":"project"})")));
 }

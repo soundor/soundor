@@ -44,8 +44,35 @@ it('resolves complete detached snapshots of what presets carry from defaults', (
       name: 'Init',
       parameters: { gain: 0.5 },
       state: { title: 'Init' },
+      metadata: {},
     },
   ]);
+});
+
+it("keeps a preset's metadata, a JSON object of at most 16 KiB", () => {
+  const metadata = {
+    author: 'A',
+    tags: ['warm', 'pad'],
+    rating: 4,
+    extra: null,
+  };
+  const [preset] = resolveConfig({
+    ...base,
+    presets: [{ id: 'one', name: 'One', metadata }],
+  }).presets!;
+  expect(preset!.metadata).toEqual(metadata);
+  expect(preset!.metadata).not.toBe(metadata);
+  const issueOf = (value: unknown) =>
+    issues({ ...base, presets: [{ id: 'one', name: 'One', metadata: value }] });
+  expect(issueOf(['a'])).toEqual([
+    { path: 'presets[0].metadata', message: 'expected a JSON object' },
+  ]);
+  expect(issueOf({ when: new Date(0) })[0]!.message).toMatch(/JSON data/);
+  expect(issueOf({ ratio: Number.NaN })[0]!.message).toMatch(/JSON data/);
+  expect(issueOf({ missing: undefined })[0]!.message).toMatch(/JSON data/);
+  expect(issueOf({ text: 'x'.repeat(17 * 1024) })[0]!.message).toMatch(
+    /exceeds 16 KiB/,
+  );
 });
 
 it('leaves out parameters and state that presets do not carry', () => {

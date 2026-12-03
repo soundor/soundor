@@ -43,7 +43,7 @@ pressable(bypass, {
 });
 // Lets the host test load a factory preset from the UI: a label naming one.
 state.label.subscribe((value) => {
-  if (value === 'Load quiet') presets.factory.load('quiet');
+  if (value === 'Load quiet') presets.load({ source: 'factory', id: 'quiet' });
 });
 events.doubled.subscribe(({ value }) => state.label.set(`Doubled ${value}`));
 native.text = `Twice ${twice(21)}`;

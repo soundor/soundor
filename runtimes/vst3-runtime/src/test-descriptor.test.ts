@@ -39,7 +39,14 @@ const config = resolveConfig({
       steps: { type: 'int32[]', default: [1], audio: true, maxLength: 4 },
     },
   },
-  presets: [{ id: 'up', name: 'Up', parameters: { gain: 2 } }],
+  presets: [
+    {
+      id: 'up',
+      name: 'Up',
+      parameters: { gain: 2 },
+      metadata: { author: 'Soundor' },
+    },
+  ],
 });
 const options = resolveVst3Options({
   classIds: {

@@ -5,7 +5,7 @@ import {
   type MidiMessage,
   type MidiEvent,
 } from '@soundor/core/midi';
-import { FactoryPresets } from '@soundor/core/presets';
+import { Presets, savedPresetSelection } from '@soundor/core/presets';
 import {
   StateHistory,
   StateStore,
@@ -94,7 +94,7 @@ export class TestRuntime {
   readonly overlayRoot: TestNode;
   readonly history = new StateHistory();
   readonly state: StateStore;
-  readonly presets: FactoryPresets;
+  readonly presets: Presets;
   readonly parameters: ReturnType<typeof createParameterStore>;
   readonly storage = new MemoryStorage(() => this.assertActive());
   readonly plugin: Readonly<{ id: string; name: string; version: string }>;
@@ -189,6 +189,7 @@ export class TestRuntime {
       this.state.schema,
       { currentVersion: this.schemaVersion },
     );
+    this.presets.restoring(savedPresetSelection(snapshot.preset));
     restored.parameters.forEach((value, index) =>
       setParameterAsHost(this.parameters.list[index]!, value as never),
     );
@@ -207,7 +208,7 @@ export class TestRuntime {
       options.state ?? { fields: [], types: [] },
       this.history,
     );
-    this.presets = new FactoryPresets(
+    this.presets = new Presets(
       options.presets ?? [],
       this.parameters.list,
       this.state,

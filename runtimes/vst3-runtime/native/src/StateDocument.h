@@ -6,7 +6,14 @@
 //
 // One format, so a snapshot means the same thing in every runtime:
 //
-//   {"version":1,"parameters":{"gain":0.5,"mode":"warm","on":true},"state":{...}}
+//   {"version":1,"kind":"project","schema":2,"plugin":{"id":"…","version":"1.0.0"},
+//    "preset":{"source":"factory","id":"warm","name":"Warm"},
+//    "parameters":{"gain":0.5,"mode":"warm","on":true},"state":{...}}
+//
+// "preset" is the selected preset (null for none); a document without one
+// (written before it was saved) has its selection inferred. A "preset"
+// kind document is one of the plugin's preset files, which a host never
+// restores: it is refused.
 //
 // a boolean parameter as a boolean, a choice as its option's value, a number
 // as a number; persistent state as its canonical values.
@@ -32,6 +39,7 @@
 
 #include <functional>
 #include <map>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -47,11 +55,17 @@ namespace soundor::vst3
         std::map<std::string, std::string> state;
         // What reading it replaced and ignored.
         RestoreReport report;
+        // The saved selection's canonical JSON ("null" for none), or nullopt
+        // when the document has none this version reads.
+        std::optional<std::string> preset;
     };
 
+    // `preset` is the selection's JSON (Presets::savedJson()); empty
+    // leaves it out, as for a restored document that had none.
     [[nodiscard]] std::string writeStateDocument(const Plugin& plugin, const StateSchema& schema,
                                                  std::span<const double> parameters,
-                                                 const std::map<std::string, std::string>& state);
+                                                 const std::map<std::string, std::string>& state,
+                                                 std::string_view preset = {});
     // The plugin's migrate function: a document written with schema `from`,
     // rewritten (processor::migrateDocument with the linked functions).
     using Migrate = std::function<processor::Migration(std::uint32_t from, std::string_view document)>;
@@ -67,6 +81,10 @@ namespace soundor::vst3
     // JSON, not an object, an unknown version or schema, over the size limit).
     [[nodiscard]] StateDocument readStateDocument(const Plugin& plugin, const StateSchema& schema,
                                                   std::string_view text, const Migrate& migrate = {});
+    // A document's "preset" member as the selection's canonical JSON
+    // ("null" for none), or nullopt when it is not one this version reads.
+    [[nodiscard]] std::optional<std::string> savedPresetSelection(const json::Value& value);
+
     // The defaults: every parameter's and field's.
     [[nodiscard]] StateDocument defaultStateDocument(const Plugin& plugin, const StateSchema& schema);
 } // namespace soundor::vst3

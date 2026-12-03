@@ -327,7 +327,7 @@ namespace
                 throw std::invalid_argument("state value too long");
         }
         bool history(HistoryAction) override { return false; }
-        void loadPreset(std::string_view) override {}
+        std::string presets(std::uint32_t, std::string_view) override { return {}; }
 
         int wakes = 0;
         std::vector<double> parameters { 0, 0 };

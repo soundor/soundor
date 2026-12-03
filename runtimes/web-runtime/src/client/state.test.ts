@@ -276,16 +276,38 @@ it('restores DAW-style snapshots independently of the factory catalog and clears
     createParameterStore(manifest.parameters, behaviors),
   );
   await b.ready;
-  b.presets.factory.load('warm', { history: true });
+  b.presets.load({ source: 'factory', id: 'warm' }, { history: true });
   const saved = b.snapshot();
+  expect(saved).toMatchObject({
+    version: 1,
+    kind: 'project',
+    schema: 1,
+    plugin: { id: manifest.plugin.id },
+    preset: { source: 'factory', id: 'warm', name: 'Warm' },
+  });
   expect(b.parameters.history.canUndo()).toBe(true);
   b.parameters.byId.gain!.set(0.2);
   b.restore(saved);
   expect(b.presets.getSnapshot()).toEqual({
-    factoryId: 'warm',
+    selected: { source: 'factory', id: 'warm' },
+    name: 'Warm',
     modified: false,
+    missing: false,
   });
   expect(b.parameters.history.canUndo()).toBe(false);
+  // The saved selection holds even when the values changed since.
   b.restore({ ...saved, state: { selected: 'User preset', bands: [] } });
-  expect(b.presets.getSnapshot()).toEqual({ factoryId: null, modified: false });
+  expect(b.presets.getSnapshot()).toMatchObject({
+    name: 'Warm',
+    modified: true,
+  });
+  // An older document's is inferred from its values.
+  const { preset: _preset, ...older } = saved;
+  b.restore({ ...older, state: { selected: 'User preset', bands: [] } });
+  expect(b.presets.getSnapshot()).toEqual({
+    selected: null,
+    name: null,
+    modified: false,
+    missing: false,
+  });
 });

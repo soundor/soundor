@@ -20,7 +20,7 @@
 namespace soundor::vst3
 {
     class Controller;
-    class FactoryPresets;
+    class Presets;
 
     namespace modules
     {
@@ -28,7 +28,7 @@ namespace soundor::vst3
 
         void installState(js::Context& context, Controller& controller);
         void dispatchState(js::Context& context);
-        void installPresets(js::Context& context, FactoryPresets& presets);
+        void installPresets(js::Context& context, Presets& presets);
         void dispatchPresets(js::Context& context);
         // Nothing when the plugin declares no native API.
         void installNative(js::Context& context, Controller& controller);

@@ -97,6 +97,7 @@ pub mod wasm_controller;
 // Generated from soundor.config.ts, as generated.
 #[rustfmt::skip]
 mod plugin;
+mod presets;
 mod processor;
 mod resources;
 mod restore;
@@ -126,6 +127,7 @@ pub use plugin::{
     EventPublishers, NativeMethods, ParameterAccess, Parameters, Publish, ResourcePublishers,
     Resources, STATE_SIZE, StateAccess, StateSnapshot, Streams, choices, events, types,
 };
+pub use presets::{Preset, PresetRef, PresetSelection, PresetSource};
 pub use processor::Processor;
 pub use resources::{Resource, ResourceElement, ResourcePublisher};
 pub use restore::{Replaced, RestoreReason, RestoreReport};
@@ -146,9 +148,10 @@ pub mod config {
 pub mod prelude {
     pub use crate::{
         ActiveLayout, AsyncTaskContext, Audio, Controller, Document, Error, MidiError, MidiEvent,
-        MidiMessage, MidiSource, NativeMethods, Parameters, PrepareContext, ProcessContext,
-        Processor, Publish, ResourcePublishers, Resources, RestoreReport, ScheduleError,
-        StateArray, StateSnapshot, Streams, TaskContext, Transport, choices, events, types,
+        MidiMessage, MidiSource, NativeMethods, Parameters, PrepareContext, PresetRef,
+        ProcessContext, Processor, Publish, ResourcePublishers, Resources, RestoreReport,
+        ScheduleError, StateArray, StateSnapshot, Streams, TaskContext, Transport, choices, events,
+        types,
     };
 }
 

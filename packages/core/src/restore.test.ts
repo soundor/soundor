@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   describeState,
+  projectDocument,
   readSnapshot,
   restoreLog,
   restoreParameters,
@@ -205,10 +206,51 @@ describe('documents', () => {
   it('ignores envelope keys a later version added and reads absent members as empty', () => {
     expect(
       readSnapshot('{"version":1,"written":"2027","parameters":{"on":true}}'),
-    ).toEqual({ version: 1, schema: 1, parameters: { on: true }, state: {} });
+    ).toEqual({
+      version: 1,
+      kind: 'project',
+      schema: 1,
+      parameters: { on: true },
+      state: {},
+    });
     expect(() => readSnapshot('{"version":2}')).toThrow(TypeError);
     expect(() => readSnapshot('{"version":1,"state":[]}')).toThrow(TypeError);
     expect(() => readSnapshot('[]')).toThrow(TypeError);
+  });
+
+  it('reads the kind, the plugin and the saved preset selection', () => {
+    const read = readSnapshot(
+      '{"version":1,"kind":"preset","schema":2,"plugin":{"id":"p","version":"1.2.0"},"preset":null}',
+    );
+    expect(read.kind).toBe('preset');
+    expect(read.plugin).toEqual({ id: 'p', version: '1.2.0' });
+    expect(read.preset).toBeNull();
+    expect(readSnapshot('{"version":1}').kind).toBe('project');
+    expect('preset' in readSnapshot('{"version":1}')).toBe(false);
+    expect(readSnapshot('{"version":1,"plugin":"p"}').plugin).toBeUndefined();
+    expect(() => readSnapshot('{"version":1,"kind":"bank"}')).toThrow(
+      TypeError,
+    );
+    expect(() => restoreSnapshot(read, [], schema)).toThrow(
+      'A preset document is not a saved instance',
+    );
+    expect(
+      projectDocument({
+        schema: 2,
+        plugin: { id: 'p', version: '1.0.0' },
+        preset: null,
+        parameters: {},
+        state: {},
+      }),
+    ).toEqual({
+      version: 1,
+      kind: 'project',
+      schema: 2,
+      plugin: { id: 'p', version: '1.0.0' },
+      preset: null,
+      parameters: {},
+      state: {},
+    });
   });
 
   it('reads the schema version a document was written with: 1 without one', () => {

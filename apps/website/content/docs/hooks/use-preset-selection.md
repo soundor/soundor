@@ -1,38 +1,40 @@
 ---
 title: usePresetSelection
-description: Which factory preset is selected and whether it was modified, re-rendering the component when either changes.
+description: Which preset is selected, its name, and whether it was modified or is missing, re-rendering the component when any of them changes.
 ---
 
 ```ts
 function usePresetSelection(presets: PresetsLike): PresetSelection;
 
 interface PresetSelection {
-  readonly factoryId: string | null; // null for custom or restored content
+  readonly selected: PresetRef | null; // null for none (custom)
+  readonly name: string | null; // a missing preset's saved name
   readonly modified: boolean; // what presets carry differs from the preset
+  readonly missing: boolean; // the preset is not in the list any more
 }
 ```
 
-`usePresetSelection(presets)` returns the selection of the config's
-[factory presets](/docs/api/presets) and re-renders the component when the
-selected preset or whether it was modified changes: a load, an edit of a
-value the preset controls, an undo or a restored state.
+`usePresetSelection(presets)` returns the [selection](/docs/api/presets#the-selection)
+of the plugin's presets and re-renders the component when it changes: a
+load, an edit of a value the preset controls, an undo or a restored state.
 
 ```tsx
 import { Pressable, Text, usePresetSelection, View } from '@soundor/react';
 import { presets } from 'soundor:presets';
 
-function FactoryPresets() {
-  const { factoryId, modified } = usePresetSelection(presets);
+function PresetBrowser() {
+  const { name, modified, missing } = usePresetSelection(presets);
   return (
     <View>
       <Text>
-        {factoryId ?? 'Custom'}
+        {name ?? 'Custom'}
         {modified ? ' *' : ''}
+        {missing ? ' (missing)' : ''}
       </Text>
-      {presets.factory.list().map((preset) => (
+      {presets.list().map((preset) => (
         <Pressable
-          key={preset.id}
-          onPress={() => presets.factory.load(preset.id, { history: true })}
+          key={`${preset.ref.source}:${preset.ref.id}`}
+          onPress={() => presets.load(preset.ref, { history: true })}
         >
           <Text>{preset.name}</Text>
         </Pressable>
@@ -42,12 +44,11 @@ function FactoryPresets() {
 }
 ```
 
-- **The catalog is static.** Read it with `presets.factory.list()`, and load
-  with `presets.factory.load(id)`; neither needs a hook. Pass
+- **Load with `presets.load(ref)`**; it needs no hook. Pass
   `{ history: true }` to record the load as one undo entry.
 - **Equal selections keep one snapshot**, so the component re-renders only
-  when `factoryId` or `modified` changed.
-- **A plugin without presets** has an empty catalog and a `null` selection.
+  when the selection changed.
+- **A plugin without presets** has an empty list and a `null` selection.
 
 It takes `presets` from [`soundor:presets`](/docs/api/presets), as
 [`useParameter`](/docs/hooks/use-parameter) takes a parameter, instead of

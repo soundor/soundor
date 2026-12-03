@@ -268,7 +268,13 @@ namespace soundor::vst3
 
         for (const auto& preset : root.at("presets").asArray())
         {
-            Preset parsed { preset.at("id").asString(), preset.stringOr("name"), {}, {} };
+            Preset parsed { preset.at("id").asString(), preset.stringOr("name"), {}, {}, "{}" };
+            if (const auto* metadata = preset.find("metadata"))
+            {
+                if (! metadata->isObject())
+                    throw json::Error("preset \"" + parsed.id + "\" has metadata that is not an object");
+                parsed.metadata = json::write(*metadata);
+            }
             for (const auto& [id, value] : preset.at("parameters").asObject())
             {
                 const auto index = out->indexOf(id);

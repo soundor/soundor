@@ -243,9 +243,11 @@ it('adapts typed History and factory preset services to the shared web stores', 
   a.context.parameters.list[0]!.set(0.25, { history: true });
   expect(a.context.parameters.history.canUndo()).toBe(true);
   a.call('reset');
-  expect(a.context.state.presets.factory.list().map((p) => p.id)).toEqual([
-    'warm',
-  ]);
+  expect(a.context.state.presets.list().map((p) => p.ref.id)).toEqual(['warm']);
+  expect(a.context.state.presets.getSnapshot().selected).toEqual({
+    source: 'factory',
+    id: 'warm',
+  });
   expect(a.context.parameters.list[0]!.get()).toBe(0.5);
   expect(a.context.state.store.fields['selectedPreset']!.get()).toBe('Default');
   expect(a.context.parameters.history.canUndo()).toBe(true);

@@ -7,7 +7,7 @@
 namespace soundor::vst3
 {
     std::string writeStateDocument(const Plugin& plugin, const StateSchema& schema, std::span<const double> parameters,
-                                   const std::map<std::string, std::string>& state)
+                                   const std::map<std::string, std::string>& state, std::string_view preset)
     {
         auto values = json::Value::object();
         for (std::size_t i = 0; i < plugin.parameters.size() && i < parameters.size(); ++i)
@@ -33,13 +33,40 @@ namespace soundor::vst3
         }
         auto document = json::Value::object();
         document.set("version", json::Value::integer(1));
+        document.set("kind", json::Value::string("project"));
         document.set("schema", json::Value::unsignedInteger(plugin.schemaVersion));
+        auto writer = json::Value::object();
+        writer.set("id", json::Value::string(plugin.id));
+        writer.set("version", json::Value::string(plugin.version));
+        document.set("plugin", std::move(writer));
+        if (! preset.empty())
+            document.set("preset", json::parse(preset));
         document.set("parameters", std::move(values));
         document.set("state", schema.write(state));
         auto text = json::write(document);
         if (text.size() > maxSnapshotBytes)
             throw std::length_error("Soundor snapshot exceeds 8 MiB");
         return text;
+    }
+
+    std::optional<std::string> savedPresetSelection(const json::Value& value)
+    {
+        if (value.isNull())
+            return "null";
+        if (! value.isObject())
+            return std::nullopt;
+        const auto* source = value.find("source");
+        const auto* id = value.find("id");
+        const auto* name = value.find("name");
+        if (source == nullptr || ! source->isString()
+            || (source->asString() != "factory" && source->asString() != "user") || id == nullptr || ! id->isString()
+            || id->asString().empty() || name == nullptr || ! name->isString())
+            return std::nullopt;
+        auto out = json::Value::object();
+        out.set("source", *source);
+        out.set("id", *id);
+        out.set("name", *name);
+        return json::write(out);
     }
 
     StateDocument defaultStateDocument(const Plugin& plugin, const StateSchema& schema)
@@ -84,6 +111,13 @@ namespace soundor::vst3
             const auto* version = document.find("version");
             if (version == nullptr || version->asInt64() != 1)
                 throw std::invalid_argument("unsupported Soundor snapshot version");
+            if (const auto* kind = document.find("kind"))
+            {
+                if (! kind->isString() || (kind->asString() != "project" && kind->asString() != "preset"))
+                    throw std::invalid_argument("unsupported Soundor snapshot kind");
+                if (kind->asString() == "preset")
+                    throw std::invalid_argument("a preset document is not a saved instance: load it as a preset");
+            }
             return document;
         }
     } // namespace
@@ -184,6 +218,8 @@ namespace soundor::vst3
             }
         }
         out.state = schema.read(document.find("state"), report);
+        if (const auto* preset = document.find("preset"))
+            out.preset = savedPresetSelection(*preset);
         return out;
     }
 } // namespace soundor::vst3

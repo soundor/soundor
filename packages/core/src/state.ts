@@ -99,14 +99,37 @@ export type CheckedState<
 export const MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024;
 /** The most elements a state array's `maxLength` may declare. */
 export const MAX_STATE_ARRAY_LENGTH = 1 << 20;
+/**
+ * What a document holds: a whole instance (`project`, what hosts save in
+ * their projects and their own presets) or one of the plugin's presets
+ * (`preset`, only what presets carry).
+ */
+export type SoundorDocumentKind = 'project' | 'preset';
+
+/** The plugin that wrote a document, and its release. */
+export interface SoundorDocumentPlugin {
+  readonly id: string;
+  readonly version: string;
+}
+
 export interface SoundorSnapshot {
   readonly version: 1;
+  /** `project` for a document without one, as every older one. */
+  readonly kind?: SoundorDocumentKind;
   /**
    * The version of the plugin's schema the document was written with
    * (`schema.version`): 1 for a document without one, as every document
    * saved before versions were.
    */
   readonly schema: number;
+  /** The plugin and the release that wrote it, when it says. */
+  readonly plugin?: SoundorDocumentPlugin;
+  /**
+   * A project's selected preset (`{ source, id, name }`, null for none).
+   * Absent from documents written before the selection was saved, and
+   * from preset documents.
+   */
+  readonly preset?: unknown;
   readonly parameters: Readonly<Record<string, unknown>>;
   readonly state: Readonly<Record<string, unknown>>;
 }
@@ -620,15 +643,47 @@ export function readSnapshot(text: string): SoundorSnapshot {
       (typeof v.schema !== 'number' ||
         !Number.isSafeInteger(v.schema) ||
         v.schema < 1)) ||
+    (v.kind !== undefined && v.kind !== 'project' && v.kind !== 'preset') ||
     (v.parameters !== undefined && !record(v.parameters)) ||
     (v.state !== undefined && !record(v.state))
   )
     throw new TypeError('Invalid or unsupported Soundor snapshot');
+  const plugin =
+    record(v.plugin) &&
+    typeof v.plugin.id === 'string' &&
+    typeof v.plugin.version === 'string'
+      ? { id: v.plugin.id, version: v.plugin.version }
+      : undefined;
   return {
     version: 1,
+    kind: (v.kind as SoundorDocumentKind | undefined) ?? 'project',
     schema: (v.schema as number | undefined) ?? 1,
+    ...(plugin === undefined ? {} : { plugin }),
+    ...(Object.hasOwn(v, 'preset') ? { preset: v.preset } : {}),
     parameters: (v.parameters as Record<string, unknown> | undefined) ?? {},
     state: (v.state as Record<string, unknown> | undefined) ?? {},
+  };
+}
+
+/**
+ * A project document's envelope, in the order every runtime writes it:
+ * version, kind, schema, plugin, preset, then the values.
+ */
+export function projectDocument(values: {
+  readonly schema: number;
+  readonly plugin: SoundorDocumentPlugin;
+  readonly preset: unknown;
+  readonly parameters: Readonly<Record<string, unknown>>;
+  readonly state: Readonly<Record<string, unknown>>;
+}): SoundorSnapshot {
+  return {
+    version: 1,
+    kind: 'project',
+    schema: values.schema,
+    plugin: { id: values.plugin.id, version: values.plugin.version },
+    preset: values.preset,
+    parameters: values.parameters,
+    state: values.state,
   };
 }
 
@@ -999,8 +1054,8 @@ export function zeroValue(schema: StateSchema, type: NativeType): unknown {
  * `parameters`' order) and the state's, with the report of what was
  * replaced and ignored. `versions` says what the runtime did before (a
  * migration) and does after (preserving a newer document); the document's
- * own version is `snapshot.schema`. Throws only for state over the resource
- * limits.
+ * own version is `snapshot.schema`. Throws for a preset document, which
+ * only a preset load reads, and for state over the resource limits.
  */
 export function restoreSnapshot(
   snapshot: SoundorSnapshot,
@@ -1012,6 +1067,10 @@ export function restoreSnapshot(
   readonly state: Record<string, unknown>;
   readonly report: RestoreReport;
 } {
+  if (snapshot.kind === 'preset')
+    throw new TypeError(
+      'A preset document is not a saved instance: load it as a preset',
+    );
   const log = restoreLog();
   const values = restoreParameters(snapshot.parameters, parameters, log);
   const state = restoreState(schema, snapshot.state, log);

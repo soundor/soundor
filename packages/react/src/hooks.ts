@@ -171,14 +171,14 @@ export interface PresetsLike {
 }
 
 /**
- * Which factory preset is selected (`factoryId`, null for custom content) and
- * whether the preset-controlled values were modified since, re-rendering when
- * either changes. It takes `presets` from `soundor:presets` rather than
- * importing it, so that a plugin that shows no presets does not need the
- * module. The catalog is `presets.factory.list()`, and a preset loads with
- * `presets.factory.load(id)`.
+ * Which preset is selected (`selected`, null for none), its `name`, and
+ * whether what presets carry was `modified` since or the preset is
+ * `missing`, re-rendering when any of them changes. It takes `presets` from
+ * `soundor:presets` rather than importing it, so that a plugin that shows no
+ * presets does not need the module. The list is `presets.list()`, and a
+ * preset loads with `presets.load(ref)`.
  *
- *   const { factoryId, modified } = usePresetSelection(presets);
+ *   const { name, modified } = usePresetSelection(presets);
  */
 export function usePresetSelection(presets: PresetsLike): PresetSelection {
   return useSyncExternalStore(presets.subscribe, presets.getSnapshot);

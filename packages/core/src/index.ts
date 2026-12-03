@@ -150,9 +150,23 @@ export {
   writeNotices,
 } from './notices';
 
-export { FactoryPresets } from './presets';
+export {
+  MAX_PRESET_METADATA_BYTES,
+  PRESET_OPERATIONS,
+  Presets,
+  presetOperation,
+  presetMetadataIssue,
+  presetRef,
+  samePreset,
+  savedPresetSelection,
+} from './presets';
 export type {
   FactoryPreset,
-  PresetSelection,
+  Preset,
+  PresetMetadata,
   PresetParameter,
+  PresetRef,
+  PresetSelection,
+  PresetSource,
+  SavedPresetSelection,
 } from './presets';

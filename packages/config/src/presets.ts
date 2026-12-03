@@ -3,6 +3,7 @@ import {
   record,
   stateFieldValue,
   stateJson,
+  presetMetadataIssue,
   type StateDeclarations,
   type NativeApiDeclaration,
 } from '@soundor/core';
@@ -30,6 +31,12 @@ export interface FactoryPresetDeclaration {
   parameters?: Readonly<Record<string, number | boolean | string>>;
   /** Values of state fields declared with `preset: true`. */
   state?: Readonly<Record<string, unknown>>;
+  /**
+   * The plugin's own information about the preset, as a JSON object: an
+   * author, a category, tags, a description. Soundor stores and returns it
+   * and gives it no meaning.
+   */
+  metadata?: Readonly<Record<string, unknown>>;
 }
 
 /**
@@ -41,6 +48,8 @@ export interface ResolvedFactoryPreset {
   readonly name: string;
   readonly parameters: Readonly<Record<string, number | boolean | string>>;
   readonly state: Readonly<Record<string, unknown>>;
+  /** The declaration's metadata: `{}` without one. */
+  readonly metadata: Readonly<Record<string, unknown>>;
 }
 
 export function resolvePresets(
@@ -66,7 +75,7 @@ export function resolvePresets(
       return [];
     }
     for (const key of Object.keys(value))
-      if (!['id', 'name', 'parameters', 'state'].includes(key))
+      if (!['id', 'name', 'parameters', 'state', 'metadata'].includes(key))
         fail(`${path}.${key}`, 'unknown preset property');
     if (
       typeof value.id !== 'string' ||
@@ -87,6 +96,16 @@ export function resolvePresets(
     ) {
       fail(path, 'parameters and state must be objects');
       return [];
+    }
+    let metadata: Record<string, unknown> = {};
+    if (value.metadata !== undefined) {
+      const issue = presetMetadataIssue(value.metadata);
+      if (issue) fail(`${path}.metadata`, issue);
+      else
+        metadata = JSON.parse(JSON.stringify(value.metadata)) as Record<
+          string,
+          unknown
+        >;
     }
     const supplied = value.parameters as Record<string, unknown> | undefined;
     const fields = value.state as Record<string, unknown> | undefined;
@@ -171,6 +190,7 @@ export function resolvePresets(
         name: value.name.trim(),
         parameters: values,
         state: persistent,
+        metadata,
       },
     ];
   });

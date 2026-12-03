@@ -16,9 +16,10 @@ use crate::host::{
     CONTROLLER_ABI_VERSION, HistoryAction, Host, SoundorControllerHost, SoundorWriter,
 };
 use crate::plugin::{
-    METHODS, NativeMethods, PARAMETER_IDS, PRESET_IDS, Parameters, ResourceSlots, STATE_DEFAULTS,
+    METHODS, NativeMethods, PARAMETER_IDS, PRESETS, Parameters, ResourceSlots, STATE_DEFAULTS,
     STATE_FIELDS, STATE_MAX_LENGTHS,
 };
+use crate::presets::{PresetRef, PresetSource};
 use crate::processor::Processor;
 use crate::testing::TestProcessor;
 
@@ -44,7 +45,8 @@ struct Services {
     undo: Vec<Change>,
     redo: Vec<Change>,
     history: Vec<HistoryAction>,
-    presets: Vec<String>,
+    presets: Vec<PresetRef>,
+    selected: Option<PresetRef>,
 }
 
 /// A runtime's services for a controller under test: the parameters (at
@@ -117,8 +119,8 @@ impl TestHost {
         self.services().history.clone()
     }
 
-    /// The factory presets the controller loaded, in order.
-    pub fn loaded_presets(&self) -> Vec<String> {
+    /// The presets the controller loaded, in order.
+    pub fn loaded_presets(&self) -> Vec<PresetRef> {
         self.services().presets.clone()
     }
 
@@ -139,7 +141,7 @@ impl TestHost {
             state_get: Some(state_get),
             state_set: Some(state_set),
             history: Some(history),
-            preset_load: Some(preset_load),
+            presets: Some(presets),
             publish_event: None,
         }
     }
@@ -314,21 +316,81 @@ unsafe extern "C" fn history(user: *mut c_void, action: u32) -> i32 {
     }
 }
 
-unsafe extern "C" fn preset_load(
+// The factory presets: loads are recorded and select the preset, without
+// writing its values.
+unsafe extern "C" fn presets(
     user: *mut c_void,
-    id: *const u8,
+    operation: u32,
+    input: *const u8,
     length: usize,
-    error: SoundorWriter,
+    out: SoundorWriter,
 ) -> i32 {
     // SAFETY: as `state_set`.
-    let (host, id) = unsafe { (host(user), std::slice::from_raw_parts(id, length)) };
-    let id = String::from_utf8_lossy(id).into_owned();
-    if !PRESET_IDS.contains(&id.as_str()) {
-        error.send(format!("Unknown factory preset '{id}'").as_bytes());
-        return 1;
+    let (host, input) = unsafe { (host(user), std::slice::from_raw_parts(input, length)) };
+    let input = String::from_utf8_lossy(input).into_owned();
+    let name = |preset: &PresetRef| {
+        PRESETS
+            .iter()
+            .find(|(id, _, _)| preset.source == PresetSource::Factory && *id == preset.id)
+            .map(|(_, name, _)| *name)
+    };
+    match operation {
+        0 => {
+            let mut json = String::from("[");
+            for (index, (id, name, metadata)) in PRESETS.iter().enumerate() {
+                if index > 0 {
+                    json.push(',');
+                }
+                json.push_str("{\"ref\":");
+                json.push_str(&PresetRef::factory(*id).to_json());
+                json.push_str(",\"name\":");
+                crate::json::write_string(name, &mut json);
+                json.push_str(",\"metadata\":");
+                json.push_str(metadata);
+                json.push('}');
+            }
+            json.push(']');
+            out.send(json.as_bytes());
+            0
+        }
+        1 => {
+            let preset =
+                match crate::json::parse(&input).and_then(|value| PresetRef::from_json(&value)) {
+                    Ok(preset) => preset,
+                    Err(error) => {
+                        out.send(error.0.as_bytes());
+                        return 1;
+                    }
+                };
+            if name(&preset).is_none() {
+                out.send(format!("Unknown preset '{}'", preset.id).as_bytes());
+                return 1;
+            }
+            let mut services = host.services();
+            services.presets.push(preset.clone());
+            services.selected = Some(preset);
+            0
+        }
+        2 => {
+            let selected = host.services().selected.clone();
+            let mut json = String::from("{\"selected\":");
+            match &selected {
+                Some(preset) => {
+                    json.push_str(&preset.to_json());
+                    json.push_str(",\"name\":");
+                    crate::json::write_string(name(preset).unwrap_or_default(), &mut json);
+                }
+                None => json.push_str("null,\"name\":null"),
+            }
+            json.push_str(",\"modified\":false,\"missing\":false}");
+            out.send(json.as_bytes());
+            0
+        }
+        _ => {
+            out.send(b"Unknown presets operation");
+            1
+        }
     }
-    host.services().presets.push(id);
-    0
 }
 
 /// A plugin instance's controller, run as a runtime runs it, with a

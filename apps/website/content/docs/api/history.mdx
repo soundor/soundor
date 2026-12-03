@@ -23,8 +23,8 @@ History is opt-in. Ordinary setters retain their existing behavior. Supply
 
 ```ts
 parameters.enabled.set((current) => !current, { history: true });
-state.selectedPreset.set('Warm Vocal', {
-  history: { label: 'Select Preset' },
+state.sessionNote.set('Vocal take 3', {
+  history: { label: 'Edit note' },
 });
 state.bands.set((current) => [...current, newBand], {
   history: { label: 'Add EQ Band' },
@@ -82,10 +82,10 @@ owned by another History-enabled gesture.
 Transactions buffer synchronous writes to several fields and create one entry:
 
 ```ts
-history.transaction('Load Preset', () => {
+history.transaction('Reset Bands', () => {
   parameters.frequency.set(1200);
   parameters.gain.set(-3);
-  state.selectedPreset.set('Warm Vocal');
+  state.sessionNote.set('Vocal take 3');
   state.bands.set(newBands);
 
   parameters.gain.set((current) => current + 1);

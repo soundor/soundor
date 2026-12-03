@@ -89,13 +89,13 @@ function HostStatus() {
 }
 
 /** Application state belongs to the processor, even with the editor closed. */
-function PresetName() {
-  const name = useStateValue(state.presetName);
+function Note() {
+  const note = useStateValue(state.note);
   return (
     <TextInput
-      value={name}
-      placeholder="Preset name"
-      onChangeText={(value) => state.presetName.set(value)}
+      value={note}
+      placeholder="Session note"
+      onChangeText={(value) => state.note.set(value)}
       style={styles.input}
     />
   );
@@ -123,7 +123,7 @@ export function App() {
         {/* Stacked, the panel is as tall as its controls: flex: 1 would
             give it only the height left in a column. */}
         <View style={[styles.panel, compact && styles.panelStacked]}>
-          <PresetName />
+          <Note />
           <Pressable
             onPress={() => parameters.gain.set(parameters.gain.info.default)}
             style={({ pressed, hovered }) => [

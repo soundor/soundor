@@ -90,16 +90,16 @@ test("the host's preset selector loads a factory preset and follows the plugin's
     .getByRole('button', { name: 'Host settings', exact: true })
     .click();
   const preset = page.getByLabel('Preset', { exact: true });
-  await expect(preset).toHaveValue('unity');
+  await expect(preset).toHaveValue('factory:unity');
 
-  await preset.selectOption('quiet-invert');
+  await preset.selectOption('factory:quiet-invert');
   await expect(byDebugId(page, 'preset.current')).toHaveText('Quiet invert');
   await expect(byDebugId(page, 'note')).toHaveText('Note: Quiet invert');
 
   // Loaded by the plugin, the host shows it. Bypass is not in presets, so
   // it leaves the preset as it is; a parameter presets carry modifies it.
   await page.getByRole('button', { name: 'Unity', exact: true }).click();
-  await expect(preset).toHaveValue('unity');
+  await expect(preset).toHaveValue('factory:unity');
   await page.getByRole('button', { name: 'Bypass', exact: true }).click();
   await expect(byDebugId(page, 'preset.current')).toHaveText('Unity');
   await page.getByRole('radio', { name: 'Invert', exact: true }).click();

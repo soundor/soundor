@@ -445,10 +445,15 @@ namespace soundor::vst3::modules
 
         struct PresetsBinding
         {
-            explicit PresetsBinding(FactoryPresets& value) : service(value), delivered(value.snapshot()) {}
-            FactoryPresets& service;
-            FactoryPresets::Selection delivered;
-            std::optional<FactoryPresets::Selection> cached;
+            explicit PresetsBinding(Presets& value)
+                : service(value), delivered(value.snapshot()), deliveredList(value.listRevision())
+            {
+            }
+            Presets& service;
+            Presets::Selection delivered;
+            std::uint64_t deliveredList;
+            std::optional<Presets::Selection> cached;
+            std::uint64_t cachedList = 0;
             std::list<PresetListener> listeners;
             char snapshotKey = 0;
             char listKey = 0;
@@ -459,6 +464,43 @@ namespace soundor::vst3::modules
             return *bind::contextData<PresetsBinding>(ctx, &presetsKey);
         }
 
+        // JSON data as a deep-frozen JavaScript value.
+        jsi::Value frozenJson(ContextState& ctx, const json::Value& value)
+        {
+            if (value.isNull())
+                return jsi::Value::null();
+            if (value.isBoolean())
+                return { value.asBoolean() };
+            if (value.isNumber())
+                return { value.asNumber() };
+            if (value.isString())
+                return bind::write(ctx, value.asString());
+            if (value.isArray())
+            {
+                const auto& items = value.asArray();
+                jsi::Array array(ctx.rt, items.size());
+                for (std::size_t i = 0; i < items.size(); ++i)
+                    array.setValueAtIndex(ctx.rt, i, frozenJson(ctx, items[i]));
+                return freeze(ctx, std::move(array));
+            }
+            bind::ObjectBuilder object(ctx);
+            for (const auto& [name, item] : value.asObject())
+                object.set(name.c_str(), frozenJson(ctx, item));
+            return freeze(ctx, object.release());
+        }
+
+        jsi::Value presetList(ContextState& ctx)
+        {
+            auto& view = presetsBinding(ctx);
+            const auto revision = view.service.listRevision();
+            if (bind::retainedValue(ctx, &view.listKey) == nullptr || revision != view.cachedList)
+            {
+                bind::retainValue(ctx, &view.listKey, frozenJson(ctx, json::parse(view.service.listJson())));
+                view.cachedList = revision;
+            }
+            return { ctx.rt, *bind::retainedValue(ctx, &view.listKey) };
+        }
+
         jsi::Value presetSnapshot(ContextState& ctx)
         {
             auto& view = presetsBinding(ctx);
@@ -466,12 +508,43 @@ namespace soundor::vst3::modules
             if (! view.cached || *view.cached != next)
             {
                 bind::ObjectBuilder object(ctx);
-                object.set("factoryId", next.factoryId ? bind::write(ctx, *next.factoryId) : jsi::Value::null());
+                if (next.selected)
+                {
+                    bind::ObjectBuilder ref(ctx);
+                    ref.set("source", bind::write(ctx, next.selected->source));
+                    ref.set("id", bind::write(ctx, next.selected->id));
+                    object.set("selected", freeze(ctx, ref.release()));
+                    object.set("name", bind::write(ctx, next.name));
+                }
+                else
+                {
+                    object.set("selected", jsi::Value::null());
+                    object.set("name", jsi::Value::null());
+                }
                 object.set("modified", jsi::Value(next.modified));
+                object.set("missing", jsi::Value(next.missing));
                 bind::retainValue(ctx, &view.snapshotKey, freeze(ctx, object.release()));
                 view.cached = next;
             }
             return { ctx.rt, *bind::retainedValue(ctx, &view.snapshotKey) };
+        }
+
+        // A preset ref argument: { source: 'factory' | 'user', id }.
+        PresetRef presetRefArgument(ContextState& ctx, const jsi::Value& value)
+        {
+            const auto fail = [&]
+            { bind::throwTypeError(ctx, "expected a preset ref: { source: 'factory' | 'user', id }"); };
+            if (! value.isObject())
+                fail();
+            const auto object = value.getObject(ctx.rt);
+            const auto source = object.getProperty(ctx.rt, "source");
+            const auto id = object.getProperty(ctx.rt, "id");
+            if (! source.isString() || ! id.isString())
+                fail();
+            PresetRef ref { source.getString(ctx.rt).utf8(ctx.rt), id.getString(ctx.rt).utf8(ctx.rt) };
+            if ((ref.source != "factory" && ref.source != "user") || ref.id.empty())
+                fail();
+            return ref;
         }
 
         // ── soundor:native ───────────────────────────────────────────────────
@@ -565,7 +638,7 @@ namespace soundor::vst3::modules
         }
     }
 
-    void installPresets(js::Context& context, FactoryPresets& presets)
+    void installPresets(js::Context& context, Presets& presets)
     {
         bind::setContextData(context, &presetsKey, std::make_shared<PresetsBinding>(presets));
         js::registerNativeModule(
@@ -573,64 +646,48 @@ namespace soundor::vst3::modules
             { [](ContextState& ctx, jsi::Object& exports)
               {
                   bind::ObjectBuilder api(ctx);
-                  bind::ObjectBuilder factory(ctx);
-                  factory.set(
-                      "list",
-                      bind::closure(ctx, "list", 0,
-                                    [](ContextState& c, const jsi::Value&, const jsi::Value*, std::size_t count)
-                                    {
-                                        return bind::invoke(
-                                            c, "presets.factory.list",
-                                            [&]() -> jsi::Value
-                                            {
-                                                bind::expectArgumentCount(c, "list", count, 0);
-                                                auto& view = presetsBinding(c);
-                                                if (bind::retainedValue(c, &view.listKey) == nullptr)
-                                                {
-                                                    const auto& all = view.service.factoryPresets();
-                                                    jsi::Array array(c.rt, all.size());
-                                                    for (std::size_t i = 0; i < all.size(); ++i)
-                                                    {
-                                                        bind::ObjectBuilder entry(c);
-                                                        entry.set("id", bind::write(c, all[i].id));
-                                                        entry.set("name", bind::write(c, all[i].name));
-                                                        array.setValueAtIndex(c.rt, i, freeze(c, entry.release()));
-                                                    }
-                                                    bind::retainValue(c, &view.listKey, freeze(c, std::move(array)));
-                                                }
-                                                return { c.rt, *bind::retainedValue(c, &view.listKey) };
-                                            });
-                                    }));
-                  factory.set(
-                      "load",
-                      bind::closure(
-                          ctx, "load", 1,
-                          [](ContextState& c, const jsi::Value&, const jsi::Value* args, std::size_t count)
-                          {
-                              return bind::invoke(
-                                  c, "presets.factory.load",
-                                  [&]
-                                  {
-                                      auto& view = presetsBinding(c);
-                                      return hist::invoke(
-                                          c, view.service.historyManager(),
-                                          [&]() -> jsi::Value
-                                          {
-                                              if (count < 1 || count > 2 || ! args[0].isString())
-                                                  bind::throwTypeError(
-                                                      c,
-                                                      "load expects a factory preset id and optional History options");
-                                              const auto id = args[0].getString(c.rt).utf8(c.rt);
-                                              const auto& all = view.service.factoryPresets();
-                                              if (std::none_of(all.begin(), all.end(),
-                                                               [&](const Preset& preset) { return preset.id == id; }))
-                                                  bind::throwTypeError(c, "Unknown factory preset '" + id + "'");
-                                              view.service.loadFactory(id, hist::readOptions(c, args, count, 1));
-                                              return jsi::Value::undefined();
-                                          });
-                                  });
-                          }));
-                  api.set("factory", freeze(ctx, factory.release()));
+                  api.set("list",
+                          bind::closure(ctx, "list", 0,
+                                        [](ContextState& c, const jsi::Value&, const jsi::Value*, std::size_t count)
+                                        {
+                                            return bind::invoke(c, "presets.list",
+                                                                [&]
+                                                                {
+                                                                    bind::expectArgumentCount(c, "list", count, 0);
+                                                                    return presetList(c);
+                                                                });
+                                        }));
+                  api.set("load",
+                          bind::closure(
+                              ctx, "load", 1,
+                              [](ContextState& c, const jsi::Value&, const jsi::Value* args, std::size_t count)
+                              {
+                                  return bind::invoke(
+                                      c, "presets.load",
+                                      [&]
+                                      {
+                                          auto& view = presetsBinding(c);
+                                          return hist::invoke(
+                                              c, view.service.historyManager(),
+                                              [&]() -> jsi::Value
+                                              {
+                                                  if (count < 1 || count > 2)
+                                                      bind::throwTypeError(c, "load expects a preset ref and optional "
+                                                                              "History options");
+                                                  const auto ref = presetRefArgument(c, args[0]);
+                                                  const auto options = hist::readOptions(c, args, count, 1);
+                                                  try
+                                                  {
+                                                      view.service.load(ref, options);
+                                                  }
+                                                  catch (const std::invalid_argument& error)
+                                                  {
+                                                      bind::throwTypeError(c, error.what());
+                                                  }
+                                                  return jsi::Value::undefined();
+                                              });
+                                      });
+                              }));
                   api.set("getSnapshot",
                           bind::closure(ctx, "getSnapshot", 0,
                                         [](ContextState& c, const jsi::Value&, const jsi::Value*, std::size_t count)
@@ -681,10 +738,12 @@ namespace soundor::vst3::modules
             || std::none_of(view->listeners.begin(), view->listeners.end(),
                             [](const PresetListener& listener) { return listener.active; }))
             return;
-        const auto next = view->service.snapshot();
-        if (next == view->delivered)
+        auto next = view->service.snapshot();
+        const auto list = view->service.listRevision();
+        if (next == view->delivered && list == view->deliveredList)
             return;
-        view->delivered = next;
+        view->delivered = std::move(next);
+        view->deliveredList = list;
         std::vector<const PresetListener*> listeners;
         for (const auto& listener : view->listeners)
             if (listener.active)

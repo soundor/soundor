@@ -198,19 +198,19 @@ describe('useHostState', () => {
 describe('usePresetSelection', () => {
   function Selection({ renders }: { renders: () => void }) {
     renders();
-    const { factoryId, modified } = usePresetSelection(presets);
-    return <Text>{`${factoryId ?? 'custom'}${modified ? ' *' : ''}`}</Text>;
+    const { selected, modified } = usePresetSelection(presets);
+    return <Text>{`${selected?.id ?? 'custom'}${modified ? ' *' : ''}`}</Text>;
   }
 
   it('follows the selected factory preset and its modification', async () => {
     const renders = vi.fn<() => void>();
     await render(<Selection renders={renders} />);
     expect(screen.getByText('custom')).toBeDefined();
-    await act(() => presets.factory.load('warm'));
+    await act(() => presets.load({ source: 'factory', id: 'warm' }));
     expect(screen.getByText('warm')).toBeDefined();
     await act(() => state.historyCounter.set(7));
     expect(screen.getByText('warm *')).toBeDefined();
-    await act(() => presets.factory.load('bright'));
+    await act(() => presets.load({ source: 'factory', id: 'bright' }));
     expect(screen.getByText('bright')).toBeDefined();
     expect(renders).toHaveBeenCalledTimes(4);
   });
@@ -221,7 +221,7 @@ describe('usePresetSelection', () => {
       seen(usePresetSelection(presets));
       return null;
     }
-    await act(() => presets.factory.load('warm'));
+    await act(() => presets.load({ source: 'factory', id: 'warm' }));
     await render(<Probe />);
     expect(seen).toHaveBeenLastCalledWith(presets.getSnapshot());
     expect(seen.mock.calls.at(-1)![0]).toBe(presets.getSnapshot());

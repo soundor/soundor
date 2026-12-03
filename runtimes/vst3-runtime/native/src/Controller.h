@@ -94,7 +94,7 @@ namespace soundor::vst3
         std::string state(std::uint32_t index) override;
         void setState(std::uint32_t index, std::string_view json) override;
         bool history(HistoryAction action) override;
-        void loadPreset(std::string_view id) override;
+        std::string presets(std::uint32_t operation, std::string_view input) override;
 
         // For the editor.
         [[nodiscard]] platform::HostSnapshot hostSnapshot() const;
@@ -102,7 +102,7 @@ namespace soundor::vst3
         [[nodiscard]] const StateSchema& schema() const noexcept { return stateSchema; }
         [[nodiscard]] StateStore& store() noexcept { return *stateStore; }
         [[nodiscard]] soundor::history::StateHistory& historyManager() noexcept { return stateHistory; }
-        [[nodiscard]] FactoryPresets& presets() noexcept { return *factoryPresets; }
+        [[nodiscard]] Presets& presetService() noexcept { return *factoryPresets; }
         [[nodiscard]] std::span<const std::unique_ptr<ParameterEditor>> editors() const noexcept
         {
             return parameterEditors;
@@ -130,6 +130,7 @@ namespace soundor::vst3
         [[nodiscard]] Vst::Parameter* parameterAt(std::size_t index);
         void markChanged(std::size_t index);
         void sendState();
+        void sendPreset();
         void ensureRustController();
         // Hands the last restore's report to the Rust controller.
         void tellRestored();
@@ -139,7 +140,7 @@ namespace soundor::vst3
         soundor::history::StateHistory stateHistory;
         std::unique_ptr<StateStore> stateStore;
         std::vector<std::unique_ptr<ParameterEditor>> parameterEditors;
-        std::unique_ptr<FactoryPresets> factoryPresets;
+        std::unique_ptr<Presets> factoryPresets;
         std::vector<std::function<void()>> stateSubscriptions;
         std::vector<double> plainValues;
         std::set<UiParameters*> uis;

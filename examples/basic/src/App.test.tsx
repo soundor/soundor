@@ -13,10 +13,10 @@ import { expect, test, vi } from 'vitest';
 
 import { App } from './App';
 
-test('changes gain, edits and saves a preset, then navigates to reset in one session', async () => {
+test('changes gain, edits and saves a note, then navigates to reset in one session', async () => {
   const changed = vi.fn<(value: number) => void>();
   parameters.gain.subscribe(changed);
-  state.presetName.set('Init');
+  state.note.set('');
   await render(<App />);
   const user = userEvent.setup();
   await user.tab(); // The application's first focusable control is the gain fader.
@@ -27,9 +27,9 @@ test('changes gain, edits and saves a preset, then navigates to reset in one ses
   const input = screen.getByRole('textinput');
   expect(input).toHaveFocus();
   await user.clear(input);
-  await user.type(input, 'Warm');
+  await user.type(input, 'Take 3');
   await user.keyboard('{Enter}');
-  await waitFor(async () => expect(state.presetName.get()).toBe('Warm'));
+  await waitFor(async () => expect(state.note.get()).toBe('Take 3'));
   await user.tab();
   expect(screen.getByRole('button', { name: 'Reset gain' })).toHaveFocus();
   await user.keyboard('{Enter}');
@@ -50,11 +50,11 @@ test('host and parameter subscriptions update the real application', async () =>
     .click(screen.getByRole('button', { name: 'Reset gain' }));
   expect(parameters.gain.get()).toBe(0.5);
 });
-test('loads a stored preset into the controlled input', async () => {
-  state.presetName.set('Bright');
+test('shows the saved note in the controlled input', async () => {
+  state.note.set('Bright mix');
   await render(<App />);
   await waitFor(() =>
-    expect(screen.getByRole('textinput').value).toBe('Bright'),
+    expect(screen.getByRole('textinput').value).toBe('Bright mix'),
   );
 });
 test('stacks its controls when the editor is resized narrower than 640', async () => {

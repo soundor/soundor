@@ -11,8 +11,8 @@ test('persistent state and parameters survive browser reload and a new page', as
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/examples/basic/index.html');
   const input = page.getByRole('textbox');
-  await expect(input).toHaveValue('Init');
-  await input.fill('Warm Vocal');
+  await expect(input).toHaveValue('');
+  await input.fill('Vocal take 3');
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('ArrowUp');
   await expect(page.getByText('0.51', { exact: true })).toBeVisible();
@@ -39,7 +39,7 @@ test('persistent state and parameters survive browser reload and a new page', as
             );
             const snapshot = text && JSON.parse(text);
             return snapshot && Math.round(snapshot.parameters.gain * 100) === 51
-              ? snapshot.state.presetName
+              ? snapshot.state.note
               : undefined;
           } finally {
             db.close();
@@ -48,13 +48,13 @@ test('persistent state and parameters survive browser reload and a new page', as
         { databaseName, key },
       ),
     )
-    .toBe('Warm Vocal');
+    .toBe('Vocal take 3');
   await page.reload();
-  await expect(page.getByRole('textbox')).toHaveValue('Warm Vocal');
+  await expect(page.getByRole('textbox')).toHaveValue('Vocal take 3');
   await expect(page.getByText('0.51', { exact: true })).toBeVisible();
   const next = await context.newPage();
   await next.goto('/examples/basic/index.html');
-  await expect(next.getByRole('textbox')).toHaveValue('Warm Vocal');
+  await expect(next.getByRole('textbox')).toHaveValue('Vocal take 3');
   await next.close();
   expect(errors).toEqual([]);
 });

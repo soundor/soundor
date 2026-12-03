@@ -229,16 +229,20 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
             }
         }
 
-        std::int32_t hostPresetLoad(void* user, const std::uint8_t* id, std::size_t length, SoundorWriter error)
+        std::int32_t hostPresets(void* user, std::uint32_t operation, const std::uint8_t* input, std::size_t length,
+                                 SoundorWriter out)
         {
             try
             {
-                servicesOf(user).loadPreset(std::string_view(reinterpret_cast<const char*>(id), length));
+                const auto result =
+                    servicesOf(user).presets(operation, std::string_view(reinterpret_cast<const char*>(input), length));
+                if (out.write != nullptr && ! result.empty())
+                    out.write(out.user, reinterpret_cast<const std::uint8_t*>(result.data()), result.size());
                 return 0;
             }
             catch (...)
             {
-                failure(error);
+                failure(out);
                 return 1;
             }
         }
@@ -400,8 +404,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
             { return hostStateSet(&static_cast<RustController*>(user)->services, index, json, size, error); },
             [](void* user, std::uint32_t action)
             { return hostHistory(&static_cast<RustController*>(user)->services, action); },
-            [](void* user, const std::uint8_t* id, std::size_t size, SoundorWriter error)
-            { return hostPresetLoad(&static_cast<RustController*>(user)->services, id, size, error); },
+            [](void* user, std::uint32_t operation, const std::uint8_t* input, std::size_t size, SoundorWriter out)
+            { return hostPresets(&static_cast<RustController*>(user)->services, operation, input, size, out); },
             [](void* user, std::uint32_t index, const std::uint8_t* data, std::size_t size) -> std::int32_t
             {
                 auto& controller = *static_cast<RustController*>(user);

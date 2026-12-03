@@ -143,7 +143,9 @@ into the device's speaker arrangement.
 ### `presets`
 
 An optional list of factory presets, each with a stable `id`, display `name`,
-and optional `parameters` and `state` values. A preset carries every parameter
+optional `parameters` and `state` values, and optional `metadata`: the
+plugin's own JSON object about it (an author, a category, tags), at most
+16 KiB, which Soundor returns and gives no meaning. A preset carries every parameter
 except the bypass parameter, read-only ones and those declared with
 `preset: false`, and only the state fields declared with `preset: true`; what
 it carries and omits resolves to config defaults, and loading it leaves
@@ -152,14 +154,18 @@ everything else alone. Values and references are validated before generation.
 ```ts
 presets: [
   { id: 'init', name: 'Init' },
-  { id: 'quiet', name: 'Quiet', parameters: { gain: 0.25 } },
+  {
+    id: 'quiet',
+    name: 'Quiet',
+    parameters: { gain: 0.25 },
+    metadata: { category: 'Utility' },
+  },
 ],
 ```
 
-The same catalog powers [`soundor:presets`](/docs/api/presets) and the Rust
-controller's presets. Loading is synchronous
-with opt-in History; it does not change the project's state snapshot format.
-Host preset-file storage and user preset saving are separate features.
+The same presets power [`soundor:presets`](/docs/api/presets) and the Rust
+controller's presets. Loading is synchronous with opt-in History, and the
+selected preset is saved with the instance.
 
 ### `editor`
 
