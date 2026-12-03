@@ -1,6 +1,6 @@
 ---
 title: 'soundor:presets'
-description: 'The plugin's presets: what they carry, factory presets and their metadata, loading with opt-in undo/redo, and the selection saved with the instance.'
+description: "The plugin's presets: what they carry, factory presets and their metadata, loading with opt-in undo/redo, and the selection saved with the instance."
 ---
 
 Presets are the plugin's own: JavaScript and the Rust controller use the same
