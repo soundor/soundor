@@ -193,8 +193,8 @@ configuration on Linux x64 (clang), macOS (universal, macOS 12) and Windows
 x64 (MSVC), stages each executable with its provenance, runs the integration
 tests against the staged executable, headless without a display and then the
 editor tests (Xvfb on Linux), checks both slices of the macOS executable, and
-keeps `vst3-host-<sha>-<target>` for seven days. With `checks`, a Linux job
-adds clang-tidy and ASan/UBSan.
+keeps `vst3-host-<sha>-<target>` for seven days. With `checks`, a Linux job,
+`Static analysis`, adds clang-tidy and ASan/UBSan.
 
 Verify uses it as it uses the engine's: `host-plan` decides, this workflow builds
 once for each target, and the jobs that use the host take what was decided, never

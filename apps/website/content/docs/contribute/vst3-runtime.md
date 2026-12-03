@@ -259,11 +259,12 @@ treat warnings as errors; Soundor's own (`build:native`, CI) do.
   and on Linux `Instances.cpp`: four instances of two builds of the plugin in
   one process.
 - CI (`.github/workflows/vst3.yml`) builds both adapters against the engine
-  Verify selected, on Linux, macOS and Windows, runs the native tests and the
-  plugin tests (on Linux under Xvfb; there the native tests run in the
-  clang-tidy build and with ASan and UBSan, and the Rust crate is
-  formatted, linted and tested), builds the controller example, and runs pinned pluginval (checked
-  by SHA-256) at strictness 10 on both plugins. macOS checks the plugin's
+  Verify selected, on Linux, macOS and Windows (`Build (<target>)`), runs the
+  native tests and the plugin tests (on Linux under Xvfb), builds the
+  controller example, and runs pinned pluginval (checked by SHA-256) at
+  strictness 10 on both plugins. A Linux `Static analysis` job formats, lints
+  and tests the Rust crate, and runs the native tests in the clang-tidy build
+  and with ASan and UBSan. macOS checks the plugin's
   minimum macOS, Windows its imports (no C runtime DLL) and exports. Release
   builds the adapters in the same workflow, against the engine to be
   published, packs each target's as release archives, releases all six once

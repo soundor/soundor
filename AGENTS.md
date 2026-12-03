@@ -85,7 +85,6 @@ Native runtime (`engine`, from that directory):
 cmake --workflow --preset dev        # Debug, -Werror, doctest suites  → build/dev
 cmake --workflow --preset sanitize   # ASan/UBSan/LSan                 → build/sanitize
 cmake --workflow --preset tidy       # clang-tidy, build only          → build/tidy
-cmake --workflow --preset nogpu      # without ANGLE (as on iOS)        → build/nogpu
 cmake --workflow --preset bench      # Release soundor_run_ui (benchmarks) → build/bench
 cmake --workflow --preset wasm       # the WebAssembly core (Emscripten wasm/emscripten.json pins, from EMSDK) → build/wasm/web/soundor-core.wasm
 pnpm build:wasm && pnpm test:wasm && pnpm test:browser  # the same, staged in build/wasm/stage, then its Node and Chromium suites
@@ -119,9 +118,9 @@ pnpm --filter @soundor/vst3-host build:native   # select or build the executable
 
 The first native configure builds Skia, ANGLE and Hermes from source
 (minutes) and caches them in the user cache dir (`SOUNDOR_CACHE` overrides);
-later configures reuse them. `-DSOUNDOR_ENABLE_GPU=OFF` skips ANGLE. Native
-builds need Node and `pnpm install`: the runtime's JavaScript modules (and the
-tests' Three.js) are lowered with the engine's module-lowering source while building.
+later configures reuse them. Native builds need Node and `pnpm install`: the
+runtime's JavaScript modules (and the tests' Three.js) are lowered with the
+engine's module-lowering source while building.
 
 Examples (`examples/basic`, `examples/primitives`, `examples/analyzer`,
 `examples/controller` (the same Rust controller in native and web), and

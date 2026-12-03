@@ -39,15 +39,6 @@
       }
     },
     {
-      "name": "nogpu",
-      "inherits": "dev",
-      "displayName": "Debug build without the GPU (ANGLE), as on iOS",
-      "binaryDir": "${sourceDir}/build/nogpu",
-      "cacheVariables": {
-        "SOUNDOR_ENABLE_GPU": "OFF"
-      }
-    },
-    {
       "name": "bench",
       "displayName": "Release build of soundor_run_ui and soundor_stream_benchmark, for benchmarks",
       "binaryDir": "${sourceDir}/build/bench",
@@ -188,11 +179,6 @@
       "configuration": "Debug"
     },
     {
-      "name": "nogpu",
-      "configurePreset": "nogpu",
-      "configuration": "Debug"
-    },
-    {
       "name": "bench",
       "configurePreset": "bench",
       "configuration": "Release",
@@ -279,14 +265,6 @@
       }
     },
     {
-      "name": "nogpu",
-      "configurePreset": "nogpu",
-      "configuration": "Debug",
-      "output": {
-        "outputOnFailure": true
-      }
-    },
-    {
       "name": "prebuilt-check-debug",
       "configurePreset": "prebuilt-check-debug",
       "configuration": "Debug",
@@ -364,23 +342,6 @@
         {
           "type": "build",
           "name": "tidy"
-        }
-      ]
-    },
-    {
-      "name": "nogpu",
-      "steps": [
-        {
-          "type": "configure",
-          "name": "nogpu"
-        },
-        {
-          "type": "build",
-          "name": "nogpu"
-        },
-        {
-          "type": "test",
-          "name": "nogpu"
         }
       ]
     },

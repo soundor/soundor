@@ -197,7 +197,13 @@ function(soundor_prebuilt_read variant)
     endif()
     set(soundor_prebuilt_${variant}_${group} ${items} PARENT_SCOPE)
   endforeach()
-  foreach(feature devtools jsSource gpu)
+  # Every engine has its GPU code; an archive built without it is not one
+  # this engine links.
+  soundor_prebuilt_get(gpu features gpu)
+  if(NOT gpu STREQUAL "ON" AND NOT gpu STREQUAL "true")
+    message(FATAL_ERROR "${where} was built without GPU support, which this @soundor/engine does not link")
+  endif()
+  foreach(feature devtools jsSource)
     soundor_prebuilt_get(value features ${feature})
     if(value STREQUAL "ON" OR value STREQUAL "true")
       set(value ON)
@@ -219,17 +225,7 @@ foreach(variant IN LISTS soundor_prebuilt_variants)
 endforeach()
 list(GET soundor_prebuilt_variants 0 soundor_prebuilt_first)
 
-# Both archives of one build come from one release: the same features.
-foreach(feature gpu)
-  foreach(variant IN LISTS soundor_prebuilt_variants)
-    if(NOT soundor_prebuilt_${variant}_has_${feature} STREQUAL soundor_prebuilt_${soundor_prebuilt_first}_has_${feature})
-      message(FATAL_ERROR "The debug and release prebuilt engines differ in ${feature}")
-    endif()
-  endforeach()
-endforeach()
-
 # What a source build would set: the build's features come from the archives.
-set(SOUNDOR_HAS_GPU ${soundor_prebuilt_${soundor_prebuilt_first}_has_gpu})
 set(SOUNDOR_ENABLE_DEVTOOLS ${soundor_prebuilt_${soundor_prebuilt_first}_has_devtools})
 set(SOUNDOR_JS_SOURCE ${soundor_prebuilt_${soundor_prebuilt_first}_has_jsSource})
 set(SOUNDOR_HERMES_BYTECODE_VERSION ${soundor_prebuilt_${soundor_prebuilt_first}_bytecode})
@@ -370,27 +366,21 @@ endif()
 add_library(soundor_skia INTERFACE)
 target_link_libraries(soundor_skia INTERFACE ${soundor_prebuilt_skia_paths} ${SOUNDOR_SKIA_SYSTEM_LIBRARIES})
 
-if(SOUNDOR_HAS_GPU)
-  add_library(soundor_angle INTERFACE)
-  target_include_directories(soundor_angle SYSTEM INTERFACE "${soundor_prebuilt_${soundor_prebuilt_first}_dir}/angle/include")
-  target_compile_definitions(soundor_angle INTERFACE ${SOUNDOR_ANGLE_DEFINITIONS})
-  # Skia after ANGLE, for linkers that resolve archives in order: it defines
-  # the zlib ANGLE uses (SoundorAngle.cmake).
-  target_link_libraries(soundor_angle INTERFACE ${soundor_prebuilt_angle_paths} soundor_skia
-                                                ${soundor_prebuilt_system} ${soundor_prebuilt_frameworks})
-endif()
+add_library(soundor_angle INTERFACE)
+target_include_directories(soundor_angle SYSTEM INTERFACE "${soundor_prebuilt_${soundor_prebuilt_first}_dir}/angle/include")
+target_compile_definitions(soundor_angle INTERFACE ${SOUNDOR_ANGLE_DEFINITIONS})
+# Skia after ANGLE, for linkers that resolve archives in order: it defines
+# the zlib ANGLE uses (SoundorAngle.cmake).
+target_link_libraries(soundor_angle INTERFACE ${soundor_prebuilt_angle_paths} soundor_skia
+                                              ${soundor_prebuilt_system} ${soundor_prebuilt_frameworks})
 
 # Everything the runtime links, in the order a source build links it.
 target_link_libraries(soundor_prebuilt_link INTERFACE
   ${soundor_prebuilt_engine_paths}
-  ${soundor_prebuilt_hermes_paths} ${SOUNDOR_HERMES_SYSTEM_LIBRARIES})
-if(SOUNDOR_HAS_GPU)
-  target_link_libraries(soundor_prebuilt_link INTERFACE soundor_angle)
-else()
-  target_link_libraries(soundor_prebuilt_link INTERFACE soundor_skia)
-endif()
-target_link_libraries(soundor_prebuilt_link INTERFACE ${soundor_prebuilt_system} ${soundor_prebuilt_frameworks}
-                                                      ${SOUNDOR_RUNTIME_SYSTEM_LIBRARIES})
+  ${soundor_prebuilt_hermes_paths} ${SOUNDOR_HERMES_SYSTEM_LIBRARIES}
+  soundor_angle
+  ${soundor_prebuilt_system} ${soundor_prebuilt_frameworks}
+  ${SOUNDOR_RUNTIME_SYSTEM_LIBRARIES})
 
 set_target_properties(soundor_runtime PROPERTIES
   INTERFACE_INCLUDE_DIRECTORIES "${SoundorEngine_SOURCE_DIR}/include;${CMAKE_CURRENT_BINARY_DIR}/generated"

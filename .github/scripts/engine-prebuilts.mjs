@@ -157,6 +157,9 @@ export function checkStage(stage, expected) {
   expect('configuration', metadata.configuration, debug ? 'Debug' : 'Release');
   expect('features.devtools', metadata.features?.devtools, debug);
   expect('features.jsSource', metadata.features?.jsSource, debug);
+  // Every engine has its GPU code (ANGLE), and draws on the CPU at run time
+  // where there is no GPU.
+  expect('features.gpu', metadata.features?.gpu, true);
   if (metadata.target?.name === 'macos-universal')
     expect(
       'target.architectures',
@@ -195,14 +198,7 @@ export function checkStage(stage, expected) {
     problems.push("the debug engine does not link Hermes's compiler");
   if (!exists(join(stage, metadata.hermes?.compiler ?? 'missing')))
     problems.push('hermesc is missing');
-  for (const component of [
-    'engine',
-    'hermes',
-    'ada',
-    'yoga',
-    'skia',
-    ...(metadata.features?.gpu ? ['angle'] : []),
-  ])
+  for (const component of ['engine', 'hermes', 'ada', 'yoga', 'skia', 'angle'])
     if (!files(join(stage, 'licenses', component)).length)
       problems.push(`no license notice for ${component}`);
   if (problems.length)

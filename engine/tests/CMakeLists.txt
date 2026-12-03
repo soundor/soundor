@@ -68,7 +68,7 @@ endif()
 
 # Ganesh interop uses private Skia/GPU seams, so check it against the source
 # build independently of the runtime tests that also consume prebuilts in CI.
-if(NOT SOUNDOR_ENGINE_PREBUILT AND SOUNDOR_HAS_GPU AND SOUNDOR_ENABLE_GANESH AND SOUNDOR_JS_SOURCE)
+if(NOT SOUNDOR_ENGINE_PREBUILT AND SOUNDOR_ENABLE_GANESH AND SOUNDOR_JS_SOURCE)
   add_executable(soundor_ganesh_tests main.cpp gpu/GaneshTests.cpp)
   target_include_directories(soundor_ganesh_tests PRIVATE ${SoundorEngine_SOURCE_DIR}/src)
   target_link_libraries(soundor_ganesh_tests PRIVATE Soundor::Engine soundor_skia soundor_angle soundor_hermes soundor_doctest)
@@ -185,40 +185,37 @@ if(SOUNDOR_JS_SOURCE)
   endif()
   target_compile_definitions(soundor_runtime_tests PRIVATE SOUNDOR_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 
-  if(SOUNDOR_HAS_GPU)
-    target_compile_definitions(soundor_runtime_tests PRIVATE SOUNDOR_TEST_GPU=1)
-    # Three.js, unmodified, from the engine's catalog dev dependency. Resolve
-    # pnpm's symlink so a version change gives the lowering commands new inputs.
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${SoundorEngine_SOURCE_DIR}/../pnpm-lock.yaml")
-    file(REAL_PATH "${SoundorEngine_SOURCE_DIR}/node_modules/three/build" soundor_three_source_dir)
-    # In the runtime's module form, as a plugin's bundle would have it: lowered
-    # by the engine's toNativeModule() (with Node, at build time).
-    set(soundor_three_dir "${CMAKE_CURRENT_BINARY_DIR}/three")
-    set(soundor_three_outputs "")
-    foreach(file three.module.js three.core.js)
-      if(NOT EXISTS "${soundor_three_source_dir}/${file}")
-        message(FATAL_ERROR "Three.js is needed for the native GPU tests: run pnpm install in the workspace")
-      endif()
-      soundor_lower_js_command("${soundor_three_source_dir}/${file}" "${soundor_three_dir}/${file}" "${file}")
-      list(APPEND soundor_three_outputs "${soundor_three_dir}/${file}")
-    endforeach()
-    add_custom_target(soundor_three_modules DEPENDS ${soundor_three_outputs})
-    add_dependencies(soundor_runtime_tests soundor_three_modules)
-    target_compile_definitions(soundor_runtime_tests PRIVATE SOUNDOR_THREE_DIR="${soundor_three_dir}")
-    target_sources(soundor_runtime_tests PRIVATE gpu/CompositorTests.cpp gpu/DeviceTests.cpp gpu/PresentationTests.cpp
-      gpu/WebGLTests.cpp gpu/ZeroCopyTests.cpp gpu/ThreeTests.cpp)
-    if(APPLE)
-      target_sources(soundor_runtime_tests PRIVATE gpu/TestWindow.mm)
-    else()
-      target_sources(soundor_runtime_tests PRIVATE gpu/TestWindow.cpp)
+  # Three.js, unmodified, from the engine's catalog dev dependency. Resolve
+  # pnpm's symlink so a version change gives the lowering commands new inputs.
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${SoundorEngine_SOURCE_DIR}/../pnpm-lock.yaml")
+  file(REAL_PATH "${SoundorEngine_SOURCE_DIR}/node_modules/three/build" soundor_three_source_dir)
+  # In the runtime's module form, as a plugin's bundle would have it: lowered
+  # by the engine's toNativeModule() (with Node, at build time).
+  set(soundor_three_dir "${CMAKE_CURRENT_BINARY_DIR}/three")
+  set(soundor_three_outputs "")
+  foreach(file three.module.js three.core.js)
+    if(NOT EXISTS "${soundor_three_source_dir}/${file}")
+      message(FATAL_ERROR "Three.js is needed for the native GPU tests: run pnpm install in the workspace")
     endif()
-    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-      find_package(X11 REQUIRED)
-      target_sources(soundor_runtime_tests PRIVATE gpu/LinuxPresentationTests.cpp)
-      target_link_libraries(soundor_runtime_tests PRIVATE X11::X11 X11::Xext)
-    endif()
-    target_link_libraries(soundor_runtime_tests PRIVATE soundor_angle)
+    soundor_lower_js_command("${soundor_three_source_dir}/${file}" "${soundor_three_dir}/${file}" "${file}")
+    list(APPEND soundor_three_outputs "${soundor_three_dir}/${file}")
+  endforeach()
+  add_custom_target(soundor_three_modules DEPENDS ${soundor_three_outputs})
+  add_dependencies(soundor_runtime_tests soundor_three_modules)
+  target_compile_definitions(soundor_runtime_tests PRIVATE SOUNDOR_THREE_DIR="${soundor_three_dir}")
+  target_sources(soundor_runtime_tests PRIVATE gpu/CompositorTests.cpp gpu/DeviceTests.cpp gpu/PresentationTests.cpp
+    gpu/WebGLTests.cpp gpu/ZeroCopyTests.cpp gpu/ThreeTests.cpp)
+  if(APPLE)
+    target_sources(soundor_runtime_tests PRIVATE gpu/TestWindow.mm)
+  else()
+    target_sources(soundor_runtime_tests PRIVATE gpu/TestWindow.cpp)
   endif()
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(X11 REQUIRED)
+    target_sources(soundor_runtime_tests PRIVATE gpu/LinuxPresentationTests.cpp)
+    target_link_libraries(soundor_runtime_tests PRIVATE X11::X11 X11::Xext)
+  endif()
+  target_link_libraries(soundor_runtime_tests PRIVATE soundor_angle)
 
   if(WIN32)
     target_sources(soundor_runtime_tests PRIVATE a11y/WindowsTests.cpp input/WindowsInputTests.cpp)
@@ -292,12 +289,7 @@ if(NOT WIN32 AND NOT SOUNDOR_ENABLE_SANITIZERS)
     soundor_configure_target(soundor_symbol_probe)
     # The probe renders on the GPU too, so ANGLE is linked in and checked.
     target_include_directories(soundor_symbol_probe PRIVATE ${SoundorEngine_SOURCE_DIR}/src)
-    if(SOUNDOR_HAS_GPU)
-      target_link_libraries(soundor_symbol_probe PRIVATE soundor_angle)
-      target_compile_definitions(soundor_symbol_probe PRIVATE SOUNDOR_HAS_GPU=1)
-    else()
-      target_compile_definitions(soundor_symbol_probe PRIVATE SOUNDOR_HAS_GPU=0)
-    endif()
+    target_link_libraries(soundor_symbol_probe PRIVATE soundor_angle)
     add_test(
       NAME soundor_exported_symbols
       COMMAND ${CMAKE_COMMAND}
@@ -469,12 +461,7 @@ endforeach()
 # Each "plugin" drives the GPU through the runtime's own ANGLE, linked into it.
 foreach(module soundor_coexist_a soundor_coexist_b)
   target_include_directories(${module} PRIVATE ${SoundorEngine_SOURCE_DIR}/src)
-  if(SOUNDOR_HAS_GPU)
-    target_link_libraries(${module} PRIVATE soundor_angle)
-    target_compile_definitions(${module} PRIVATE SOUNDOR_HAS_GPU=1)
-  else()
-    target_compile_definitions(${module} PRIVATE SOUNDOR_HAS_GPU=0)
-  endif()
+  target_link_libraries(${module} PRIVATE soundor_angle)
 endforeach()
 
 add_executable(soundor_coexistence_host coexistence/Host.cpp)
@@ -576,7 +563,7 @@ endif()
 
 
 # soundor_run_ui: a UI bundle run headless on the GPU (see tools/RunUi.cpp).
-if(SOUNDOR_HAS_GPU AND SOUNDOR_JS_SOURCE)
+if(SOUNDOR_JS_SOURCE)
   add_executable(soundor_run_ui tools/RunUi.cpp)
   target_include_directories(soundor_run_ui PRIVATE ${SoundorEngine_SOURCE_DIR}/src)
   target_link_libraries(soundor_run_ui PRIVATE Soundor::Engine soundor_angle)

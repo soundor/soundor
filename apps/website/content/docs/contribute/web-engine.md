@@ -170,7 +170,7 @@ The web runtime's own suites (`pnpm --filter @soundor/web-runtime test`) run
 `soundor:ui` and `@soundor/react` on the page's engine, prepared by
 `engine()`. Verify's Workspace job installs Emscripten
 (`.github/actions/emsdk`) for when the core's sources differ from the
-published module. The Engine group's `Build engine artifacts (web)` job
+published module. The Engine group's `Build (web)` job
 builds the release archive, packs it, prepares it with
 `engine({ target: 'web', mode: 'published' })` from a manifest naming it
 (without Emscripten, in an empty cache), and runs the engine's suites above

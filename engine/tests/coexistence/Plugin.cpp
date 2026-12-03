@@ -13,10 +13,8 @@
     #include "a11y/windows/Uia.h"
 #endif
 
-#if SOUNDOR_HAS_GPU
-    #include "gpu/Context.h"
-    #include "gpu/Egl.h"
-#endif
+#include "gpu/Context.h"
+#include "gpu/Egl.h"
 
 #include <charconv>
 #include <cstdint>
@@ -99,13 +97,10 @@ namespace
             soundor::a11y::createPlatformAccessibility({ {}, SOUNDOR_COEXIST_COLOR });
         std::vector<std::uint32_t> pixels = std::vector<std::uint32_t>(std::size_t { size } * size);
         bool ok = false;
-#if SOUNDOR_HAS_GPU
         std::shared_ptr<soundor::gpu::Device> device;
         std::unique_ptr<soundor::gpu::Context> context;
-#endif
     };
 
-#if SOUNDOR_HAS_GPU
     // Draws a triangle in the plugin's color with the instance's own device
     // (shader compiler and all) and reads the middle back; 0 without a GPU.
     std::uint32_t drawWithGpu(Instance& instance)
@@ -167,7 +162,6 @@ namespace
         return (std::uint32_t { pixel[3] } << 24) | (std::uint32_t { pixel[0] } << 16)
                | (std::uint32_t { pixel[1] } << 8) | pixel[2];
     }
-#endif
 
     soundor::ui::PointerInput press(soundor::ui::PointerInput::Phase phase, unsigned buttons)
     {
@@ -219,12 +213,7 @@ SOUNDOR_COEXIST_EXPORT std::uint32_t soundor_coexist_pixel(void* handle)
 // (0xAARRGGBB), or 0 without a GPU.
 SOUNDOR_COEXIST_EXPORT std::uint32_t soundor_coexist_gpu_pixel(void* handle)
 {
-#if SOUNDOR_HAS_GPU
     return drawWithGpu(*static_cast<Instance*>(handle));
-#else
-    (void)handle;
-    return 0;
-#endif
 }
 
 SOUNDOR_COEXIST_EXPORT void soundor_coexist_destroy(void* handle)

@@ -39,8 +39,8 @@ const artifacts = (kind) =>
 const prefix = { engine: 'Engine / ', host: 'VST3 (host) / ' };
 const passing = (kind) => [
   { name: `${prefix[kind]}Build (linux-x64)`, conclusion: 'success' },
-  { name: `${prefix[kind]}Checks`, conclusion: 'skipped' },
-  { name: 'E2E / linux', conclusion: 'success' },
+  { name: `${prefix[kind]}Static analysis`, conclusion: 'skipped' },
+  { name: 'E2E / Test (linux-x64)', conclusion: 'success' },
 ];
 const response = (value, status = 200) =>
   new Response(JSON.stringify(value), { status });
@@ -141,7 +141,7 @@ test('a run whose unrelated jobs failed still provides a build whose own jobs pa
         selectedRun: failedRun,
         jobs: [
           ...passing(kind),
-          { name: 'E2E / linux', conclusion: 'failure' },
+          { name: 'E2E / Test (linux-x64)', conclusion: 'failure' },
         ],
       }),
       { run: '123', commit },
@@ -164,7 +164,7 @@ test('a failed, cancelled or missing job of the build itself cannot be reused', 
     assert.equal(
       await lookup({
         kind,
-        jobs: [{ name: 'E2E / linux', conclusion: 'success' }],
+        jobs: [{ name: 'E2E / Test (linux-x64)', conclusion: 'success' }],
       }),
       null,
     );

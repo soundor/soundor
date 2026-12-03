@@ -1,13 +1,11 @@
+#include "../gpu/GpuTestSupport.h"
 #include "../web/WebTestSupport.h"
+#include "gpu/OffscreenCompositor.h"
 
 #include <soundor/debug/Inspector.h>
 #include <soundor/render/Compositor.h>
 
 #include <algorithm>
-#if SOUNDOR_TEST_GPU
-    #include "../gpu/GpuTestSupport.h"
-    #include "gpu/OffscreenCompositor.h"
-#endif
 
 using namespace soundor;
 namespace
@@ -242,7 +240,6 @@ TEST_SUITE("Native DevTools diagnostics")
         CHECK_FALSE(f.inspector.recording());
         CHECK(f.events.back().find("STALE_NODE") != std::string::npos);
     }
-#if SOUNDOR_TEST_GPU
     TEST_CASE("profiling reports the actual GPU compositor without forcing a readback")
     {
         const auto device = test::testDevice();
@@ -258,7 +255,6 @@ TEST_SUITE("Native DevTools diagnostics")
         CHECK(std::get<std::string>(frame.at("mode").data) == "gpu");
         CHECK(number(frame.at("compositorReadbacks")) == 0);
     }
-#endif
 
     TEST_CASE("one shared recording, which stops when every client that asked for it went")
     {

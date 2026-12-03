@@ -59,6 +59,7 @@ set(top "soundor-engine-${version}-${target}-debug")
 set(libraries "lib/${lib}soundor_runtime${ext}" "lib/${lib}soundor_ada${ext}" "lib/${lib}soundor_yoga${ext}")
 set(hermes "hermes/lib/${lib}hermesvm${ext}")
 set(skia "skia/lib/${lib}skia${ext}")
+set(angle "angle/lib/${lib}angle${ext}")
 set(hermesc "hermes/bin/hermesc")
 if(CMAKE_HOST_WIN32)
   set(hermesc "hermes/bin/hermesc.exe")
@@ -68,12 +69,12 @@ endif()
 function(archive name archive_commit)
   set(tree "${WORK}/trees/${name}/${top}")
   file(REMOVE_RECURSE "${WORK}/trees/${name}")
-  foreach(file IN LISTS libraries hermes skia hermesc)
+  foreach(file IN LISTS libraries hermes skia angle hermesc)
     get_filename_component(directory "${tree}/${file}" DIRECTORY)
     file(MAKE_DIRECTORY "${directory}")
     file(TOUCH "${tree}/${file}")
   endforeach()
-  file(MAKE_DIRECTORY "${tree}/hermes/include")
+  file(MAKE_DIRECTORY "${tree}/hermes/include" "${tree}/angle/include")
   list(JOIN libraries "\", \"" engine)
   file(WRITE "${tree}/soundor-engine.json" "{
   \"format\": 1,
@@ -82,9 +83,9 @@ function(archive name archive_commit)
   \"configuration\": \"Debug\",
   \"target\": { \"name\": \"${target}\", \"os\": \"${os}\", \"architectures\": [${archs}], \"minimumOsVersion\": \"${minimum}\" },
   \"toolchain\": { \"compiler\": \"test\", \"compilerVersion\": \"0\", \"msvcRuntime\": \"${runtime}\" },
-  \"features\": { \"devtools\": true, \"jsSource\": true, \"gpu\": false },
+  \"features\": { \"devtools\": true, \"jsSource\": true, \"gpu\": true },
   \"hermes\": { \"revision\": \"${SOUNDOR_HERMES_REVISION}\", \"bytecodeVersion\": \"96\", \"compiler\": \"${hermesc}\" },
-  \"link\": { \"engine\": [\"${engine}\"], \"hermes\": [\"${hermes}\"], \"skia\": [\"${skia}\"], \"angle\": [],
+  \"link\": { \"engine\": [\"${engine}\"], \"hermes\": [\"${hermes}\"], \"skia\": [\"${skia}\"], \"angle\": [\"${angle}\"],
               \"system\": [], \"frameworks\": [] }
 }
 ")

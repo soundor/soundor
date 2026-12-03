@@ -4,8 +4,8 @@ name: Engine
 # artifacts on every target, the WebAssembly core's included. No job creates
 # or publishes releases (Verify publishes Skia, ANGLE and Hermes builds,
 # ./.github/actions/native-deps-save). With `suites`
-# (Verify, when the engine is affected), also the engine's own suites: static
-# analysis and tests on Clang, the sanitizer and no-GPU builds.
+# (Verify, when the engine is affected), also the engine's own suites on Linux:
+# Static analysis (clang-tidy, and the tests of that build) and Sanitizers.
 #
 # The engine's own checks only. A package that uses the engine tests itself
 # against these artifacts in its own workflow (vst3.yml), which waits for all
@@ -230,7 +230,7 @@ jobs:
   # packed archive as a consumer gets it: extracted, and prepared by
   # engine({ target: 'web' }) from a manifest naming it.
   wasm:
-    name: Build engine artifacts (web)
+    name: Build (web)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -312,8 +312,8 @@ jobs:
           retention-days: 7
           compression-level: 0
 
-  clang:
-    name: linux-clang
+  static-analysis:
+    name: Static analysis
     if: inputs.suites
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -374,36 +374,19 @@ jobs:
           restored: ${{ steps.deps.outputs.cache-matched-key }}
           offer: ${{ job.status == 'success' && !inputs.release-build && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
-  native:
-    name: ${{ matrix.name }}
+  sanitizers:
+    name: Sanitizers
     if: inputs.suites
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 180
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: linux-sanitizers
-            os: ubuntu-24.04
-            preset: sanitize
-            cc: clang
-            cxx: clang++
-          # Without ANGLE, as on iOS: canvases have no WebGL, and nothing
-          # else may depend on the GPU.
-          - name: linux-nogpu
-            os: ubuntu-24.04
-            preset: nogpu
-            cc: clang
-            cxx: clang++
-            require-gpu: '0'
     env:
-      CC: ${{ matrix.cc }}
-      CXX: ${{ matrix.cxx }}
-      # GPU tests need a device (lavapipe on Linux, WARP on Windows, Metal on
-      # macOS); without one they fail, not skip. Not in the build without one.
-      SOUNDOR_REQUIRE_GPU: ${{ matrix.require-gpu || '1' }}
+      CC: clang
+      CXX: clang++
+      CMAKE_GENERATOR: Ninja
+      # GPU tests need a device (lavapipe here); without one they fail, not skip.
+      SOUNDOR_REQUIRE_GPU: '1'
     defaults:
       run:
         working-directory: engine
@@ -422,27 +405,16 @@ jobs:
         id: deps
         uses: ./.github/actions/native-deps
         with:
-          job: ${{ matrix.name }}
-
-      # Ninja, as local and plugin builds use on macOS and Linux (CMake's
-      # default there is Makefiles). Windows keeps Visual Studio, which finds
-      # MSVC without a developer environment, as plugin builds do.
-      - name: Use Ninja
-        if: runner.os != 'Windows'
-        shell: bash
-        run: echo "CMAKE_GENERATOR=Ninja" >> "$GITHUB_ENV"
+          job: linux-sanitizers
 
       # The Vulkan loader also probes unused drivers, which can leak at exit.
       # These tests use lavapipe; select its ICD explicitly for leak checking.
       - name: Select lavapipe for sanitizer tests
-        if: matrix.preset == 'sanitize'
-        shell: bash
         run: echo "VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json" >> "$GITHUB_ENV"
 
-      - name: Build and test the native runtime
+      - name: ASan, UBSan and LSan
         timeout-minutes: 60
-        shell: bash
-        run: cmake --workflow --preset ${{ matrix.preset }}
+        run: cmake --workflow --preset sanitize
 
       - name: Save native dependencies
         if: always()

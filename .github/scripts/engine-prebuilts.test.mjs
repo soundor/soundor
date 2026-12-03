@@ -234,6 +234,10 @@ describe('pack', () => {
       (m) => ({ ...m, features: { ...m.features, obsolete: false } }),
       /unknown features member obsolete/,
     ],
+    'an engine built without its GPU code': [
+      (m) => ({ ...m, features: { ...m.features, gpu: false } }),
+      /features.gpu/,
+    ],
     'another engine version': [
       (m) => ({ ...m, engine: { ...m.engine, version: '0.2.2' } }),
       /engine.version/,

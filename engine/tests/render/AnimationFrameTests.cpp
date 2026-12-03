@@ -1,14 +1,11 @@
+#include "../gpu/GpuTestSupport.h"
 #include "../web/WebTestSupport.h"
+#include "gpu/OffscreenCompositor.h"
 
 #include <soundor/render/Compositor.h>
 #include <soundor/runtime/RuntimeHost.h>
 
 #include <doctest/doctest.h>
-
-#if SOUNDOR_TEST_GPU
-    #include "../gpu/GpuTestSupport.h"
-    #include "gpu/OffscreenCompositor.h"
-#endif
 
 #include <algorithm>
 #include <cmath>
@@ -30,7 +27,6 @@ namespace
         void present(const render::Region&) override {}
     };
 
-#if SOUNDOR_TEST_GPU
     bool hasDamagedRasterSource(const render::Frame& frame)
     {
         for (const auto& layer : frame.layers)
@@ -48,7 +44,6 @@ namespace
         }
         return false;
     }
-#endif
 
     struct Scene
     {
@@ -192,7 +187,6 @@ TEST_SUITE("native animation frames")
         CHECK(target.pixels.pixels()[40 * 100 + 40] == 0xffff0000);
     }
 
-#if SOUNDOR_TEST_GPU
     TEST_CASE("GPU paint animation updates content and keeps opacity presentation cached")
     {
         const auto device = test::testDevice();
@@ -229,7 +223,6 @@ TEST_SUITE("native animation frames")
         cpu.composite(f.host.frame());
         CHECK(difference(gpuPixels[20 * 100 + 20], target.pixels.pixels()[20 * 100 + 20]) <= 2);
     }
-#endif
 
     TEST_CASE("oversized transformed content uses a bounded viewport fallback")
     {
@@ -365,7 +358,6 @@ TEST_SUITE("native animation frames")
         }
     }
 
-#if SOUNDOR_TEST_GPU
     TEST_CASE("mixed WebGL animation shares textures and preserves pixels when switching to CPU fallback")
     {
         const auto device = test::testDevice();
@@ -443,5 +435,4 @@ TEST_SUITE("native animation frames")
         compositor.composite(scene.host.frame(compositor.capabilities()));
         CHECK(compositor.statistics().drawCalls == 0);
     }
-#endif
 }

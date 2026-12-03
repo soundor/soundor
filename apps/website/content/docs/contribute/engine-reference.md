@@ -2106,7 +2106,7 @@ behavior.
 Skia is built from source at the pinned `chrome/m144` commit, with raster
 support everywhere and Ganesh/GLES enabled by default on macOS, Windows and Linux.
 The same integration supports offscreen GPU tests without an X11 display.
-`SOUNDOR_ENABLE_GPU=OFF` disables Ganesh too. An overridden `SOUNDOR_SKIA_DIR`
+An overridden `SOUNDOR_SKIA_DIR`
 must contain the matching variant (the build script takes `-DGANESH=ON`). It
 gets its PNG, JPEG, WebP, zlib and Expat code, each at the commit Skia's `DEPS`
 pins. SVG documents use `modules/svg`, resources and primitive shaping. The
@@ -2285,7 +2285,9 @@ compositor and WebGL (see "The GPU").
   XCB and XCB Shape development headers (plus X11 and Xext for tests). Native presentation tests use Xvfb
   when installed.
 - **Using your own build:** set `SOUNDOR_ANGLE_DIR` to an install made by that
-  script. `-DSOUNDOR_ENABLE_GPU=OFF` builds without ANGLE (CPU only).
+  script. Every engine is built with ANGLE: one without a usable GPU draws on
+  the CPU at run time (see "The GPU"). iOS has no ANGLE build yet, so
+  configuring the engine for iOS fails.
 - **Backends:** only the platform's own. On macOS that excludes ANGLE's OpenGL
   backend, which defines an Objective-C class. Linux also has OpenGL through
   the system's EGL, used only when asked for (see "The GPU").
@@ -2421,7 +2423,6 @@ Or directly, from `engine/`:
 cmake --workflow --preset dev        # Debug, -Werror, tests
 cmake --workflow --preset sanitize   # + AddressSanitizer / UBSan / LeakSanitizer
 cmake --workflow --preset tidy       # + clang-tidy (build only)
-cmake --workflow --preset nogpu      # without ANGLE, as on iOS (no WebGL)
 ```
 
 The VST3 runtime has its own native checks, against the engine it depends on

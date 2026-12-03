@@ -49,7 +49,7 @@ The VST3 host uses the same selection: a matching published binary, then matchin
 The jobs that use it never compile it themselves. Engine and host changes still
 run their native checks. Main Verify builds artifacts for later CI consumers;
 reused PR artifacts retain the original build's commit and provenance.
-Sanitizers, no-GPU builds and static analysis keep their own configurations.
+Sanitizers and static analysis keep their own configurations.
 Benchmarks retain source builds because their Release runner supports JavaScript
 source; the shipped Release engine is bytecode-only.
 
@@ -207,6 +207,12 @@ each a reusable workflow called from `verify.yml`:
 | VST3 (host)         | `vst3-host-artifacts.yml` | `host-plan`             | Builds and tests the host                                                                        |
 | VST3 (vst3-runtime) | `vst3.yml`                | `@soundor/vst3-runtime` | The adapter, its native tests, a real plugin in the VST3 host and pluginval                      |
 | E2E                 | `e2e.yml`                 | `soundor-e2e`           | The [end-to-end suite](/docs/contribute/e2e-suite)'s plugin in the VST3 host, on every platform  |
+
+Jobs are named alike in every group: `Build (<target>)` builds and tests one
+target (`Test (<target>)` in E2E, which only tests), and Linux's `Static
+analysis` runs clang-tidy (and rustfmt and clippy where there is a crate) with
+the sanitizers; the engine, whose sanitizer build is long, has them in a
+`Sanitizers` job of their own.
 
 What uses the engine or the host waits for its whole group, so it starts from one that
 passed. Each group checks its own package only: the engine's never builds or tests a runtime,
