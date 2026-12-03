@@ -82,6 +82,57 @@ describe('source mode', () => {
     });
   });
 
+  describe('Clang on Linux', () => {
+    const versions: Record<string, string> = {
+      clang: 'Ubuntu clang version 18.1.3 (1ubuntu1)',
+      'clang++': 'Ubuntu clang version 18.1.3 (1ubuntu1)',
+      gcc: 'gcc (Ubuntu 13.3.0-6ubuntu2~24.04) 13.3.0',
+      'g++': 'g++ (Ubuntu 13.3.0-6ubuntu2~24.04) 13.3.0',
+    };
+    const clang = async (env: NodeJS.ProcessEnv) =>
+      (
+        await vst3Doctor(
+          {} as never,
+          { options: { engine: { mode: 'source' } } },
+          {
+            platform: 'linux',
+            arch: 'x64',
+            env,
+            probe: (cmd) =>
+              cmd in versions
+                ? { ok: true as const, version: versions[cmd] }
+                : cmd === 'cmake' || cmd === 'ninja'
+                  ? probe()
+                  : { ok: false as const, error: `${cmd}: not found` },
+            exists: () => false,
+          },
+        )
+      ).checks.find((check) => check.label === 'Clang (source mode)');
+
+    it('checks clang and clang++ where CC and CXX are unset', async () => {
+      expect(await clang({})).toEqual({
+        label: 'Clang (source mode)',
+        status: 'ok',
+        detail: `clang: ${versions['clang']}; clang++: ${versions['clang++']}`,
+      });
+    });
+
+    it('fails on a compiler that is not Clang', async () => {
+      expect(await clang({ CC: 'gcc', CXX: 'g++' })).toMatchObject({
+        status: 'fail',
+        detail: expect.stringContaining('gcc is not Clang'),
+      });
+    });
+
+    it('fails without one', async () => {
+      expect(await clang({ CXX: 'clang++-19' })).toMatchObject({
+        status: 'fail',
+        detail: 'clang++-19: not found',
+        suggestion: expect.stringContaining('apt install clang'),
+      });
+    });
+  });
+
   it('accepts only prebuilt or source', () => {
     expect(resolveVst3Options({ engine: { mode: 'source' } }).engineMode).toBe(
       'source',

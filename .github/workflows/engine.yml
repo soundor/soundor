@@ -5,7 +5,7 @@ name: Engine
 # or publishes releases (Verify publishes Skia, ANGLE and Hermes builds,
 # ./.github/actions/native-deps-save). With `suites`
 # (Verify, when the engine is affected), also the engine's own suites: static
-# analysis and tests on Clang, the GCC, sanitizer and no-GPU builds.
+# analysis and tests on Clang, the sanitizer and no-GPU builds.
 #
 # The engine's own checks only. A package that uses the engine tests itself
 # against these artifacts in its own workflow (vst3.yml), which waits for all
@@ -385,11 +385,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: linux-gcc
-            os: ubuntu-24.04
-            preset: dev
-            cc: gcc
-            cxx: g++
           - name: linux-sanitizers
             os: ubuntu-24.04
             preset: sanitize

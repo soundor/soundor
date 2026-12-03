@@ -888,18 +888,20 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::ui
                         i < 7 ? std::array<float, 4> { frame.value.values[i], 0, 0, 0 } : frame.value.colors[i - 7];
                     if (! std::ranges::all_of(channel, [](float value) { return std::isfinite(value); }))
                         throw std::invalid_argument("animation keyframe values must be finite");
-                    animation.tracks[i].push_back({ frame.offset, frame.easing, channel });
+                    auto& track = animation.tracks[i];
+                    // Offsets are ordered, so a track's first keyframe is its
+                    // earliest: one after 0 starts from the current value.
+                    if (track.empty() && frame.offset > 0)
+                        track.push_back(
+                            { 0, Easing::Linear,
+                              i < 7 ? std::array<float, 4> { from.values[i], 0, 0, 0 } : from.colors[i - 7] });
+                    track.push_back({ frame.offset, frame.easing, channel });
                 }
             }
-            for (std::size_t i = 0; i < animatedPropertyCount; ++i)
+            for (auto& track : animation.tracks)
             {
-                auto& track = animation.tracks[i];
                 if (track.empty())
                     continue;
-                if (track.front().offset > 0)
-                    track.insert(track.begin(),
-                                 { 0, Easing::Linear,
-                                   i < 7 ? std::array<float, 4> { from.values[i], 0, 0, 0 } : from.colors[i - 7] });
                 if (track.back().offset < 1)
                     track.push_back({ 1, Easing::Linear, track.back().value });
             }

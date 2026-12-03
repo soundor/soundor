@@ -18,9 +18,8 @@
 //                                                   and its tests (builds them)
 //
 // Each preset builds in native/build/<preset> (`build`: native/build/<variant>);
-// --build <dir> picks another, for another compiler (a directory keeps the
-// one it was configured with): CI builds the tests with GCC too, as source
-// mode may on Linux.
+// --build <dir> picks another (a directory keeps the compiler it was
+// configured with: Clang on Linux, src/source.ts).
 //
 // A workspace builds its own with this; the published package carries none:
 // CI builds each target's on its runner and releases them on GitHub

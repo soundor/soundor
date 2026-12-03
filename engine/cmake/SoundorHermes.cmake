@@ -61,22 +61,13 @@ if(NOT SOUNDOR_HERMES_DIR)
   endif()
   soundor_cache_root(cache_root)
 
-  # Like Skia: built with the project's compiler when it is Clang, otherwise
-  # with the clang on PATH; MSVC on Windows.
+  # Built with the project's compiler: Clang on Linux and macOS
+  # (SoundorCompilerOptions.cmake), MSVC on Windows.
   set(hermes_cc "")
   set(hermes_cxx "")
   if(NOT WIN32)
-    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-      set(hermes_cc "${CMAKE_C_COMPILER}")
-      set(hermes_cxx "${CMAKE_CXX_COMPILER}")
-    else()
-      find_program(SOUNDOR_HERMES_CLANG NAMES clang)
-      find_program(SOUNDOR_HERMES_CLANGXX NAMES clang++)
-      if(SOUNDOR_HERMES_CLANG AND SOUNDOR_HERMES_CLANGXX)
-        set(hermes_cc "${SOUNDOR_HERMES_CLANG}")
-        set(hermes_cxx "${SOUNDOR_HERMES_CLANGXX}")
-      endif()
-    endif()
+    set(hermes_cc "${CMAKE_C_COMPILER}")
+    set(hermes_cxx "${CMAKE_CXX_COMPILER}")
   endif()
   find_program(SOUNDOR_HERMES_NINJA NAMES ninja)
   set(hermes_generator "")

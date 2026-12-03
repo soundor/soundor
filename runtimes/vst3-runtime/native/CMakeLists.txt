@@ -10,7 +10,7 @@
 # archive's library is linked into the plugin, never into this one.
 
 cmake_minimum_required(VERSION 3.22)
-# One adapter per engine target: linux-x64 (Clang or GCC), macos-universal
+# One adapter per engine target: linux-x64 (Clang), macos-universal
 # (Apple Clang, arm64 and x86_64 in one archive, as the engine's) and
 # windows-x64 (MSVC, with the static C runtime: the engine's -static
 # archives; scripts/adapter.ts sets CMAKE_MSVC_RUNTIME_LIBRARY).
@@ -88,16 +88,12 @@ target_link_libraries(soundor_vst3 PRIVATE soundor::runtime_internal)
 target_compile_definitions(soundor_vst3 PRIVATE $<IF:$<CONFIG:Debug>,DEVELOPMENT=1,RELEASE=1>)
 set(SOUNDOR_VST3_RUNTIME_VERSION "0.0.0" CACHE STRING "The @soundor/vst3-runtime version the adapter is built for")
 target_compile_definitions(soundor_vst3 PRIVATE "SOUNDOR_VST3_RUNTIME_VERSION=\"${SOUNDOR_VST3_RUNTIME_VERSION}\"")
-# Reproducible: no build paths in what it compiles (Clang, GCC).
+# Reproducible: no build paths in what it compiles.
 if(NOT MSVC)
   target_compile_options(soundor_vst3 PRIVATE "-ffile-prefix-map=${CMAKE_SOURCE_DIR}=soundor-vst3"
                                               "-ffile-prefix-map=${CMAKE_BINARY_DIR}=soundor-vst3-build")
 endif()
 soundor_configure_target(soundor_vst3)
-# GCC flags every VST3 interface the classes implement: COM-style, its
-# destructor non-virtual by design (an object is released through
-# FUnknown::release, never deleted through an interface). Clang does not.
-target_compile_options(soundor_vst3 PRIVATE $<$<CXX_COMPILER_ID:GNU>:-Wno-non-virtual-dtor>)
 if(APPLE)
   # As the engine's Objective-C++.
   target_compile_options(soundor_vst3 PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc -Wno-old-style-cast>)

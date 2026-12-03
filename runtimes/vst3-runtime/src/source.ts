@@ -22,6 +22,8 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 
+import { compilerEnvironment } from '@soundor/engine';
+
 import {
   adapterArchiveName,
   type Variant,
@@ -72,12 +74,13 @@ function run(
 ): void {
   const result = spawnSync('cmake', args, {
     cwd: options.cwd,
-    env: options.env ?? process.env,
+    // Clang on Linux unless CC/CXX name a compiler: the only one it builds with.
+    env: compilerEnvironment(options.env ?? process.env),
     stdio: ['ignore', options.stdio ?? 'inherit', 'inherit'],
   });
   if (result.error)
     throw new Error(
-      `Could not run cmake: ${result.error.message} (building the VST3 adapter needs CMake, Ninja (on Windows, Visual Studio) and a C++20 compiler)`,
+      `Could not run cmake: ${result.error.message} (building the VST3 adapter needs CMake, Ninja and Clang (on Windows, Visual Studio))`,
       { cause: result.error },
     );
   if (result.status !== 0)

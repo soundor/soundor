@@ -30,6 +30,9 @@ namespace soundor::vst3::x11
         Hidden,
     };
 
+    // Xlib's functions, loaded once (X11.cpp).
+    struct Xlib;
+
     class Window
     {
     public:
@@ -65,9 +68,10 @@ namespace soundor::vst3::x11
         void flush();
 
     private:
-        Window() = default;
+        explicit Window(const Xlib& library) : lib(library) {}
         void dropImage();
 
+        const Xlib& lib;         // complete: create() checked it
         void* display = nullptr; // Display*
         std::uintptr_t window = 0;
         void* context = nullptr; // GC

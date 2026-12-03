@@ -3,6 +3,14 @@
 
 include_guard(GLOBAL)
 
+# Soundor's native code builds with Clang (Apple Clang on macOS, Emscripten's
+# for the web core) or MSVC, as Skia, ANGLE and Hermes do: one compiler for
+# all of it, its warnings the ones CI checks.
+if(NOT MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  message(FATAL_ERROR "Soundor's native code builds with Clang (MSVC on Windows), not ${CMAKE_CXX_COMPILER_ID}: "
+                      "set CC=clang and CXX=clang++, in a new build directory")
+endif()
+
 option(SOUNDOR_WARNINGS_AS_ERRORS "Treat warnings in Soundor-owned code as errors" OFF)
 option(SOUNDOR_ENABLE_SANITIZERS "Build Soundor native code and tests with ASan + UBSan" OFF)
 option(SOUNDOR_ENABLE_CLANG_TIDY "Run clang-tidy while compiling Soundor-owned code" OFF)
