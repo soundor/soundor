@@ -79,11 +79,29 @@ interface BuildContext {
   log: (message: string) => void;
 }
 
+/**
+ * The environment CMake configures with: on Linux, Clang wherever CC or CXX
+ * does not name a compiler, as the engine builds with Clang only
+ * (SoundorCompilerOptions.cmake) and `cc` may be GCC. macOS's is Apple
+ * Clang; Windows's MSVC, which CMake finds.
+ */
+export function compilerEnvironment(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform,
+): NodeJS.ProcessEnv {
+  if (platform !== 'linux') return env;
+  return {
+    ...env,
+    CC: env['CC'] || 'clang',
+    CXX: env['CXX'] || 'clang++',
+  };
+}
+
 function cmake(args: string[], cwd: string, context: BuildContext): void {
   const result = spawnSync('cmake', args, {
     cwd,
     env: {
-      ...context.env,
+      ...compilerEnvironment(context.env),
       SOUNDOR_ENGINE_SOURCE_COMMIT:
         context.env['SOUNDOR_ENGINE_SOURCE_COMMIT'] || '0'.repeat(40),
     },
@@ -92,7 +110,7 @@ function cmake(args: string[], cwd: string, context: BuildContext): void {
   if (result.error)
     throw new EngineError(
       'build',
-      `Could not run cmake: ${result.error.message} (building the native engine needs CMake, Ninja (on Windows, Visual Studio), a C++20 compiler and Node)`,
+      `Could not run cmake: ${result.error.message} (building the native engine needs CMake, Ninja and Clang (on Windows, Visual Studio), and Node)`,
       { cause: result.error },
     );
   if (result.status !== 0)

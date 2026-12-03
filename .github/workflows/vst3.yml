@@ -3,7 +3,7 @@ name: VST3 runtime
 # @soundor/vst3-runtime, on each platform it builds (Linux, macOS, Windows):
 # its prebuilt adapter (both variants) built against the engine Verify or
 # Release selected, its native tests (and on Linux clang-tidy, ASan and
-# UBSan, a GCC build and the Rust crate's checks), its test plugin and the
+# UBSan and the Rust crate's checks), its test plugin and the
 # controller example built as VST3s, tested in the VST3 host (UI and audio)
 # and validated by pluginval. Release
 # keeps the adapters, packed as the archives of their GitHub release
@@ -142,14 +142,6 @@ jobs:
         run: pnpm --filter @soundor/vst3-runtime test:native --preset tidy
       - name: Native unit tests with ASan and UBSan
         run: pnpm --filter @soundor/vst3-runtime test:native --preset sanitize
-      # Source mode compiles the adapter with the plugin author's compiler,
-      # which on Linux may be GCC: its warnings fail this build too.
-      - name: Native unit tests with GCC
-        env:
-          CC: gcc
-          CXX: g++
-          LDFLAGS: ''
-        run: pnpm --filter @soundor/vst3-runtime test:native --build native/build/gcc
       # The test plugin in the VST3 host: audio, parameters, MIDI, state,
       # presets, instances in one process (the tidy build's), the editor.
       - name: Plugin tests

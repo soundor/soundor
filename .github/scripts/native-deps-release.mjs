@@ -97,10 +97,8 @@ export function dependencyGroup({ job, platform, env, version }) {
       throw new Error('SOUNDOR_MSVC_TOOLSET is not set');
     group += `-msvc${env.SOUNDOR_MSVC_TOOLSET}`;
   } else {
-    // Skia and ANGLE build with clang where the project's compiler is not.
     const cc = basename(env.CC || 'cc');
     group += `-${(env.ImageOS ?? '').toLowerCase() || 'linux'}-${cc}${version(cc)}`;
-    if (cc !== 'clang') group += `-clang${version('clang')}`;
   }
   group = group.toLowerCase();
   if (!GROUP.test(group)) throw new Error(`Invalid dependency group ${group}`);

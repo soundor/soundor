@@ -85,22 +85,13 @@ if(NOT SOUNDOR_ANGLE_DIR)
   set(gn_url "https://chrome-infra-packages.appspot.com/dl/gn/gn/${gn_platform}/+/${SOUNDOR_ANGLE_GN_VERSION}")
   set(gn_sha256 "${SOUNDOR_ANGLE_GN_SHA256_${gn_key}}")
 
-  # Like Skia: built with the project's compiler when it is Clang (or MSVC on
-  # Windows), otherwise with the clang on PATH.
+  # Built with the project's compiler: Clang on Linux and macOS
+  # (SoundorCompilerOptions.cmake), MSVC on Windows.
   set(angle_cc "")
   set(angle_cxx "")
   if(NOT WIN32)
-    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-      set(angle_cc "${CMAKE_C_COMPILER}")
-      set(angle_cxx "${CMAKE_CXX_COMPILER}")
-    else()
-      find_program(SOUNDOR_ANGLE_CLANG NAMES clang)
-      find_program(SOUNDOR_ANGLE_CLANGXX NAMES clang++)
-      if(SOUNDOR_ANGLE_CLANG AND SOUNDOR_ANGLE_CLANGXX)
-        set(angle_cc "${SOUNDOR_ANGLE_CLANG}")
-        set(angle_cxx "${SOUNDOR_ANGLE_CLANGXX}")
-      endif()
-    endif()
+    set(angle_cc "${CMAKE_C_COMPILER}")
+    set(angle_cxx "${CMAKE_CXX_COMPILER}")
   endif()
 
   set(dependencies ${SOUNDOR_ANGLE_DEPENDENCIES})

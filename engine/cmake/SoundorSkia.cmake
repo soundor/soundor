@@ -66,22 +66,13 @@ list(REMOVE_DUPLICATES soundor_skia_cpus)
 if(NOT SOUNDOR_SKIA_DIR)
   soundor_cache_root(cache_root)
 
-  # On Linux and macOS Skia is built with the project's compiler when it is
-  # Clang (Skia's supported compiler), otherwise with the clang on PATH.
+  # Built with the project's compiler: Clang on Linux and macOS
+  # (SoundorCompilerOptions.cmake), MSVC on Windows.
   set(skia_cc "")
   set(skia_cxx "")
   if(NOT WIN32)
-    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-      set(skia_cc "${CMAKE_C_COMPILER}")
-      set(skia_cxx "${CMAKE_CXX_COMPILER}")
-    else()
-      find_program(SOUNDOR_SKIA_CLANG NAMES clang)
-      find_program(SOUNDOR_SKIA_CLANGXX NAMES clang++)
-      if(SOUNDOR_SKIA_CLANG AND SOUNDOR_SKIA_CLANGXX)
-        set(skia_cc "${SOUNDOR_SKIA_CLANG}")
-        set(skia_cxx "${SOUNDOR_SKIA_CLANGXX}")
-      endif()
-    endif()
+    set(skia_cc "${CMAKE_C_COMPILER}")
+    set(skia_cxx "${CMAKE_CXX_COMPILER}")
   endif()
 
   # The cache key: anything that changes the build changes the directory.

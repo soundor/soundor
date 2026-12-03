@@ -100,7 +100,8 @@ the built site on port 4321.
 
 ## Native prerequisites
 
-The workflow presets require CMake 3.25 or newer. Use Ninja and a C++ toolchain;
+The workflow presets require CMake 3.25 or newer. Use Ninja and Clang (MSVC on
+Windows), the only compilers the engine and the adapter build with;
 formatting uses clang-format 18 and analysis uses clang-tidy. Platform packages
 and cache setup used by CI are recorded in
 [native-deps/action.yml](https://github.com/soundor/soundor/blob/main/.github/actions/native-deps/action.yml).

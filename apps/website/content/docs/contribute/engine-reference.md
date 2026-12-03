@@ -2250,7 +2250,7 @@ compositor and WebGL (see "The GPU").
 - **The build:** gn decides what ANGLE is made of for the platform
   (`gn gen --ide=json`), and `cmake/angle/targets.py` turns that into a CMake
   project that Soundor compiles with its own compiler, not Chromium's: Clang
-  (the project's, or the one on PATH) on Linux and macOS, MSVC on Windows. So
+  (the project's) on Linux and macOS, MSVC on Windows. So
   ANGLE gets the plugin's C runtime on Windows (`SoundorWindowsCrt.cmake`) and hidden
   visibility like everything else. gn itself is the version ANGLE's `DEPS`
   pins, downloaded from CIPD and checked against a SHA-256 per host platform.
@@ -2437,9 +2437,14 @@ xvfb-run -a pnpm --filter @soundor/vst3-runtime test:plugin  # its test plugin i
 CI runs them on Linux, macOS and Windows, and validates the test plugin and
 the controller example with pluginval.
 
-Requires CMake ≥ 3.25 for the presets (the library itself needs 3.22) and a
-C++20 compiler. CI builds with Clang 18 and GCC on Linux, Apple Clang on macOS,
-and MSVC on Windows, and runs the sanitizer preset on Linux.
+Requires CMake ≥ 3.25 for the presets (the library itself needs 3.22) and
+Clang (Apple Clang on macOS) or MSVC on Windows: one compiler for the engine
+and the dependencies it compiles. Configuring with another, GCC included,
+stops with an error (`cmake/SoundorCompilerOptions.cmake`); on Linux,
+`engine()` and the VST3 runtime's source builds pass `clang` and `clang++`
+unless `CC` and `CXX` name a compiler. CI builds with Clang 18 on Linux,
+Apple Clang on macOS, and MSVC on Windows, and runs the sanitizer preset on
+Linux.
 
 ## Prebuilt engines
 

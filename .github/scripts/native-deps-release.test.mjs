@@ -74,7 +74,7 @@ test('the recipes label covers only what builds Skia, ANGLE and Hermes', () => {
 });
 
 test('a group names the job and the toolchain install names leave out', () => {
-  const version = (compiler) => ({ clang: '18', gcc: '13' })[compiler];
+  const version = (compiler) => ({ clang: '18' })[compiler];
   assert.equal(
     dependencyGroup({
       job: 'linux-clang',
@@ -83,15 +83,6 @@ test('a group names the job and the toolchain install names leave out', () => {
       version,
     }),
     'linux-clang-ubuntu24-clang18',
-  );
-  assert.equal(
-    dependencyGroup({
-      job: 'linux-gcc',
-      platform: 'linux',
-      env: { CC: '/usr/bin/gcc', ImageOS: 'ubuntu24' },
-      version,
-    }),
-    'linux-gcc-ubuntu24-gcc13-clang18',
   );
   assert.equal(
     dependencyGroup({

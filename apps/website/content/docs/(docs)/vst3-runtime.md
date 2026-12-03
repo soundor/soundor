@@ -100,8 +100,8 @@ On **Windows**:
 
 `soundor doctor` checks the platform, Rust, the linker (on Windows also the
 Windows SDK and the static C runtimes it links, on Linux the static C++
-runtime and libcurl) and the prebuilt adapters, or in source mode CMake and
-Ninja.
+runtime and libcurl) and the prebuilt adapters, or in source mode CMake,
+Ninja and, on Linux, Clang.
 
 ## Options
 
@@ -125,10 +125,13 @@ It is for a platform or toolchain the releases don't cover, for debugging
 the engine or the adapter with their sources on disk, or for building
 without downloading binaries.
 
-- **What it needs**, beyond a normal build: CMake 3.22 or later, Ninja (on
-  Windows, Visual Studio 2022 or later with "Desktop development with C++"),
-  a C++20 compiler and network access for the pinned dependencies' sources
-  (each verified by SHA-256). `soundor doctor` checks CMake and Ninja.
+- **What it needs**, beyond a normal build: CMake 3.22 or later, Ninja and
+  Clang (Apple's on macOS; on Windows, Visual Studio 2022 or later with
+  "Desktop development with C++" instead), and network access for the pinned
+  dependencies' sources (each verified by SHA-256). On Linux, Clang is the
+  only compiler the engine and the adapter build with: `clang` and `clang++`,
+  unless `CC` and `CXX` name another Clang. `soundor doctor` checks CMake,
+  Ninja and Clang.
 - **How long:** the first build takes minutes per variant (Release, and
   Debug for `soundor dev` or `--debug`); Skia, ANGLE and Hermes are built once
   per machine. Both builds are kept in Soundor's cache

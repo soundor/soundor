@@ -15,7 +15,11 @@ import { readFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { engine, type NativeEngineArtifact } from '@soundor/engine';
+import {
+  compilerEnvironment,
+  engine,
+  type NativeEngineArtifact,
+} from '@soundor/engine';
 import {
   defineRuntime,
   describeController,
@@ -112,6 +116,8 @@ export interface Vst3PhaseDeps {
   ) => Promise<NativeEngineArtifact>;
   /** Whether a file exists (doctor's system library checks). */
   readonly exists?: (path: string) => boolean;
+  /** The environment (doctor: CC and CXX in source mode). */
+  readonly env?: NodeJS.ProcessEnv;
   /** Windows: finds MSVC's linker. */
   readonly msvc?: () => MsvcLinker;
   /** Finds the prebuilt adapter (adapter.ts). */
@@ -697,6 +703,38 @@ async function vst3Dev(
   }
 }
 
+/**
+ * Source mode on Linux: the C and C++ compilers CMake will use (CC and CXX,
+ * else clang and clang++) are Clang, the only one the engine and the adapter
+ * build with.
+ */
+function clangCheck(
+  probe: CommandProbe,
+  env: NodeJS.ProcessEnv = process.env,
+): DoctorReport['checks'][number] {
+  const label = 'Clang (source mode)';
+  const suggestion =
+    'Install Clang (Debian, Ubuntu: sudo apt install clang. Fedora: sudo dnf install clang), and leave CC and CXX unset or name it in them.';
+  const compilers = compilerEnvironment(env, 'linux');
+  const versions: string[] = [];
+  for (const compiler of [compilers['CC'], compilers['CXX']]) {
+    if (compiler === undefined) continue;
+    const result = probe(compiler, ['--version']);
+    if (!result.ok)
+      return { label, status: 'fail', detail: result.error, suggestion };
+    const version = (result.version ?? '').split('\n')[0] ?? '';
+    if (!/clang/i.test(version))
+      return {
+        label,
+        status: 'fail',
+        detail: `${compiler} is not Clang (${version}): the engine and the adapter build with Clang only`,
+        suggestion,
+      };
+    versions.push(`${compiler}: ${version}`);
+  }
+  return { label, status: 'ok', detail: versions.join('; ') };
+}
+
 /** `doctor`: the platform, Rust, a linker (and on Linux the C++ runtime and libcurl), the prebuilt adapter. */
 export async function vst3Doctor(
   _config: ResolvedSoundorConfig,
@@ -859,6 +897,7 @@ export async function vst3Doctor(
           : { label, status: 'fail', detail: result.error, suggestion },
       );
     }
+    if (target === 'linux-x64') checks.push(clangCheck(probe, deps.env));
   } else if (target !== undefined) {
     let manifest: ReturnType<typeof adapterManifest>;
     try {
