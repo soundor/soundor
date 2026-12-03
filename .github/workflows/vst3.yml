@@ -2,10 +2,11 @@ name: VST3 runtime
 
 # @soundor/vst3-runtime, on each platform it builds (Linux, macOS, Windows):
 # its prebuilt adapter (both variants) built against the engine Verify or
-# Release selected, its native tests (and on Linux clang-tidy, ASan and
-# UBSan and the Rust crate's checks), its test plugin and the
-# controller example built as VST3s, tested in the VST3 host (UI and audio)
-# and validated by pluginval. Release
+# Release selected, its native tests, its test plugin and the controller
+# example built as VST3s, tested in the VST3 host (UI and audio) and
+# validated by pluginval. On Linux, Static analysis: the Rust crate's checks,
+# clang-tidy over the adapter and its tests (and those tests run), and the
+# tests again with ASan and UBSan. Release
 # keeps the adapters, packed as the archives of their GitHub release
 # (vst3-adapters.mjs); Verify keeps only failure reports.
 on:
@@ -63,154 +64,20 @@ env:
   PLUGINVAL_WINDOWS_SHA256: c08e61ce3b96db41636f8ec7e76f4c7e2c13ebdac7fa1b5a1f52b4f32ec715ab
 
 jobs:
-  linux:
-    name: linux
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    permissions:
-      contents: read
-      actions: read
-    env:
-      CC: clang
-      CXX: clang++
-      LDFLAGS: -fuse-ld=lld-18
-      CMAKE_GENERATOR: Ninja
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Setup
-        uses: ./.github/actions/setup
-        with:
-          cache: ${{ inputs.cache }}
-      - name: Setup consumer dependencies
-        uses: ./.github/actions/engine-consumer
-        with:
-          cache: ${{ inputs.cache }}
-      # The adapter's X11 headers (types only: plugins load libX11 at run
-      # time), Xvfb for the editor tests and pluginval's.
-      - name: Platform dependencies
-        run: sudo apt-get install -y --no-install-recommends libx11-dev xvfb clang-tidy-18
-      - name: Download this checkout's engine
-        if: inputs.build-engine
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.engine-run-id || github.run_id }}
-          pattern: engine-prebuilt-${{ inputs.engine-commit || github.sha }}-linux-x64*
-          merge-multiple: true
-          path: ${{ runner.temp }}/engine-artifacts
-      - name: Select this checkout's engine artifacts
-        if: inputs.build-engine
-        env:
-          ENGINE_COMMIT: ${{ inputs.engine-commit || github.sha }}
-        run: |
-          node .github/scripts/engine-prebuilts.mjs local-manifest "$RUNNER_TEMP/engine-artifacts" --commit "$ENGINE_COMMIT" --out "$RUNNER_TEMP/engine-manifest.json"
-          echo "SOUNDOR_ENGINE_MANIFEST=$RUNNER_TEMP/engine-manifest.json" >> "$GITHUB_ENV"
-      - name: Use the reused engine release
-        if: inputs.engine-release != ''
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.engine-release }}
-        run: |
-          node .github/scripts/engine-prebuilts.mjs manifest --tag "$TAG" --commit "$GITHUB_SHA" --out "$RUNNER_TEMP/engine-manifest.json"
-          echo "SOUNDOR_ENGINE_MANIFEST=$RUNNER_TEMP/engine-manifest.json" >> "$GITHUB_ENV"
-      - name: Download this checkout's VST3 host
-        if: inputs.build-host
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.host-run-id || github.run_id }}
-          name: vst3-host-${{ inputs.host-commit || github.sha }}-linux-x64-gnu
-          path: ${{ runner.temp }}/vst3-host
-      - name: Select this checkout's VST3 host
-        if: inputs.build-host
-        run: echo "SOUNDOR_VST3_HOST_ARTIFACT=$RUNNER_TEMP/vst3-host" >> "$GITHUB_ENV"
-      - name: Select the VST3 host
-        env:
-          HOST_COMMIT: ${{ inputs.host-commit || github.sha }}
-        run: node hosts/vst3-host/src/cli.ts prepare --mode published --commit "$HOST_COMMIT"
-      - name: Build workspace
-        run: pnpm turbo run build --filter=@soundor/vst3-runtime... --filter=controller^...
-      - name: Rust crate
-        run: |
-          pnpm --filter @soundor/vst3-runtime lint:rust
-          pnpm --filter @soundor/vst3-runtime test:rust
-      - name: Build the adapter
-        run: pnpm --filter @soundor/vst3-runtime build:native
-      # The adapter and its tests built once with clang-tidy (-Werror), and
-      # those tests run: what test:native and lint:native check, in one build.
-      - name: Clang-tidy and native unit tests
-        run: pnpm --filter @soundor/vst3-runtime test:native --preset tidy
-      - name: Native unit tests with ASan and UBSan
-        run: pnpm --filter @soundor/vst3-runtime test:native --preset sanitize
-      # The test plugin in the VST3 host: audio, parameters, MIDI, state,
-      # presets, instances in one process (the tidy build's), the editor.
-      - name: Plugin tests
-        env:
-          SOUNDOR_VST3_INSTANCES: ${{ github.workspace }}/runtimes/vst3-runtime/native/build/tidy/tests/soundor_vst3_instances
-        run: xvfb-run -a -s "-screen 0 1280x1024x24" pnpm --filter @soundor/vst3-runtime test:plugin
-      - name: Build the controller example
-        run: pnpm --filter controller build:vst3
-      - name: Download pluginval
-        run: |
-          mkdir -p "$RUNNER_TEMP/pluginval"
-          curl -fsSL -o "$RUNNER_TEMP/pluginval/pluginval.zip" "https://github.com/Tracktion/pluginval/releases/download/$PLUGINVAL_VERSION/pluginval_Linux.zip"
-          echo "$PLUGINVAL_SHA256  $RUNNER_TEMP/pluginval/pluginval.zip" | sha256sum --check
-          unzip -q "$RUNNER_TEMP/pluginval/pluginval.zip" -d "$RUNNER_TEMP/pluginval"
-      # The strictest level, editor included; a failure fails the job.
-      - name: pluginval
-        run: |
-          set -eo pipefail
-          for plugin in "runtimes/vst3-runtime/tests/plugin/.soundor/dist/vst3/Soundor VST3 Test.vst3" \
-                        "examples/controller/.soundor/dist/vst3/Soundor Controller.vst3"; do
-            xvfb-run -a -s "-screen 0 1280x1024x24" "$RUNNER_TEMP/pluginval/pluginval" \
-              --strictness-level 10 --validate-in-process --output-dir "$RUNNER_TEMP/pluginval-logs" \
-              --validate "$plugin"
-          done
-      # The release archives of the adapters tested above, with their
-      # sidecars (.github/scripts/vst3-adapters.mjs); Release publishes them.
-      - name: Pack the adapters
-        if: inputs.keep-adapter
-        shell: bash
-        run: node .github/scripts/vst3-adapters.mjs pack runtimes/vst3-runtime/prebuilt "$RUNNER_TEMP/vst3-adapters" --commit "$GITHUB_SHA"
-      - name: Keep the adapters
-        if: inputs.keep-adapter
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: vst3-adapter-${{ github.sha }}-linux-x64
-          path: ${{ runner.temp }}/vst3-adapters
-          if-no-files-found: error
-      - name: Keep the failure reports
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: vst3-runtime-results
-          path: ${{ runner.temp }}/pluginval-logs
-          if-no-files-found: ignore
-          retention-days: 7
-
-  # macOS (the universal adapter; plugins for the runner's arm64) and
-  # Windows (MSVC, the static C runtime): the same build, tests and
-  # pluginval, on the desktop session the runners have (no Xvfb).
-  desktop:
-    name: ${{ matrix.name }}
+  # Each target's adapter, its tests and pluginval: Linux under Xvfb, macOS
+  # (the universal adapter; plugins for the runner's arm64) and Windows
+  # (MSVC, the static C runtime) on the desktop session their runners have.
+  build:
+    name: Build (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {
-              name: macos,
-              os: macos-15,
-              target: macos-universal,
-              host: darwin-universal,
-            }
-          - {
-              name: windows,
-              os: windows-2025,
-              target: windows-x64,
-              host: win32-x64,
-            }
+          - { target: linux-x64, os: ubuntu-24.04, host: linux-x64-gnu }
+          - { target: macos-universal, os: macos-15, host: darwin-universal }
+          - { target: windows-x64, os: windows-2025, host: win32-x64 }
     defaults:
       run:
         shell: bash
@@ -227,6 +94,17 @@ jobs:
         uses: ./.github/actions/engine-consumer
         with:
           cache: ${{ inputs.cache }}
+      # The adapter's X11 headers (types only: plugins load libX11 at run
+      # time), Xvfb for the editor tests and pluginval's; Clang 18, its
+      # linker and Ninja, as the adapter's Linux build uses.
+      - name: Platform dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y --no-install-recommends libx11-dev xvfb
+          echo "CC=clang" >> "$GITHUB_ENV"
+          echo "CXX=clang++" >> "$GITHUB_ENV"
+          echo "LDFLAGS=-fuse-ld=lld-18" >> "$GITHUB_ENV"
+          echo "CMAKE_GENERATOR=Ninja" >> "$GITHUB_ENV"
       - name: Download this checkout's engine
         if: inputs.build-engine
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -285,9 +163,15 @@ jobs:
       - name: Native unit tests
         run: pnpm --filter @soundor/vst3-runtime test:native
       # The test plugin in the VST3 host: audio, parameters, MIDI, state,
-      # presets, the editor.
+      # presets, the editor (and on Linux, instances in one process: the
+      # native tests' build of Instances.cpp).
       - name: Plugin tests
-        run: pnpm --filter @soundor/vst3-runtime test:plugin
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1280x1024x24" pnpm --filter @soundor/vst3-runtime test:plugin
+          else
+            pnpm --filter @soundor/vst3-runtime test:plugin
+          fi
       - name: The test plugin needs no C or C++ runtime DLL, and exports only VST3's entry points
         if: runner.os == 'Windows'
         run: node .github/scripts/windows-plugin-check.mjs "runtimes/vst3-runtime/tests/plugin/.soundor/dist/vst3/Soundor VST3 Test.vst3/Contents/x86_64-win/Soundor VST3 Test.vst3" --exports=GetPluginFactory,InitDll,ExitDll
@@ -299,40 +183,43 @@ jobs:
       - name: Download pluginval
         run: |
           mkdir -p "$RUNNER_TEMP/pluginval"
-          if [ "$RUNNER_OS" = "macOS" ]; then
-            archive=pluginval_macOS.zip; sha="$PLUGINVAL_MACOS_SHA256"
-          else
-            archive=pluginval_Windows.zip; sha="$PLUGINVAL_WINDOWS_SHA256"
-          fi
+          case "$RUNNER_OS" in
+            Linux) archive=pluginval_Linux.zip; sha="$PLUGINVAL_SHA256" ;;
+            macOS) archive=pluginval_macOS.zip; sha="$PLUGINVAL_MACOS_SHA256" ;;
+            *) archive=pluginval_Windows.zip; sha="$PLUGINVAL_WINDOWS_SHA256" ;;
+          esac
           curl -fsSL -o "$RUNNER_TEMP/pluginval/pluginval.zip" "https://github.com/Tracktion/pluginval/releases/download/$PLUGINVAL_VERSION/$archive"
-          # macOS has shasum; Git Bash on Windows has sha256sum, and 7-Zip
-          # is on the runner image.
-          if [ "$RUNNER_OS" = "macOS" ]; then
-            echo "$sha  $RUNNER_TEMP/pluginval/pluginval.zip" | shasum -a 256 --check
-            unzip -q "$RUNNER_TEMP/pluginval/pluginval.zip" -d "$RUNNER_TEMP/pluginval"
-          else
-            echo "$sha  $RUNNER_TEMP/pluginval/pluginval.zip" | sha256sum --check
-            7z x -y -bd "-o$RUNNER_TEMP/pluginval" "$RUNNER_TEMP/pluginval/pluginval.zip" > /dev/null
-          fi
+          # macOS has shasum; Linux and Git Bash on Windows have sha256sum,
+          # and 7-Zip is on the Windows runner image.
+          case "$RUNNER_OS" in
+            macOS)
+              echo "$sha  $RUNNER_TEMP/pluginval/pluginval.zip" | shasum -a 256 --check
+              unzip -q "$RUNNER_TEMP/pluginval/pluginval.zip" -d "$RUNNER_TEMP/pluginval" ;;
+            Linux)
+              echo "$sha  $RUNNER_TEMP/pluginval/pluginval.zip" | sha256sum --check
+              unzip -q "$RUNNER_TEMP/pluginval/pluginval.zip" -d "$RUNNER_TEMP/pluginval" ;;
+            *)
+              echo "$sha  $RUNNER_TEMP/pluginval/pluginval.zip" | sha256sum --check
+              7z x -y -bd "-o$RUNNER_TEMP/pluginval" "$RUNNER_TEMP/pluginval/pluginval.zip" > /dev/null ;;
+          esac
       # The strictest level, editor included; a failure fails the job.
       - name: pluginval
         run: |
           set -eo pipefail
-          if [ "$RUNNER_OS" = "macOS" ]; then
-            pluginval="$RUNNER_TEMP/pluginval/pluginval.app/Contents/MacOS/pluginval"
-          else
-            pluginval="$RUNNER_TEMP/pluginval/pluginval.exe"
-          fi
+          case "$RUNNER_OS" in
+            Linux) pluginval=(xvfb-run -a -s "-screen 0 1280x1024x24" "$RUNNER_TEMP/pluginval/pluginval") ;;
+            macOS) pluginval=("$RUNNER_TEMP/pluginval/pluginval.app/Contents/MacOS/pluginval") ;;
+            *) pluginval=("$RUNNER_TEMP/pluginval/pluginval.exe") ;;
+          esac
           for plugin in "runtimes/vst3-runtime/tests/plugin/.soundor/dist/vst3/Soundor VST3 Test.vst3" \
                         "examples/controller/.soundor/dist/vst3/Soundor Controller.vst3"; do
-            "$pluginval" --strictness-level 10 --validate-in-process --output-dir "$RUNNER_TEMP/pluginval-logs" \
+            "${pluginval[@]}" --strictness-level 10 --validate-in-process --output-dir "$RUNNER_TEMP/pluginval-logs" \
               --validate "$plugin"
           done
       # The release archives of the adapters tested above, with their
       # sidecars (.github/scripts/vst3-adapters.mjs); Release publishes them.
       - name: Pack the adapters
         if: inputs.keep-adapter
-        shell: bash
         run: node .github/scripts/vst3-adapters.mjs pack runtimes/vst3-runtime/prebuilt "$RUNNER_TEMP/vst3-adapters" --commit "$GITHUB_SHA"
       - name: Keep the adapters
         if: inputs.keep-adapter
@@ -345,7 +232,70 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: vst3-runtime-results-${{ matrix.name }}
+          name: vst3-runtime-results-${{ matrix.target }}
           path: ${{ runner.temp }}/pluginval-logs
           if-no-files-found: ignore
           retention-days: 7
+
+  # The Rust crate's checks, the adapter and its tests built once with
+  # clang-tidy (-Werror) and those tests run (what lint:native and test:native
+  # check, in one build), and the same tests with ASan and UBSan. Linux only:
+  # the sources are the same on every target.
+  static-analysis:
+    name: Static analysis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    env:
+      CC: clang
+      CXX: clang++
+      LDFLAGS: -fuse-ld=lld-18
+      CMAKE_GENERATOR: Ninja
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup
+        uses: ./.github/actions/setup
+        with:
+          cache: ${{ inputs.cache }}
+      - name: Setup consumer dependencies
+        uses: ./.github/actions/engine-consumer
+        with:
+          cache: ${{ inputs.cache }}
+      - name: Platform dependencies
+        run: sudo apt-get install -y --no-install-recommends libx11-dev clang-tidy-18
+      - name: Download this checkout's engine
+        if: inputs.build-engine
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.engine-run-id || github.run_id }}
+          pattern: engine-prebuilt-${{ inputs.engine-commit || github.sha }}-linux-x64*
+          merge-multiple: true
+          path: ${{ runner.temp }}/engine-artifacts
+      - name: Select this checkout's engine artifacts
+        if: inputs.build-engine
+        env:
+          ENGINE_COMMIT: ${{ inputs.engine-commit || github.sha }}
+        run: |
+          node .github/scripts/engine-prebuilts.mjs local-manifest "$RUNNER_TEMP/engine-artifacts" --commit "$ENGINE_COMMIT" --out "$RUNNER_TEMP/engine-manifest.json"
+          echo "SOUNDOR_ENGINE_MANIFEST=$RUNNER_TEMP/engine-manifest.json" >> "$GITHUB_ENV"
+      - name: Use the reused engine release
+        if: inputs.engine-release != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.engine-release }}
+        run: |
+          node .github/scripts/engine-prebuilts.mjs manifest --tag "$TAG" --commit "$GITHUB_SHA" --out "$RUNNER_TEMP/engine-manifest.json"
+          echo "SOUNDOR_ENGINE_MANIFEST=$RUNNER_TEMP/engine-manifest.json" >> "$GITHUB_ENV"
+      - name: Build workspace
+        run: pnpm turbo run build --filter=@soundor/vst3-runtime...
+      - name: Rust crate
+        run: |
+          pnpm --filter @soundor/vst3-runtime lint:rust
+          pnpm --filter @soundor/vst3-runtime test:rust
+      - name: Clang-tidy and native unit tests
+        run: pnpm --filter @soundor/vst3-runtime test:native --preset tidy
+      - name: Native unit tests with ASan and UBSan
+        run: pnpm --filter @soundor/vst3-runtime test:native --preset sanitize

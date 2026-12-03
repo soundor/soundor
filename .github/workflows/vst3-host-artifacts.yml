@@ -129,7 +129,7 @@ jobs:
           retention-days: 7
 
   checks:
-    name: Static analysis and sanitizers
+    name: Static analysis
     if: inputs.checks
     runs-on: ubuntu-24.04
     timeout-minutes: 45
