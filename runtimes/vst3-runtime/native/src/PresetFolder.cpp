@@ -67,6 +67,7 @@ namespace soundor::vst3
             return value == nullptr ? std::string() : std::string(value);
         }
 
+    #if ! defined(__APPLE__)
         // XDG_DOCUMENTS_DIR from user-dirs.dirs: `XDG_DOCUMENTS_DIR="$HOME/Documents"`.
         fs::path userDirsDocuments(const fs::path& home)
         {
@@ -89,6 +90,7 @@ namespace soundor::vst3
             }
             return {};
         }
+    #endif
 #endif
     } // namespace
 
