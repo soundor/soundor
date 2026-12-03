@@ -90,7 +90,7 @@ test('PR-close cleanup does not block itself, but still protects active consumer
     pull_requests: [{ number: 1 }],
   });
   const cleanupRun = run(2, {
-    event: 'pull_request_target',
+    event: 'pull_request',
     path: '.github/workflows/cleanup.yml',
     head_branch: 'branch-1',
     status: 'in_progress',
@@ -230,13 +230,13 @@ test('workflow executes main only, with no install or PR interpolation into shel
     new URL('../workflows/cleanup.yml', import.meta.url),
     'utf8',
   );
-  assert.match(yaml, /pull_request_target:\n\s+types: \[closed\]/);
+  assert.match(yaml, /pull_request:\n\s+types: \[closed\]/);
   assert.match(yaml, /ref: refs\/heads\/main/);
   assert.match(yaml, /persist-credentials: false/);
   assert.match(yaml, /default: false/);
   assert.doesNotMatch(
     yaml,
-    /pnpm install|npm install|download-artifact|pull_request.head/,
+    /pnpm install|npm install|download-artifact|pull_request.head.(sha|ref)|pull_request_target/,
   );
   assert.match(yaml, /run: node \.github\/scripts\/cleanup-storage.mjs/);
 });
