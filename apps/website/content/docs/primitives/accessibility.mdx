@@ -32,7 +32,7 @@ the platform's accessibility natively).
 | `accessibilityHint`         | What acting on it does.                                                                                                                                                                                                                                                                                                                |
 | `accessibilityKeyShortcuts` | The keyboard shortcuts that act on it, as `aria-keyshortcuts` writes them: `'Control+Shift+S Meta+Shift+S'` ([Keyboard shortcuts](#keyboard-shortcuts)).                                                                                                                                                                               |
 | `accessibilityRole`         | `none`, `text`, `image`, `button`, `link`, `adjustable`, `checkbox`, `switch`, `togglebutton`, `radio`, `radiogroup`, `progressbar`, `search`, `combobox`, `menu`, `menubar`, `menuitem`, `listbox`, `option`, `scrollbar`, `spinbutton`, `tab`, `tablist`, `header`, `summary`, `keyboardkey`, `timer`, `toolbar`, `alert`, `dialog`. |
-| `accessibilityState`        | `disabled`, `readOnly`, `selected`, `checked` (`true`, `false`, `'mixed'`), `busy`, `expanded`.                                                                                                                                                                                                                                        |
+| `accessibilityState`        | `disabled`, `readOnly`, `selected`, `checked` (`true`, `false`, `'mixed'`), `busy`, `expanded`, `multiselectable` ([Lists of choices](#lists-of-choices)).                                                                                                                                                                             |
 | `accessibilityValue`        | `min`, `max`, `now` (fractional values are fine) and `text` (`'-3.5 dB'`, read in place of the number).                                                                                                                                                                                                                                |
 | `accessibilityActions`      | The actions it responds to: `activate`, `increment`, `decrement`, `longpress`, `expand`, `collapse`, `escape`, `setValue`, `showContextMenu` ([Context menus](#context-menus)), or custom names with a `label`.                                                                                                                        |
 | `onAccessibilityAction`     | An action asked of this element: `event.actionName`, and `event.value` for `setValue`. `event.preventDefault()` keeps the runtime's own response (a Pressable's press, focusing) from following.                                                                                                                                       |
@@ -64,15 +64,40 @@ unselected by default and are read as one element, labelled by their content
 unless you provide `accessibilityLabel`. The roles describe the control; your
 component still manages selection and keyboard navigation.
 
-| Platform | How choices are exposed                                                                                                                   |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Web      | ARIA `listbox` and `option` with `aria-selected` and `aria-disabled`.                                                                     |
-| Windows  | UI Automation `List` and `ListItem`, with `SelectionItem.IsSelected` on each option.                                                      |
-| Linux    | AT-SPI list box and list item, with selectable and selected states.                                                                       |
-| macOS    | AppKit list and selectable rows; AppKit has no dedicated option role.                                                                     |
-| iOS      | UIKit list container. There is no option trait, so activatable choices use the button trait, and selected choices add the selected trait. |
+When several options can be selected at once, set
+`accessibilityState={{ multiselectable: true }}` on the listbox (or on a
+`tablist`; other roles ignore it). Without it, a listbox is single-select.
+Each option still reports its own `selected`:
 
-In Testing Library, use `getByRole('listbox')` and
+```tsx
+<View
+  accessibilityRole="listbox"
+  accessibilityLabel="Bands"
+  accessibilityState={{ multiselectable: true }}
+>
+  {bands.map((band) => (
+    <Pressable
+      key={band.id}
+      accessibilityRole="option"
+      accessibilityState={{ selected: chosen.has(band.id) }}
+      onPress={() => toggle(band.id)}
+    >
+      <Text>{band.name}</Text>
+    </Pressable>
+  ))}
+</View>
+```
+
+| Platform | How choices are exposed                                                                                                                                                                                      |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Web      | ARIA `listbox` and `option` with `aria-selected` and `aria-disabled`; `aria-multiselectable` on a multi-select listbox.                                                                                      |
+| Windows  | UI Automation `List` and `ListItem`, with `SelectionItem.IsSelected` on each option; `Selection.CanSelectMultiple` on a multi-select listbox, whose options take `AddToSelection` and `RemoveFromSelection`. |
+| Linux    | AT-SPI list box and list item, with selectable and selected states; the multiselectable state on a multi-select listbox.                                                                                     |
+| macOS    | AppKit list and selectable rows; AppKit has no dedicated option role, nor a multi-select flag.                                                                                                               |
+| iOS      | UIKit list container. There is no option trait, so activatable choices use the button trait, and selected choices add the selected trait.                                                                    |
+
+In Testing Library, use `getByRole('listbox')` (or
+`getByRole('listbox', { multiselectable: true })`) and
 `getByRole('option', { selected: true })`.
 
 ## Keyboard shortcuts

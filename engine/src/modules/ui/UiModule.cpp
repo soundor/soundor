@@ -398,6 +398,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::ui
                 field(object, "disabled", path, out.disabled);
                 field(object, "readOnly", path, out.readOnly);
                 field(object, "busy", path, out.busy);
+                field(object, "multiselectable", path, out.multiselectable);
                 optional(object, "selected", path, out.selected);
                 optional(object, "expanded", path, out.expanded);
                 if (checked.isNull() || checked.isUndefined())

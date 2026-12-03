@@ -407,6 +407,59 @@ describe('listbox and option roles', () => {
     render(h(FilterOptions, { choiceRole: 'button' }));
     expect(aria(list.children[1]!)['aria-selected']).toBeUndefined();
   });
+
+  it('exposes a multi-select listbox, each option with its own selection', () => {
+    function Bands({ multiple }: { multiple: boolean }) {
+      return h(
+        View,
+        {
+          accessibilityRole: 'listbox',
+          accessibilityLabel: 'Bands',
+          accessibilityState: { multiselectable: multiple },
+        },
+        ...(
+          [
+            ['Low', true],
+            ['Mid', false],
+            ['High', true],
+          ] as const
+        ).map(([label, selected]) =>
+          h(
+            Pressable,
+            {
+              key: label,
+              accessibilityRole: 'option',
+              accessibilityState: { selected },
+            },
+            h(Text, null, label),
+          ),
+        ),
+      );
+    }
+    render(h(Bands, { multiple: true }));
+    const list = first();
+    expect(aria(list)).toEqual({
+      role: 'listbox',
+      'aria-label': 'Bands',
+      'aria-multiselectable': 'true',
+    });
+    expect(
+      [...list.children].map((option) => aria(option)['aria-selected']),
+    ).toEqual(['true', 'false', 'true']);
+    render(h(Bands, { multiple: false }));
+    expect(aria(list)['aria-multiselectable']).toBeUndefined();
+  });
+
+  it('exposes multiselectable only on roles that select several choices', () => {
+    render(
+      h(View, {
+        accessibilityRole: 'toolbar',
+        accessibilityLabel: 'Tools',
+        accessibilityState: { multiselectable: true },
+      }),
+    );
+    expect(aria(first())['aria-multiselectable']).toBeUndefined();
+  });
 });
 
 describe('activation', () => {

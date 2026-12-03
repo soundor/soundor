@@ -235,6 +235,9 @@ function normalizeAccessibility(value) {
       checked,
       selected: optional(state, 'selected', 'boolean', 'accessibility.state'),
       expanded: optional(state, 'expanded', 'boolean', 'accessibility.state'),
+      multiselectable:
+        optional(state, 'multiselectable', 'boolean', 'accessibility.state') ??
+        false,
     },
     value: {
       min: number('min'),

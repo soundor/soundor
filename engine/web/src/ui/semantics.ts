@@ -19,6 +19,7 @@ const OWNED = [
   'aria-disabled',
   'aria-readonly',
   'aria-selected',
+  'aria-multiselectable',
   'aria-checked',
   'aria-pressed',
   'aria-expanded',
@@ -322,6 +323,8 @@ function attributesOf(node: UiNode, pass: Pass): Attributes {
   if (state.selected !== null || role === 'option')
     out['aria-selected'] = String(state.selected ?? false);
   if (state.expanded !== null) out['aria-expanded'] = String(state.expanded);
+  if (state.multiselectable && (role === 'listbox' || role === 'tablist'))
+    out['aria-multiselectable'] = 'true';
   if (state.checked !== null) {
     const checked = String(state.checked);
     if (role === 'togglebutton') out['aria-pressed'] = checked;

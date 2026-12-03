@@ -144,6 +144,7 @@ export function semanticSnapshot(roots: readonly TestNode[]): {
                 view: scrolls(node) ? 'scrollview' : 'group',
               } as const
             )[node.type];
+    const { multiselectable, ...state } = a.state ?? {};
     const entry: SemanticNode = {
       node,
       role,
@@ -151,8 +152,12 @@ export function semanticSnapshot(roots: readonly TestNode[]): {
       description: a.hint ?? '',
       keyShortcuts: a.keyShortcuts ?? '',
       state: {
-        ...a.state,
+        ...state,
         ...(role === 'option' ? { selected: a.state?.selected ?? false } : {}),
+        ...(multiselectable === true &&
+        (role === 'listbox' || role === 'tablist')
+          ? { multiselectable }
+          : {}),
         ...(node.inputDisabled ? { disabled: true } : {}),
       },
       value:

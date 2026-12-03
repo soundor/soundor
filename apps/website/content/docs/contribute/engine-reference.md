@@ -1242,7 +1242,8 @@ knob.addEventListener('accessibilityaction', (event) => {
 - **`node.accessibility`** (`a11y::Properties`): `accessible`, `role`,
   `label`, `hint`, `keyShortcuts` (`aria-keyshortcuts`' form, carried
   as given), `state` (`disabled`, `selected`, `checked` incl.
-  `'mixed'`, `busy`, `expanded`), `value` (`min`, `max`, `now` as doubles,
+  `'mixed'`, `busy`, `expanded`, `multiselectable`, kept on a
+  listbox or tablist only), `value` (`min`, `max`, `now` as doubles,
   `text`), `actions` (standard names or custom ones with a label) and
   `modal`. Replaced as a whole; invalid values throw a `TypeError` naming
   them. UI Automation gives `keyShortcuts` as `AcceleratorKey`, AT-SPI as

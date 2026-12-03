@@ -86,6 +86,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::a11y
         bool disabled = false;
         bool readOnly = false;
         bool busy = false;
+        // A listbox or tab list whose choices can be selected together.
+        bool multiselectable = false;
         Checked checked = Checked::Unset;
         // Unset: not something that can be selected / expanded.
         std::optional<bool> selected;
