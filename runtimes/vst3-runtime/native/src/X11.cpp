@@ -9,8 +9,6 @@
 
 namespace soundor::vst3::x11
 {
-    namespace
-    {
 #define SOUNDOR_VST3_X11_FUNCTIONS(F)                                                                                  \
     F(XOpenDisplay)                                                                                                    \
     F(XCloseDisplay)                                                                                                   \
@@ -44,29 +42,31 @@ namespace soundor::vst3::x11
     F(XFreeCursor)                                                                                                     \
     F(XSetErrorHandler)
 
-        struct Xlib
+    struct Xlib
+    {
+        Xlib()
         {
-            Xlib()
-            {
-                void* library = dlopen("libX11.so.6", RTLD_NOW | RTLD_LOCAL);
-                if (library == nullptr)
-                    return;
-                bool complete = true;
+            void* library = dlopen("libX11.so.6", RTLD_NOW | RTLD_LOCAL);
+            if (library == nullptr)
+                return;
+            bool complete = true;
 #define SOUNDOR_VST3_X11_LOAD(name)                                                                                    \
     name = reinterpret_cast<decltype(name)>(dlsym(library, #name));                                                    \
     complete = complete && (name) != nullptr;
-                SOUNDOR_VST3_X11_FUNCTIONS(SOUNDOR_VST3_X11_LOAD)
+            SOUNDOR_VST3_X11_FUNCTIONS(SOUNDOR_VST3_X11_LOAD)
 #undef SOUNDOR_VST3_X11_LOAD
-                available = complete;
-            }
+            available = complete;
+        }
 
-            bool available = false;
+        bool available = false;
 // NOLINTNEXTLINE(bugprone-macro-parentheses): a member declaration cannot parenthesize its name
 #define SOUNDOR_VST3_X11_DECLARE(name) decltype(&::name) name = nullptr;
-            SOUNDOR_VST3_X11_FUNCTIONS(SOUNDOR_VST3_X11_DECLARE)
+        SOUNDOR_VST3_X11_FUNCTIONS(SOUNDOR_VST3_X11_DECLARE)
 #undef SOUNDOR_VST3_X11_DECLARE
-        };
+    };
 
+    namespace
+    {
         // Loaded once and kept for the process: an X connection's
         // callbacks may outlive an editor.
         const Xlib* xlib()
@@ -118,7 +118,7 @@ namespace soundor::vst3::x11
         // The window exists on the server before the engine's own
         // connections (input, GPU presentation) look for it.
         lib->XSync(display, False);
-        std::unique_ptr<Window> out(new Window());
+        std::unique_ptr<Window> out(new Window(*lib));
         out->display = display;
         out->window = window;
         out->context = lib->XCreateGC(display, window, 0, nullptr);
@@ -127,42 +127,39 @@ namespace soundor::vst3::x11
 
     Window::~Window()
     {
-        const auto* lib = xlib();
         dropImage();
-        if (lib == nullptr || display == nullptr)
+        if (display == nullptr)
             return;
         if (context != nullptr)
-            lib->XFreeGC(asDisplay(display), static_cast<GC>(context));
+            lib.XFreeGC(asDisplay(display), static_cast<GC>(context));
         if (cursor != 0)
-            lib->XFreeCursor(asDisplay(display), cursor);
+            lib.XFreeCursor(asDisplay(display), cursor);
         if (window != 0)
-            lib->XDestroyWindow(asDisplay(display), static_cast<::Window>(window));
-        lib->XSync(asDisplay(display), False);
-        lib->XCloseDisplay(asDisplay(display));
+            lib.XDestroyWindow(asDisplay(display), static_cast<::Window>(window));
+        lib.XSync(asDisplay(display), False);
+        lib.XCloseDisplay(asDisplay(display));
     }
 
     int Window::fileDescriptor() const noexcept
     {
-        return xlib()->XConnectionNumber(asDisplay(display));
+        return lib.XConnectionNumber(asDisplay(display));
     }
 
     void Window::resize(int width, int height)
     {
-        const auto* lib = xlib();
-        lib->XMoveResizeWindow(asDisplay(display), static_cast<::Window>(window), 0, 0,
-                               static_cast<unsigned int>(std::max(1, width)),
-                               static_cast<unsigned int>(std::max(1, height)));
-        lib->XFlush(asDisplay(display));
+        lib.XMoveResizeWindow(asDisplay(display), static_cast<::Window>(window), 0, 0,
+                              static_cast<unsigned int>(std::max(1, width)),
+                              static_cast<unsigned int>(std::max(1, height)));
+        lib.XFlush(asDisplay(display));
     }
 
     bool Window::pump()
     {
-        const auto* lib = xlib();
         bool exposed = false;
-        while (lib->XPending(asDisplay(display)) > 0)
+        while (lib.XPending(asDisplay(display)) > 0)
         {
             XEvent event {};
-            lib->XNextEvent(asDisplay(display), &event);
+            lib.XNextEvent(asDisplay(display), &event);
             if (event.type == Expose && event.xexpose.window == static_cast<::Window>(window))
                 exposed = true;
         }
@@ -171,7 +168,6 @@ namespace soundor::vst3::x11
 
     void Window::setCursor(CursorIcon shape)
     {
-        const auto* lib = xlib();
         unsigned int font = XC_left_ptr;
         switch (shape)
         {
@@ -204,32 +200,31 @@ namespace soundor::vst3::x11
                 break;
         }
         if (cursor != 0)
-            lib->XFreeCursor(asDisplay(display), cursor);
+            lib.XFreeCursor(asDisplay(display), cursor);
         if (shape == CursorIcon::Hidden)
         {
             // A cursor of one transparent pixel.
             const char empty[1] = { 0 };
             const Pixmap blank =
-                lib->XCreateBitmapFromData(asDisplay(display), static_cast<::Window>(window), empty, 1, 1);
+                lib.XCreateBitmapFromData(asDisplay(display), static_cast<::Window>(window), empty, 1, 1);
             XColor black {};
-            cursor = lib->XCreatePixmapCursor(asDisplay(display), blank, blank, &black, &black, 0, 0);
-            lib->XFreePixmap(asDisplay(display), blank);
+            cursor = lib.XCreatePixmapCursor(asDisplay(display), blank, blank, &black, &black, 0, 0);
+            lib.XFreePixmap(asDisplay(display), blank);
         }
         else
-            cursor = lib->XCreateFontCursor(asDisplay(display), font);
-        lib->XDefineCursor(asDisplay(display), static_cast<::Window>(window), cursor);
-        lib->XFlush(asDisplay(display));
+            cursor = lib.XCreateFontCursor(asDisplay(display), font);
+        lib.XDefineCursor(asDisplay(display), static_cast<::Window>(window), cursor);
+        lib.XFlush(asDisplay(display));
     }
 
     std::pair<int, int> Window::screenPosition() const
     {
-        const auto* lib = xlib();
         ::Window child = 0;
         int x = 0;
         int y = 0;
-        lib->XTranslateCoordinates(asDisplay(display), static_cast<::Window>(window),
-                                   lib->XRootWindow(asDisplay(display), lib->XDefaultScreen(asDisplay(display))), 0, 0,
-                                   &x, &y, &child);
+        lib.XTranslateCoordinates(asDisplay(display), static_cast<::Window>(window),
+                                  lib.XRootWindow(asDisplay(display), lib.XDefaultScreen(asDisplay(display))), 0, 0, &x,
+                                  &y, &child);
         return { x, y };
     }
 
@@ -239,19 +234,18 @@ namespace soundor::vst3::x11
             return;
         auto* xImage = static_cast<XImage*>(image);
         xImage->data = nullptr; // the caller's pixels
-        xlib()->XFree(xImage);
+        lib.XFree(xImage);
         image = nullptr;
     }
 
     bool Window::setImage(void* pixels, int width, int height)
     {
-        const auto* lib = xlib();
         dropImage();
-        const int screen = lib->XDefaultScreen(asDisplay(display));
-        image = lib->XCreateImage(asDisplay(display), lib->XDefaultVisual(asDisplay(display), screen),
-                                  static_cast<unsigned int>(lib->XDefaultDepth(asDisplay(display), screen)), ZPixmap, 0,
-                                  static_cast<char*>(pixels), static_cast<unsigned int>(width),
-                                  static_cast<unsigned int>(height), 32, width * 4);
+        const int screen = lib.XDefaultScreen(asDisplay(display));
+        image = lib.XCreateImage(asDisplay(display), lib.XDefaultVisual(asDisplay(display), screen),
+                                 static_cast<unsigned int>(lib.XDefaultDepth(asDisplay(display), screen)), ZPixmap, 0,
+                                 static_cast<char*>(pixels), static_cast<unsigned int>(width),
+                                 static_cast<unsigned int>(height), 32, width * 4);
         return image != nullptr;
     }
 
@@ -259,23 +253,22 @@ namespace soundor::vst3::x11
     {
         if (image == nullptr || context == nullptr || width <= 0 || height <= 0)
             return;
-        xlib()->XPutImage(asDisplay(display), static_cast<::Window>(window), static_cast<GC>(context),
-                          static_cast<XImage*>(image), x, y, left + x, top + y, static_cast<unsigned int>(width),
-                          static_cast<unsigned int>(height));
+        lib.XPutImage(asDisplay(display), static_cast<::Window>(window), static_cast<GC>(context),
+                      static_cast<XImage*>(image), x, y, left + x, top + y, static_cast<unsigned int>(width),
+                      static_cast<unsigned int>(height));
     }
 
     void Window::fill(int x, int y, int width, int height, std::uint32_t rgb)
     {
         if (context == nullptr || width <= 0 || height <= 0)
             return;
-        const auto* lib = xlib();
-        lib->XSetForeground(asDisplay(display), static_cast<GC>(context), rgb & 0xFFFFFF);
-        lib->XFillRectangle(asDisplay(display), static_cast<::Window>(window), static_cast<GC>(context), x, y,
-                            static_cast<unsigned int>(width), static_cast<unsigned int>(height));
+        lib.XSetForeground(asDisplay(display), static_cast<GC>(context), rgb & 0xFFFFFF);
+        lib.XFillRectangle(asDisplay(display), static_cast<::Window>(window), static_cast<GC>(context), x, y,
+                           static_cast<unsigned int>(width), static_cast<unsigned int>(height));
     }
 
     void Window::flush()
     {
-        xlib()->XFlush(asDisplay(display));
+        lib.XFlush(asDisplay(display));
     }
 } // namespace soundor::vst3::x11
