@@ -49,7 +49,7 @@ The VST3 host uses the same selection: a matching published binary, then matchin
 The jobs that use it never compile it themselves. Engine and host changes still
 run their native checks. Main Verify builds artifacts for later CI consumers;
 reused PR artifacts retain the original build's commit and provenance.
-Sanitizers, no-GPU builds and static analysis keep their own configurations.
+Sanitizers and static analysis keep their own configurations.
 Benchmarks retain source builds because their Release runner supports JavaScript
 source; the shipped Release engine is bytecode-only.
 

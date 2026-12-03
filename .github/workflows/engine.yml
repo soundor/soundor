@@ -5,7 +5,7 @@ name: Engine
 # or publishes releases (Verify publishes Skia, ANGLE and Hermes builds,
 # ./.github/actions/native-deps-save). With `suites`
 # (Verify, when the engine is affected), also the engine's own suites: static
-# analysis and tests on Clang, the sanitizer and no-GPU builds.
+# analysis and tests on Clang, and the sanitizer build.
 #
 # The engine's own checks only. A package that uses the engine tests itself
 # against these artifacts in its own workflow (vst3.yml), which waits for all
@@ -390,20 +390,12 @@ jobs:
             preset: sanitize
             cc: clang
             cxx: clang++
-          # Without ANGLE, as on iOS: canvases have no WebGL, and nothing
-          # else may depend on the GPU.
-          - name: linux-nogpu
-            os: ubuntu-24.04
-            preset: nogpu
-            cc: clang
-            cxx: clang++
-            require-gpu: '0'
     env:
       CC: ${{ matrix.cc }}
       CXX: ${{ matrix.cxx }}
       # GPU tests need a device (lavapipe on Linux, WARP on Windows, Metal on
-      # macOS); without one they fail, not skip. Not in the build without one.
-      SOUNDOR_REQUIRE_GPU: ${{ matrix.require-gpu || '1' }}
+      # macOS); without one they fail, not skip.
+      SOUNDOR_REQUIRE_GPU: '1'
     defaults:
       run:
         working-directory: engine

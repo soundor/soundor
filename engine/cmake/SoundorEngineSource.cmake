@@ -117,25 +117,21 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 # The GPU: ANGLE's devices and contexts, the GPU compositor and where it
 # presents (see SoundorAngle.cmake).
-if(SOUNDOR_HAS_GPU)
-  list(APPEND SOUNDOR_RUNTIME_SOURCES
-    src/gpu/DrawingContext.cpp
-    src/gpu/Context.cpp
-    src/gpu/Device.cpp
-    src/gpu/GpuCompositor.cpp
-    src/gpu/LayerRenderer.cpp
-    src/gpu/OffscreenCompositor.cpp
-    src/gpu/webgl/WebGLContext.cpp
-    src/gpu/webgl/WebGLModule.cpp)
-  if(APPLE)
-    list(APPEND SOUNDOR_RUNTIME_SOURCES src/gpu/apple/LayerPresentation.mm)
-  elseif(WIN32)
-    list(APPEND SOUNDOR_RUNTIME_SOURCES src/gpu/win/ChildWindowPresentation.cpp)
-  else()
-    list(APPEND SOUNDOR_RUNTIME_SOURCES src/gpu/linux/ChildWindowPresentation.cpp)
-  endif()
+list(APPEND SOUNDOR_RUNTIME_SOURCES
+  src/gpu/DrawingContext.cpp
+  src/gpu/Context.cpp
+  src/gpu/Device.cpp
+  src/gpu/GpuCompositor.cpp
+  src/gpu/LayerRenderer.cpp
+  src/gpu/OffscreenCompositor.cpp
+  src/gpu/webgl/WebGLContext.cpp
+  src/gpu/webgl/WebGLModule.cpp)
+if(APPLE)
+  list(APPEND SOUNDOR_RUNTIME_SOURCES src/gpu/apple/LayerPresentation.mm)
+elseif(WIN32)
+  list(APPEND SOUNDOR_RUNTIME_SOURCES src/gpu/win/ChildWindowPresentation.cpp)
 else()
-  list(APPEND SOUNDOR_RUNTIME_SOURCES src/gpu/NoGpuCompositor.cpp src/gpu/webgl/NoWebGL.cpp)
+  list(APPEND SOUNDOR_RUNTIME_SOURCES src/gpu/linux/ChildWindowPresentation.cpp)
 endif()
 list(TRANSFORM SOUNDOR_RUNTIME_SOURCES PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
 if(SOUNDOR_ENABLE_DEVTOOLS)
@@ -178,7 +174,7 @@ soundor_embed_module(soundor_runtime uiWebGLGeneratedModule src/gpu/webgl/genera
 # Everything a runtime library is besides its sources: `namespace` is the
 # inline ABI namespace its symbols are mangled into.
 function(soundor_configure_runtime target)
-  target_compile_definitions(${target} PRIVATE SOUNDOR_HAS_GANESH=$<AND:$<BOOL:${SOUNDOR_ENABLE_GANESH}>,$<BOOL:${SOUNDOR_HAS_GPU}>>)
+  target_compile_definitions(${target} PRIVATE SOUNDOR_HAS_GANESH=$<BOOL:${SOUNDOR_ENABLE_GANESH}>)
   target_compile_features(${target} PUBLIC cxx_std_20)
   
   target_compile_definitions(${target} PUBLIC SOUNDOR_DEVTOOLS=$<AND:$<BOOL:${SOUNDOR_ENABLE_DEVTOOLS}>,$<CONFIG:Debug>>)
@@ -188,14 +184,8 @@ function(soundor_configure_runtime target)
     PUBLIC ${SoundorEngine_SOURCE_DIR}/include ${CMAKE_CURRENT_BINARY_DIR}/generated
     PRIVATE ${SoundorEngine_SOURCE_DIR}/src)
   # PRIVATE: Hermes is an implementation detail; its headers never reach consumers.
-  target_link_libraries(${target} PRIVATE soundor_hermes soundor_ada soundor_yoga soundor_skia
+  target_link_libraries(${target} PRIVATE soundor_hermes soundor_ada soundor_yoga soundor_skia soundor_angle
                                            ${SOUNDOR_RUNTIME_SYSTEM_LIBRARIES})
-  if(SOUNDOR_HAS_GPU)
-    target_link_libraries(${target} PRIVATE soundor_angle)
-    target_compile_definitions(${target} PRIVATE SOUNDOR_HAS_GPU=1)
-  else()
-    target_compile_definitions(${target} PRIVATE SOUNDOR_HAS_GPU=0)
-  endif()
   soundor_configure_target(${target})
   # Objective-C++ (the macOS bridge): C++20 and hidden like the rest, ARC,
   # and bridged casts that look like C casts.

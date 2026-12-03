@@ -30,7 +30,6 @@ The engine builds on its own. From `engine/`:
 cmake --workflow --preset dev        # Debug, warnings as errors, doctest suites
 cmake --workflow --preset sanitize   # ASan, UBSan, LSan
 cmake --workflow --preset tidy       # clang-tidy and build
-cmake --workflow --preset nogpu      # build and tests without ANGLE
 ctest --test-dir build/dev -R <name> --output-on-failure
 ```
 

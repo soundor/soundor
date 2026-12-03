@@ -6,7 +6,6 @@
 # into Soundor's cache directory, and reused by every build after that. The
 # first configure takes a while; it needs git, Python 3 and ninja.
 #
-#   SOUNDOR_ENABLE_GPU   OFF: build without ANGLE (CPU rendering only)
 #   SOUNDOR_ANGLE_DIR    use this ANGLE install instead (include/, lib/, libs.txt)
 #   SOUNDOR_CACHE (env)  where to keep built ANGLEs (see SoundorSkia.cmake)
 #
@@ -22,14 +21,14 @@ include(${CMAKE_CURRENT_LIST_DIR}/SoundorPlatformLibraries.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/SoundorWindowsCrt.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/SoundorSkia.cmake)
 
-option(SOUNDOR_ENABLE_GPU "Build the GPU renderer (ANGLE); OFF renders on the CPU only" ON)
 set(SOUNDOR_ANGLE_DIR "" CACHE PATH "An ANGLE install made by SoundorAngleBuild.cmake; empty: build one into the Soundor cache")
 
-set(SOUNDOR_HAS_GPU OFF)
-if(NOT SOUNDOR_ENABLE_GPU OR IOS)
-  return()
+# The engine always has its GPU code: it draws on the CPU at run time where
+# there is no usable GPU. ANGLE supports iOS through Metal, but nothing builds
+# for iOS yet, and its gn settings are undecided.
+if(IOS)
+  message(FATAL_ERROR "Soundor's engine has no iOS build of ANGLE yet.")
 endif()
-set(SOUNDOR_HAS_GPU ON)
 
 if(WIN32)
   set(soundor_angle_os win)
@@ -155,8 +154,7 @@ if(NOT SOUNDOR_ANGLE_DIR)
           -P "${CMAKE_CURRENT_LIST_DIR}/SoundorAngleBuild.cmake"
         RESULT_VARIABLE status)
       if(NOT status EQUAL 0)
-        message(FATAL_ERROR "Building ANGLE failed (see above). Soundor needs git, Python 3 and ninja to build it; "
-                            "-DSOUNDOR_ENABLE_GPU=OFF builds without it.")
+        message(FATAL_ERROR "Building ANGLE failed (see above). Soundor needs git, Python 3 and ninja to build it.")
       endif()
     endif()
     file(LOCK "${SOUNDOR_ANGLE_DIR}.lock" RELEASE)

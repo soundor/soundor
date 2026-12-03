@@ -25,9 +25,6 @@ if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR CMAKE_SYSTEM_NAME STREQUAL "L
   set(soundor_ganesh_default ON)
 endif()
 option(SOUNDOR_ENABLE_GANESH "Draw UI with Skia Ganesh on the compositor's ANGLE device" ${soundor_ganesh_default})
-if((DEFINED SOUNDOR_ENABLE_GPU AND NOT SOUNDOR_ENABLE_GPU) OR IOS)
-  set(SOUNDOR_ENABLE_GANESH OFF)
-endif()
 
 set(SOUNDOR_SKIA_DIR "" CACHE PATH "A Skia install made by SoundorSkiaBuild.cmake; empty: build one into the Soundor cache")
 

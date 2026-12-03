@@ -1,4 +1,6 @@
+#include "../gpu/GpuTestSupport.h"
 #include "../web/WebTestSupport.h"
+#include "gpu/OffscreenCompositor.h"
 
 #include <soundor/debug/Inspector.h>
 
@@ -8,10 +10,6 @@
 #include <string>
 #include <utility>
 #include <vector>
-#if SOUNDOR_TEST_GPU
-    #include "../gpu/GpuTestSupport.h"
-    #include "gpu/OffscreenCompositor.h"
-#endif
 
 using namespace soundor;
 
@@ -459,7 +457,6 @@ TEST_SUITE("Native DevTools inspector")
         CHECK((pixels.surface->pixels()[y * 120 + x] >> 24) > 0);
     }
 
-#if SOUNDOR_TEST_GPU
     TEST_CASE("GPU composition shows a cached highlight without WebGL readbacks")
     {
         const auto device = test::testDevice();
@@ -490,5 +487,4 @@ TEST_SUITE("Native DevTools inspector")
         CHECK(compositor.statistics().readbacks == 0);
         CHECK(cached.statistics.gpuReadbacks == 0);
     }
-#endif
 }

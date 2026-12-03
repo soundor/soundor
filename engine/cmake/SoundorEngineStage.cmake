@@ -142,22 +142,18 @@ list(APPEND soundor_stage_copies "${soundor_stage_skia}|skia/lib/${name}")
 set(soundor_stage_link_skia "\"skia/lib/${name}\"")
 
 # ANGLE: its library and headers (EGL and GLES, for GPU consumers).
-set(soundor_stage_link_angle "")
-set(soundor_stage_frameworks "")
-if(SOUNDOR_HAS_GPU)
-  if(WIN32)
-    set(soundor_stage_angle "${SOUNDOR_ANGLE_DIR}/lib/${soundor_stage_flavor}/angle.lib")
-  else()
-    set(soundor_stage_angle "${SOUNDOR_ANGLE_DIR}/lib/release/libangle.a")
-  endif()
-  get_filename_component(name "${soundor_stage_angle}" NAME)
-  list(APPEND soundor_stage_copies "${soundor_stage_angle}|angle/lib/${name}")
-  list(APPEND soundor_stage_trees "${SOUNDOR_ANGLE_DIR}/include|angle/include")
-  set(soundor_stage_link_angle "\"angle/lib/${name}\"")
-  file(STRINGS "${SOUNDOR_ANGLE_DIR}/libs.txt" libraries)
-  list(APPEND soundor_stage_system ${libraries})
-  file(STRINGS "${SOUNDOR_ANGLE_DIR}/frameworks.txt" soundor_stage_frameworks)
+if(WIN32)
+  set(soundor_stage_angle "${SOUNDOR_ANGLE_DIR}/lib/${soundor_stage_flavor}/angle.lib")
+else()
+  set(soundor_stage_angle "${SOUNDOR_ANGLE_DIR}/lib/release/libangle.a")
 endif()
+get_filename_component(name "${soundor_stage_angle}" NAME)
+list(APPEND soundor_stage_copies "${soundor_stage_angle}|angle/lib/${name}")
+list(APPEND soundor_stage_trees "${SOUNDOR_ANGLE_DIR}/include|angle/include")
+set(soundor_stage_link_angle "\"angle/lib/${name}\"")
+file(STRINGS "${SOUNDOR_ANGLE_DIR}/libs.txt" libraries)
+list(APPEND soundor_stage_system ${libraries})
+file(STRINGS "${SOUNDOR_ANGLE_DIR}/frameworks.txt" soundor_stage_frameworks)
 
 list(REMOVE_DUPLICATES soundor_stage_system)
 
@@ -173,12 +169,10 @@ set(soundor_stage_licenses
   "ada|${SoundorEngine_SOURCE_DIR}/licenses/ada"
   "yoga|${SoundorEngine_SOURCE_DIR}/licenses/yoga"
   "skia|${SOUNDOR_SKIA_DIR}/LICENSE"
-  "skia|${SoundorEngine_SOURCE_DIR}/licenses/skia")
+  "skia|${SoundorEngine_SOURCE_DIR}/licenses/skia"
+  "angle|${SOUNDOR_ANGLE_DIR}/licenses")
 if(soundor_stage_os STREQUAL "linux")
   list(APPEND soundor_stage_licenses "hermes|${SoundorEngine_SOURCE_DIR}/licenses/hermes/quickjs-ng")
-endif()
-if(SOUNDOR_HAS_GPU)
-  list(APPEND soundor_stage_licenses "angle|${SOUNDOR_ANGLE_DIR}/licenses")
 endif()
 
 function(soundor_stage_json_list out)
@@ -196,19 +190,17 @@ soundor_stage_json_list(soundor_stage_system_json ${soundor_stage_system})
 soundor_stage_json_list(soundor_stage_frameworks_json ${soundor_stage_frameworks})
 set(soundor_stage_bool_devtools false)
 set(soundor_stage_bool_source false)
-set(soundor_stage_bool_gpu false)
 if(SOUNDOR_ENABLE_DEVTOOLS)
   set(soundor_stage_bool_devtools true)
 endif()
 if(SOUNDOR_JS_SOURCE)
   set(soundor_stage_bool_source true)
 endif()
-if(SOUNDOR_HAS_GPU)
-  set(soundor_stage_bool_gpu true)
-endif()
 
 # What a consumer reads (SoundorEnginePrebuilt.cmake) and the release checks
-# (engine-prebuilts.mjs): one object per archive, format 1.
+# (engine-prebuilts.mjs): one object per archive, format 1. "gpu" is always
+# true: every engine has its GPU code (ANGLE) and falls back to the CPU at run
+# time. Readers reject an archive without it.
 set(soundor_stage_metadata [=[{
   "format": 1,
   "engine": {
@@ -233,7 +225,7 @@ set(soundor_stage_metadata [=[{
   "features": {
     "devtools": @soundor_stage_bool_devtools@,
     "jsSource": @soundor_stage_bool_source@,
-    "gpu": @soundor_stage_bool_gpu@
+    "gpu": true
   },
   "hermes": {
     "revision": "@SOUNDOR_HERMES_REVISION@",
@@ -259,7 +251,7 @@ set(EXPECTED_CONFIG [==[${soundor_stage_config}]==])
 set(COPIES [==[${soundor_stage_copies}]==])
 set(TREES [==[${soundor_stage_trees}]==])
 set(LICENSES [==[${soundor_stage_licenses}]==])
-set(LINKED [==[engine;hermes;ada;yoga;skia$<$<BOOL:${SOUNDOR_HAS_GPU}>:;angle>]==])
+set(LINKED [==[engine;hermes;ada;yoga;skia;angle]==])
 set(METADATA [==[${soundor_stage_metadata}]==])
 ")
 add_custom_target(soundor_engine_stage
