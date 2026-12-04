@@ -1,5 +1,11 @@
 # @soundor/engine
 
+## 0.13.1
+
+### Patch Changes
+
+- [#467](https://github.com/soundor/soundor/pull/467) [`b4b8b81`](https://github.com/soundor/soundor/commit/b4b8b81458e9019494674a2dba67bd38dec5f83a) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Normalize line endings in JSON fingerprint inputs so Windows and Unix builds of the same engine source can be released together.
+
 ## 0.13.0
 
 ### Minor Changes
