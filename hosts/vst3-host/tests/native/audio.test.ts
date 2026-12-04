@@ -1,6 +1,12 @@
 // Live audio and the transport, headless: SDL's dummy output device plays in
 // real time without a sound card.
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdtempSync,
+  rmSync,
+  truncateSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -21,23 +27,33 @@ async function until(check: () => Promise<boolean>, ms = 5000): Promise<void> {
 }
 
 /** A mono 16-bit WAV file of a constant level. */
-function writeWav(path: string, frames: number, level: number): void {
-  const data = Buffer.alloc(frames * 2);
-  for (let i = 0; i < frames; i++)
-    data.writeInt16LE(Math.round(level * 32767), i * 2);
+function writeWav(
+  path: string,
+  frames: number,
+  level: number,
+  rate = 48_000,
+): void {
   const header = Buffer.alloc(44);
   header.write('RIFF', 0);
-  header.writeUInt32LE(36 + data.length, 4);
+  header.writeUInt32LE(36 + frames * 2, 4);
   header.write('WAVEfmt ', 8);
   header.writeUInt32LE(16, 16);
   header.writeUInt16LE(1, 20); // PCM
   header.writeUInt16LE(1, 22); // mono
-  header.writeUInt32LE(48_000, 24);
-  header.writeUInt32LE(96_000, 28);
+  header.writeUInt32LE(rate, 24);
+  header.writeUInt32LE(rate * 2, 28);
   header.writeUInt16LE(2, 32);
   header.writeUInt16LE(16, 34);
   header.write('data', 36);
-  header.writeUInt32LE(data.length, 40);
+  header.writeUInt32LE(frames * 2, 40);
+  if (level === 0) {
+    writeFileSync(path, header);
+    truncateSync(path, header.length + frames * 2);
+    return;
+  }
+  const data = Buffer.alloc(frames * 2);
+  for (let i = 0; i < frames; i++)
+    data.writeInt16LE(Math.round(level * 32767), i * 2);
   writeFileSync(path, Buffer.concat([header, data]));
 }
 
@@ -94,7 +110,38 @@ test('plays live: the plugin processes the input while the transport plays', asy
   expect(outputs[0]![0]![15]).toBeCloseTo(0.5 * 2, 5);
 });
 
-test('keeps playing after a failed WAV replacement and reloads an edited file', async ({
+test.for(['wav', 'mp3', 'flac'])(
+  'loops a %s file through the plugin',
+  async (format, { onTestFinished }) => {
+    const host = await launch('Fixture Gain', dummyAudio);
+    const dir = mkdtempSync(join(tmpdir(), 'vst3-host-audio-'));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const file = join(dir, `töne.${format}`);
+    if (format === 'wav') {
+      writeWav(file, 4400, 0.25, 44_100);
+    } else {
+      // Synthetic mono 440 Hz tone at 44.1 kHz, about 100 ms long.
+      copyFileSync(new URL(`./tone.${format}`, import.meta.url), file);
+    }
+    expect(await host.setAudio({ file })).toMatchObject({
+      input: 'file',
+      file,
+    });
+    await host.setParameter(GAIN, 1);
+    await host.startAudio();
+    await host.setTransport({ playing: true });
+    // Measure plugin output well past the end of one play-through.
+    await until(
+      async () => (await host.getTransport()).samplePosition > 15_000,
+    );
+    await until(async () => {
+      const { normalized } = await host.getParameter(PEAK);
+      return normalized > 0.4 && normalized < 0.6;
+    });
+  },
+);
+
+test('keeps playing after a failed file replacement and reloads an edited file', async ({
   onTestFinished,
 }) => {
   const host = await launch('Fixture Gain', dummyAudio);
@@ -108,16 +155,33 @@ test('keeps playing after a failed WAV replacement and reloads an edited file', 
   await host.setTransport({ playing: true });
   await until(async () => (await host.getParameter(PEAK)).normalized > 0.1);
 
-  const invalid = join(dir, 'invalid.wav');
-  writeFileSync(invalid, 'not a WAV file');
+  const invalid = join(dir, 'invalid.mp3');
+  writeFileSync(invalid, 'not an audio file');
   await expect(host.setAudio({ file: invalid })).rejects.toMatchObject({
     code: 'invalid-request',
+  });
+  const oversized = join(dir, 'oversized.wav');
+  writeWav(oversized, 16_777_217, 0);
+  await expect(host.setAudio({ file: oversized })).rejects.toMatchObject({
+    code: 'invalid-request',
+    message: expect.stringContaining('decoded audio file exceeds 64 MiB'),
+  });
+  writeWav(oversized, 1_400_000, 0, 8_000);
+  await expect(host.setAudio({ file: oversized })).rejects.toMatchObject({
+    code: 'invalid-request',
+    message: expect.stringContaining('converted audio file exceeds 64 MiB'),
   });
   expect(await host.getAudio()).toMatchObject({
     running: true,
     input: 'file',
     file,
   });
+  const { samplePosition } = await host.getTransport();
+  await until(
+    async () =>
+      (await host.getTransport()).samplePosition > samplePosition + 4800,
+  );
+  expect((await host.getParameter(PEAK)).normalized).toBeCloseTo(0.5, 2);
 
   writeWav(file, 4800, 0.4);
   await host.setAudio({ file });

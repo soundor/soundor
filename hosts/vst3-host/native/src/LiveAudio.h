@@ -53,7 +53,7 @@ namespace soundor::vst3host
         void setVolume(double volume);
         [[nodiscard]] double volume() const { return volume_; }
 
-        /** Selects the input; a file is a WAV file's path, decoded now. */
+        /** Selects the input; a WAV, MP3, or FLAC file is decoded now. */
         void setInput(AudioInput input, const std::string& file = {});
         [[nodiscard]] AudioInput input() const { return input_; }
         /** The file's name, without its directory; empty without one. */
@@ -92,8 +92,7 @@ namespace soundor::vst3host
         std::string filePath_;
         // The file as decoded, and as stereo float at the plugin's rate.
         // Changed only with the output stream locked.
-        std::vector<unsigned char> fileBytes_;
-        int fileFormat_ = 0;
+        std::vector<float> fileSamples_;
         int fileChannels_ = 0;
         int fileRate_ = 0;
         std::vector<float> file_;

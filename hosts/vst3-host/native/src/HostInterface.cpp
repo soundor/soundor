@@ -210,7 +210,7 @@ namespace soundor::vst3host
 
     void HostInterface::chooseFile()
     {
-        static const SDL_DialogFileFilter filters[] = { { "WAV audio", "wav;wave" } };
+        static const SDL_DialogFileFilter filters[] = { { "Audio (WAV, MP3, FLAC)", "wav;wave;mp3;flac" } };
         SDL_ShowOpenFileDialog(
             [](void* self, const char* const* files, int /*filter*/)
             {
