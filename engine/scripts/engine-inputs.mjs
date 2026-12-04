@@ -6,7 +6,8 @@ import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const textFile = /\.(?:cmake|cpp|c|h|hpp|mm|m|js|mjs|ts|py|in|inc|idl|md|txt)$/;
+const textFile =
+  /\.(?:cmake|cpp|c|h|hpp|mm|m|js|mjs|json|ts|py|in|inc|idl|md|txt)$/;
 
 export function engineInputs(root) {
   root = resolve(root);
