@@ -7,11 +7,13 @@ import { plugin } from 'soundor:host';
 import { parameters } from 'soundor:parameters';
 import type { PointerEvent } from 'soundor:ui';
 
-const clamp = (value: number) => Math.min(1, Math.max(0, value));
+const clamp = (normalized: number) => Math.min(1, Math.max(0, normalized));
 
 export function App() {
   const gain = useParameter(parameters.gain);
-  const drag = useRef<{ x: number; value: number } | null>(null);
+  // The slider works in the parameter's normalized position, 0 to 1.
+  const position = parameters.gain.toNormalized(gain);
+  const drag = useRef<{ x: number; position: number } | null>(null);
 
   return (
     <View style={{ flex: 1, backgroundColor: '#17181c', padding: 20, gap: 12 }}>
@@ -19,7 +21,7 @@ export function App() {
         {plugin.name}
       </Text>
       <Text style={{ color: '#8b8f98' }}>
-        {parameters.gain.info.label}: {gain.toFixed(2)}
+        {parameters.gain.info.label}: {parameters.gain.format(gain)}
       </Text>
       <View
         style={{
@@ -29,13 +31,17 @@ export function App() {
           backgroundColor: '#24262c',
         }}
         onPointerDown={(event: PointerEvent) => {
-          drag.current = { x: event.clientX, value: gain };
+          drag.current = { x: event.clientX, position };
           parameters.gain.beginGesture();
         }}
         onPointerMove={(event: PointerEvent) => {
           if (drag.current === null) return;
           const moved = (event.clientX - drag.current.x) / 240;
-          parameters.gain.set(clamp(drag.current.value + moved));
+          parameters.gain.set(
+            parameters.gain.fromNormalized(
+              clamp(drag.current.position + moved),
+            ),
+          );
         }}
         onPointerUp={() => {
           drag.current = null;
@@ -44,7 +50,7 @@ export function App() {
       >
         <View
           style={{
-            width: `${gain * 100}%`,
+            width: `${position * 100}%`,
             height: '100%',
             borderRadius: 6,
             backgroundColor: '#4c8dff',

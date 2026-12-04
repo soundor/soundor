@@ -107,7 +107,16 @@ export default defineSoundorConfig({
   runtimes: [vst3Runtime()],
   schema: {
     parameters: {
-      gain: { type: 'float32', label: 'Gain', min: 0, max: 1, default: 0.5 },
+      // In decibels: lib/src/processor.rs converts it to a linear gain.
+      gain: {
+        type: 'float32',
+        label: 'Gain',
+        min: -60,
+        max: 12,
+        default: 0,
+        step: 0.1,
+        unit: 'dB',
+      },
     },
   },
 });
@@ -136,7 +145,7 @@ function App() {
   const gain = useParameter(parameters.gain);
   return (
     <View style={{ flex: 1, padding: 20, gap: 12 }}>
-      <Text>Gain: {gain.toFixed(2)}</Text>
+      <Text>Gain: {parameters.gain.format(gain)}</Text>
       <Pressable
         accessibilityLabel="Reset gain"
         onPress={() => parameters.gain.set(parameters.gain.info.default)}

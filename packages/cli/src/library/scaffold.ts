@@ -4,7 +4,10 @@
  * `rust-toolchain.toml`. Only the `soundor` dependency's path is Soundor's;
  * everything else in the crate is the user's to change.
  */
-import type { ResolvedSoundorConfig } from '@soundor/config';
+import type {
+  ResolvedNumericParameter,
+  ResolvedSoundorConfig,
+} from '@soundor/config';
 import { describeNativeApi } from '@soundor/core';
 
 import { RUST_NAMES } from './codegen';
@@ -32,14 +35,22 @@ export function crateName(pluginName: string): string {
 export function libraryScaffoldFiles(
   config: ResolvedSoundorConfig,
 ): LibraryScaffoldFile[] {
-  const gain = config.parameters.some(
-    (parameter) => parameter.id === 'gain' && parameter.type === 'float32',
+  // A float32 `gain`: in decibels when its unit says so, else a linear factor.
+  const gainParameter = config.parameters.find(
+    (parameter): parameter is ResolvedNumericParameter =>
+      parameter.id === 'gain' && parameter.type === 'float32',
   );
+  const gain =
+    gainParameter === undefined
+      ? undefined
+      : gainParameter.unit === 'dB'
+        ? 'decibels'
+        : 'linear';
   const name = crateName(config.plugin.name);
   const native = describeNativeApi(config.native);
   if (!native.ok) throw new Error('Invalid native API');
   const controller = renderControllerScaffold(native.model, RUST_NAMES);
-  const processor = gain ? gainProcessor() : passThrough();
+  const processor = gain === undefined ? passThrough() : gainProcessor(gain);
   return [
     { path: 'rust-toolchain.toml', contents: toolchain() },
     { path: 'lib/Cargo.toml', contents: manifest(name) },
@@ -62,7 +73,8 @@ soundor::export!(PluginProcessor, PluginController);
     { path: 'lib/tests/controller.rs', contents: controllerTests(name) },
     {
       path: 'lib/tests/processor.rs',
-      contents: gain ? gainTests(name) : passThroughTests(name),
+      contents:
+        gain === undefined ? passThroughTests(name) : gainTests(name, gain),
     },
     { path: 'lib/tests/realtime.rs', contents: realtimeTests(name) },
   ];
@@ -118,29 +130,46 @@ opt-level = 1
 `;
 }
 
-function gainProcessor(): string {
+type GainKind = 'decibels' | 'linear';
+
+function gainProcessor(kind: GainKind): string {
+  const decibels = kind === 'decibels';
+  const doc = decibels
+    ? `/// Applies the \`gain\` parameter, in decibels, as a linear gain, ramping
+/// from one block's gain to the next so that automation doesn't click.`
+    : `/// Applies the \`gain\` parameter as a linear gain, ramping from one block's
+/// value to the next so that automation doesn't click.`;
+  const target = decibels ? 'linear(ctx.params.gain)' : 'ctx.params.gain';
+  const helper = decibels
+    ? `
+
+/// A gain in decibels as a linear factor: 0 dB is 1, -6 dB about 0.5.
+fn linear(decibels: f32) -> f32 {
+    10.0_f32.powf(decibels / 20.0)
+}
+`
+    : '\n';
   return `//! The plugin's audio processing. Soundor's runtimes run it: the VST3
 //! plugin natively, the Web host compiled to WebAssembly, in an AudioWorklet.
 //! Its parameters are soundor.config.ts's, typed: \`ctx.params.gain\`.
 
 use soundor::prelude::*;
 
-/// Applies the \`gain\` parameter as a linear gain, ramping from one block's
-/// value to the next so that automation doesn't click.
+${doc}
 #[derive(Default)]
 pub struct PluginProcessor {
-    /// The last block's gain, where the next ramp starts.
+    /// The last block's linear gain, where the next ramp starts.
     gain: f32,
 }
 
 impl Processor for PluginProcessor {
     fn prepare(&mut self, ctx: &PrepareContext) {
         // Start from the current value, rather than gliding up from silence.
-        self.gain = ctx.params.gain;
+        self.gain = ${target};
     }
 
     fn process(&mut self, ctx: &mut ProcessContext) {
-        let target = ctx.params.gain;
+        let target = ${target};
         let frames = ctx.audio.frames();
         let step = if frames == 0 {
             0.0
@@ -157,8 +186,7 @@ impl Processor for PluginProcessor {
         }
         self.gain = target;
     }
-}
-`;
+}${helper}`;
 }
 
 function passThrough(): string {
@@ -194,12 +222,33 @@ function testImports(name: string, types: string): string {
     .join('\n');
 }
 
-function gainTests(name: string): string {
-  return `//! The processor, tested in plain Rust: \`cargo test --manifest-path lib/Cargo.toml\`.
-
-${testImports(name, 'TestProcessor')}
+function gainTests(name: string, kind: GainKind): string {
+  const body =
+    kind === 'decibels'
+      ? `#[test]
+fn leaves_the_signal_unchanged_at_0_db() {
+    let mut processor = TestProcessor::<PluginProcessor>::new()
+        .parameter("gain", 0.0)
+        .build();
+    let output = processor.process(&[vec![1.0, 0.5, -1.0]]);
+    assert_eq!(output[0], [1.0, 0.5, -1.0]);
+}
 
 #[test]
+fn applies_the_gain_in_decibels() {
+    let mut processor = TestProcessor::<PluginProcessor>::new()
+        .sample_rate(48_000.0)
+        .block_size(256)
+        .parameter("gain", -20.0)
+        .build();
+    let output = processor.process(&[vec![1.0, 0.5, -1.0]]);
+    // -20 dB is a tenth of the amplitude.
+    for (sample, expected) in output[0].iter().zip([0.1, 0.05, -0.1]) {
+        assert!((sample - expected).abs() < 1e-6, "{sample} != {expected}");
+    }
+}
+`
+      : `#[test]
 fn applies_the_gain() {
     let mut processor = TestProcessor::<PluginProcessor>::new()
         .sample_rate(48_000.0)
@@ -210,6 +259,11 @@ fn applies_the_gain() {
     assert_eq!(output[0], [0.5, 0.25, -0.5]);
 }
 `;
+  return `//! The processor, tested in plain Rust: \`cargo test --manifest-path lib/Cargo.toml\`.
+
+${testImports(name, 'TestProcessor')}
+
+${body}`;
 }
 
 function passThroughTests(name: string): string {

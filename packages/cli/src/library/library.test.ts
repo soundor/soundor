@@ -188,12 +188,31 @@ describe('the Rust library scaffold', () => {
     expect(files[4]!.contents).not.toContain('impl NativeMethods');
   });
 
-  it('compiles unedited controller scaffolds with and without methods for native and WASM', async () => {
+  it('compiles unedited scaffolds with and without methods, and a gain in decibels, for native and WASM', async () => {
     const fixture = await parseConfig({ path: FIXTURE });
-    for (const declaredMethods of [true, false]) {
-      const config = declaredMethods
-        ? fixture
-        : { ...fixture, native: { ...fixture.native, methods: {} } };
+    // create-soundor-app's gain: in decibels, which the processor converts.
+    const decibels = await parseConfig({
+      path: join(
+        await project(`export default {
+          plugin: { id: 'dev.soundor.decibels', name: 'Decibels' },
+          runtimes: [],
+          schema: {
+            parameters: {
+              gain: { type: 'float32', label: 'Gain', min: -60, max: 12, default: 0, step: 0.1, unit: 'dB' },
+            },
+          },
+        };`),
+        'soundor.config.ts',
+      ),
+    });
+    expect(libraryScaffoldFiles(decibels)[5]!.contents).toContain(
+      'linear(ctx.params.gain)',
+    );
+    for (const config of [
+      fixture,
+      { ...fixture, native: { ...fixture.native, methods: {} } },
+      decibels,
+    ]) {
       const root = await mkdtemp(
         join(tmpdir(), 'soundor-controller-scaffold-'),
       );
