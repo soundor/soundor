@@ -215,9 +215,16 @@ namespace soundor::vst3host
             [](void* self, const char* const* files, int /*filter*/)
             {
                 // Any thread; the interface's work is on the main one.
-                if (files == nullptr || files[0] == nullptr)
+                if (files != nullptr && files[0] == nullptr)
                     return;
                 auto* interface = static_cast<HostInterface*>(self);
+                if (files == nullptr)
+                {
+                    const std::string error = SDL_GetError();
+                    interface->loop_.post([interface, error]
+                                          { interface->audioFailure_ = "The file picker could not open: " + error; });
+                    return;
+                }
                 const std::string path = files[0];
                 interface->loop_.post(
                     [interface, path]
@@ -742,20 +749,17 @@ namespace soundor::vst3host
         for (const auto& [input, label] : inputs)
             if (input == audio.input())
                 currentLabel = label;
-        std::string preview = currentLabel;
-        if (audio.input() == AudioInput::file && ! audio.fileName().empty())
-            preview = audio.fileName();
         rowLabel("Input", 132, scale_);
-        if (ImGui::BeginCombo("##input", preview.c_str()))
+        if (ImGui::BeginCombo("##input", currentLabel))
         {
             for (const auto& [input, label] : inputs)
                 if (ImGui::Selectable(label, input == audio.input()))
                 {
-                    audioFailure_.clear();
                     if (input == AudioInput::file)
                         chooseFile();
                     else
                     {
+                        audioFailure_.clear();
                         audio.setInput(input);
                         audioChanged();
                     }
@@ -775,6 +779,14 @@ namespace soundor::vst3host
         }
         else
             ImGui::TextColored(color(muted), "Audio off");
+        if (audio.input() == AudioInput::file)
+        {
+            ImGui::PushStyleColor(ImGuiCol_Text, color(muted));
+            ImGui::TextWrapped("%s", audio.fileName().c_str());
+            ImGui::PopStyleColor();
+            if (ImGui::Button("Change file…"))
+                chooseFile();
+        }
         for (const std::string& failure : { audio.error(), audio.inputError(), audioFailure_ })
             if (! failure.empty())
             {
