@@ -1,8 +1,10 @@
 #include "LiveAudio.h"
 
 #include <SDL3/SDL.h>
+#include <miniaudio.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -17,6 +19,10 @@ namespace soundor::vst3host
         constexpr float oscillatorLevel = 0.3F;
         // How far the volume moves per sample: a 10 ms ramp from 0 to 1.
         constexpr float gainStep = 1.0F / 480.0F;
+        // Per buffer, before and after SDL's conversion. In particular, do not
+        // size an allocation from a compressed file's reported frame count.
+        constexpr size_t maxFileBytes = size_t { 64 } * 1024 * 1024;
+        constexpr int maxFileChannels = 8; // SDL's channel conversion limit.
 
         SDL_AudioSpec specAt(double rate)
         {
@@ -27,19 +33,70 @@ namespace soundor::vst3host
             return spec;
         }
 
-        std::vector<float> convertSamples(const SDL_AudioSpec& source, const std::vector<unsigned char>& bytes,
+        std::vector<float> decodeFile(const std::string& path, SDL_AudioSpec& spec)
+        {
+            const std::string readError = "\"" + path + "\" could not be read as a WAV, MP3, or FLAC file";
+            ma_decoder decoder {};
+            const auto config = ma_decoder_config_init(ma_format_f32, 0, 0); // Keep the source rate and channels.
+#ifdef _WIN32
+            const std::filesystem::path widePath(std::u8string(path.begin(), path.end()));
+            const auto result = ma_decoder_init_file_w(widePath.c_str(), &config, &decoder);
+#else
+            const auto result = ma_decoder_init_file(path.c_str(), &config, &decoder);
+#endif
+            if (result != MA_SUCCESS)
+                throw Failure("invalid-request", readError + ": " + ma_result_description(result));
+            const std::unique_ptr<ma_decoder, decltype(&ma_decoder_uninit)> cleanup(&decoder, ma_decoder_uninit);
+            if (decoder.outputChannels < 1 || decoder.outputChannels > maxFileChannels || decoder.outputSampleRate < 1
+                || decoder.outputSampleRate > std::numeric_limits<int>::max())
+                throw Failure("invalid-request", readError + ": unsupported channel count or sample rate");
+            spec.format = SDL_AUDIO_F32;
+            spec.channels = static_cast<int>(decoder.outputChannels);
+            spec.freq = static_cast<int>(decoder.outputSampleRate);
+
+            constexpr size_t chunkFrames = 4096;
+            std::array<float, chunkFrames * maxFileChannels> chunk {};
+            std::vector<float> samples;
+            for (;;)
+            {
+                ma_uint64 frames = 0;
+                const auto read = ma_decoder_read_pcm_frames(&decoder, chunk.data(), chunkFrames, &frames);
+                if (read != MA_SUCCESS && read != MA_AT_END)
+                    throw Failure("invalid-request", readError + ": " + ma_result_description(read));
+                const auto count = static_cast<size_t>(frames) * decoder.outputChannels;
+                constexpr size_t maxSamples = maxFileBytes / sizeof(float);
+                if (count > maxSamples - samples.size())
+                    throw Failure("invalid-request", "the decoded audio file exceeds 64 MiB");
+                if (samples.size() + count > samples.capacity())
+                    samples.reserve(std::min(maxSamples, std::max(samples.size() + count, samples.capacity() * 2)));
+                samples.insert(samples.end(), chunk.data(), chunk.data() + count);
+                if (read == MA_AT_END || frames == 0)
+                    break;
+            }
+            if (samples.empty())
+                throw Failure("invalid-request", readError + ": no audio frames");
+            return samples;
+        }
+
+        std::vector<float> convertSamples(const SDL_AudioSpec& source, const std::vector<float>& decoded,
                                           double sampleRate)
         {
             const SDL_AudioSpec target = specAt(sampleRate);
+            const auto frames = static_cast<uint64_t>(decoded.size()) / source.channels;
+            const auto targetFrames = (frames * target.freq + source.freq - 1) / source.freq;
+            if (targetFrames > maxFileBytes / (target.channels * sizeof(float)))
+                throw Failure("invalid-request", "the converted audio file exceeds 64 MiB");
             Uint8* converted = nullptr;
             int length = 0;
-            if (! SDL_ConvertAudioSamples(&source, bytes.data(), static_cast<int>(bytes.size()), &target, &converted,
+            if (! SDL_ConvertAudioSamples(&source, reinterpret_cast<const Uint8*>(decoded.data()),
+                                          static_cast<int>(decoded.size() * sizeof(float)), &target, &converted,
                                           &length))
                 throw Failure("invalid-request", std::string("the file could not be converted: ") + SDL_GetError());
             const std::unique_ptr<Uint8, decltype(&SDL_free)> buffer(converted, SDL_free);
+            if (length <= 0 || static_cast<size_t>(length) > maxFileBytes)
+                throw Failure("invalid-request", "the converted audio file is empty or exceeds 64 MiB");
             std::vector<float> samples(static_cast<size_t>(length) / sizeof(float));
-            if (! samples.empty())
-                std::memcpy(samples.data(), buffer.get(), samples.size() * sizeof(float));
+            std::memcpy(samples.data(), buffer.get(), samples.size() * sizeof(float));
             return samples;
         }
     } // namespace
@@ -122,24 +179,16 @@ namespace soundor::vst3host
     void LiveAudio::setInput(AudioInput input, const std::string& file)
     {
         SDL_AudioSpec spec {};
-        std::vector<unsigned char> decoded;
+        std::vector<float> decoded;
         std::vector<float> samples;
         std::string path;
         if (input == AudioInput::file)
         {
             if (file.empty() && filePath_.empty())
-                throw Failure("invalid-request", "the file input needs a WAV file");
+                throw Failure("invalid-request", "the file input needs a WAV, MP3, or FLAC file");
             if (! file.empty())
             {
-                Uint8* bytes = nullptr;
-                Uint32 length = 0;
-                if (! SDL_LoadWAV(file.c_str(), &spec, &bytes, &length))
-                    throw Failure("invalid-request",
-                                  "\"" + file + "\" could not be read as a WAV file: " + SDL_GetError());
-                const std::unique_ptr<Uint8, decltype(&SDL_free)> buffer(bytes, SDL_free);
-                if (length == 0 || length > std::numeric_limits<int>::max())
-                    throw Failure("invalid-request", "the WAV file is empty or too large");
-                decoded.assign(buffer.get(), buffer.get() + length);
+                decoded = decodeFile(file, spec);
                 samples = convertSamples(spec, decoded, plugin_.setup().sampleRate);
                 path = file;
             }
@@ -149,8 +198,7 @@ namespace soundor::vst3host
             SDL_LockAudioStream(output_);
         if (! path.empty())
         {
-            fileBytes_ = std::move(decoded);
-            fileFormat_ = static_cast<int>(spec.format);
+            fileSamples_ = std::move(decoded);
             fileChannels_ = spec.channels;
             fileRate_ = spec.freq;
             filePath_ = std::move(path);
@@ -169,7 +217,9 @@ namespace soundor::vst3host
 
     std::string LiveAudio::fileName() const
     {
-        return filePath_.empty() ? std::string() : std::filesystem::path(filePath_).filename().string();
+        const auto name =
+            std::filesystem::path(std::u8string(filePath_.begin(), filePath_.end())).filename().u8string();
+        return { name.begin(), name.end() };
     }
 
     std::string LiveAudio::device() const
@@ -246,16 +296,16 @@ namespace soundor::vst3host
 
     void LiveAudio::convertFile()
     {
-        if (fileBytes_.empty())
+        if (fileSamples_.empty())
             return;
         SDL_AudioSpec source {};
-        source.format = static_cast<SDL_AudioFormat>(fileFormat_);
+        source.format = SDL_AUDIO_F32;
         source.channels = fileChannels_;
         source.freq = fileRate_;
         std::vector<float> samples;
         try
         {
-            samples = convertSamples(source, fileBytes_, plugin_.setup().sampleRate);
+            samples = convertSamples(source, fileSamples_, plugin_.setup().sampleRate);
         }
         catch (const Failure& error)
         {

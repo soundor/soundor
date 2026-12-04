@@ -185,7 +185,7 @@ int main(int argc, char** argv) { return static_cast<int>(std::string(argv[0]).s
   target_link_options(soundor-vst3-host PRIVATE -static-libstdc++ -static-libgcc)
 endif()
 target_include_directories(soundor-vst3-host PRIVATE native/src "${CMAKE_BINARY_DIR}/generated")
-target_link_libraries(soundor-vst3-host PRIVATE soundor_vst3_sdk_hosting soundor_imgui SDL3::SDL3-static)
+target_link_libraries(soundor-vst3-host PRIVATE soundor_vst3_sdk_hosting soundor_imgui soundor_miniaudio SDL3::SDL3-static)
 # A large generated array: nothing to lint.
 set_source_files_properties("${SOUNDOR_VST3_HOST_FONTS_SOURCE}" PROPERTIES SKIP_LINTING ON)
 soundor_vst3_host_warnings(soundor-vst3-host)

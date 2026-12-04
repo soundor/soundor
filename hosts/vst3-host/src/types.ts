@@ -321,14 +321,14 @@ export interface EditorInfo {
   interfaceFrames?: number;
 }
 
-/** Where live audio's input comes from: a 220 Hz triangle wave, a WAV
-    file (looped), the default recording device, or silence. It plays while
+/** Where live audio's input comes from: a 220 Hz triangle wave, a WAV, MP3,
+    or FLAC file (looped), the default recording device, or silence. It plays while
     the transport does. */
 export type AudioInput = 'oscillator' | 'file' | 'microphone' | 'none';
 
 export interface AudioSettings {
   input?: AudioInput;
-  /** A WAV file's path, for the `file` input (selects it when no input is given). */
+  /** Path to a WAV, MP3, or FLAC file (selects `file` when no input is given). */
   file?: string;
   muted?: boolean;
   /** The output volume, from 0 to 1. */

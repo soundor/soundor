@@ -69,7 +69,7 @@ export function artifact(
   mkdirSync(join(directory, dirname(target.executable)), { recursive: true });
   writeFileSync(join(directory, target.executable), bytes);
   chmodSync(join(directory, target.executable), 0o755);
-  for (const component of ['vst3sdk', 'sdl', 'imgui', 'inter']) {
+  for (const component of ['vst3sdk', 'sdl', 'miniaudio', 'imgui', 'inter']) {
     mkdirSync(join(directory, 'licenses', component), { recursive: true });
     writeFileSync(
       join(directory, 'licenses', component, 'LICENSE.txt'),

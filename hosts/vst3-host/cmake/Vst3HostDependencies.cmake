@@ -12,6 +12,7 @@
 # | VST3 SDK public.sdk          | 3.8.1 build 84  | MIT      | hosting helpers (host), plugin base classes (fixtures) |
 # | VST3 SDK base                | 3.8.1 build 84  | MIT      | plugin base classes (fixtures only) |
 # | SDL                          | 3.4.18          | zlib     | the host window, live audio, file dialogs |
+# | miniaudio                    | 0.11.26         | MIT-0    | WAV, MP3 and FLAC decoding         |
 # | Dear ImGui                   | 1.92.9b         | MIT      | the host interface                |
 # | Inter                        | 4.1             | OFL-1.1  | the host interface's font         |
 #
@@ -83,10 +84,12 @@ endif()
 configure_file("${SOUNDOR_VST3_SDK_DIR}/pluginterfaces/LICENSE.txt"
   "${CMAKE_BINARY_DIR}/licenses/vst3sdk/LICENSE.txt" COPYONLY)
 
-# ── The host interface: SDL, Dear ImGui, Inter ──────────────────────────────
+# ── Host interface and audio dependencies ──────────────────────────────────
 
 set(SOUNDOR_SDL_VERSION "3.4.18")
 set(SOUNDOR_SDL_SHA256 "9c75cf16330322c217dedd2e0609f1124f1b54b8633e763467b4684d0f4334a3")
+set(SOUNDOR_MINIAUDIO_VERSION "0.11.26")
+set(SOUNDOR_MINIAUDIO_SHA256 "838ba55a21c9142adf7b76bdc4351e5cd8b7ae128f46b25ec25f94ae9969c600")
 set(SOUNDOR_IMGUI_VERSION "1.92.9b")
 set(SOUNDOR_IMGUI_SHA256 "21d8a0a565e85dce943e375db00812c2f3f0ab21f3f0f7964e364a63422d7f99")
 set(SOUNDOR_INTER_VERSION "4.1")
@@ -109,6 +112,9 @@ endfunction()
 soundor_vst3_host_archive(soundor_sdl
   "https://github.com/libsdl-org/SDL/releases/download/release-${SOUNDOR_SDL_VERSION}/SDL3-${SOUNDOR_SDL_VERSION}.tar.gz"
   ${SOUNDOR_SDL_SHA256} "SDL3-${SOUNDOR_SDL_VERSION}.tar.gz" SOUNDOR_SDL_DIR)
+soundor_vst3_host_archive(soundor_miniaudio
+  "https://github.com/mackron/miniaudio/archive/refs/tags/${SOUNDOR_MINIAUDIO_VERSION}.tar.gz"
+  ${SOUNDOR_MINIAUDIO_SHA256} "miniaudio-${SOUNDOR_MINIAUDIO_VERSION}.tar.gz" SOUNDOR_MINIAUDIO_DIR)
 soundor_vst3_host_archive(soundor_imgui
   "https://github.com/ocornut/imgui/archive/refs/tags/v${SOUNDOR_IMGUI_VERSION}.tar.gz"
   ${SOUNDOR_IMGUI_SHA256} "imgui-${SOUNDOR_IMGUI_VERSION}.tar.gz" SOUNDOR_IMGUI_DIR)
@@ -139,6 +145,13 @@ function(soundor_vst3_host_sdl)
   add_subdirectory("${SOUNDOR_SDL_DIR}" "${CMAKE_BINARY_DIR}/_deps/sdl-build" EXCLUDE_FROM_ALL SYSTEM)
 endfunction()
 soundor_vst3_host_sdl()
+
+# Decode only; SDL still handles channel and sample-rate conversion and I/O.
+add_library(soundor_miniaudio STATIC "${SOUNDOR_MINIAUDIO_DIR}/miniaudio.c")
+target_include_directories(soundor_miniaudio SYSTEM PUBLIC "${SOUNDOR_MINIAUDIO_DIR}")
+target_compile_definitions(soundor_miniaudio PUBLIC MA_NO_DEVICE_IO MA_NO_ENGINE MA_NO_NODE_GRAPH
+  MA_NO_RESOURCE_MANAGER MA_NO_ENCODING MA_NO_GENERATION MA_NO_THREADING)
+set_target_properties(soundor_miniaudio PROPERTIES C_VISIBILITY_PRESET hidden)
 
 add_library(soundor_imgui STATIC
   "${SOUNDOR_IMGUI_DIR}/imgui.cpp"
@@ -175,5 +188,6 @@ add_custom_command(
   VERBATIM)
 
 configure_file("${SOUNDOR_SDL_DIR}/LICENSE.txt" "${CMAKE_BINARY_DIR}/licenses/sdl/LICENSE.txt" COPYONLY)
+configure_file("${SOUNDOR_MINIAUDIO_DIR}/LICENSE" "${CMAKE_BINARY_DIR}/licenses/miniaudio/LICENSE.txt" COPYONLY)
 configure_file("${SOUNDOR_IMGUI_DIR}/LICENSE.txt" "${CMAKE_BINARY_DIR}/licenses/imgui/LICENSE.txt" COPYONLY)
 configure_file("${SOUNDOR_INTER_DIR}/LICENSE.txt" "${CMAKE_BINARY_DIR}/licenses/inter/LICENSE.txt" COPYONLY)

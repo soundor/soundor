@@ -31,11 +31,16 @@ The executable comes in a platform package installed with this one, at the
 same version: Linux x64 (glibc), macOS (arm64 and x64) and Windows x64.
 Installing compiles and downloads nothing else.
 
+For live auditioning, select a WAV, MP3, or FLAC file in the host or call
+`host.setAudio({ file })` with its path. The file loops through the plugin
+while live audio is running and the transport is playing.
+
 Documentation: [user guide](https://soundor.dev/docs/testing/vst3-host) and
 [internals](https://soundor.dev/docs/contribute/vst3-host) (building from
 source, prebuilt selection, releases).
 
 ## License
 
-MIT (LICENSE). The executable includes the VST3 SDK, under its own MIT license
-(NOTICE.md). VST is a registered trademark of Steinberg Media Technologies GmbH.
+MIT (LICENSE). See [NOTICE.md](NOTICE.md) for the VST3 SDK, SDL, miniaudio,
+Dear ImGui, and Inter. VST is a registered trademark of Steinberg Media
+Technologies GmbH.

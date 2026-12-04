@@ -83,6 +83,7 @@ describe('platform packages', () => {
       'bin/soundor-vst3-host',
       'licenses/imgui/LICENSE.txt',
       'licenses/inter/LICENSE.txt',
+      'licenses/miniaudio/LICENSE.txt',
       'licenses/sdl/LICENSE.txt',
       'licenses/vst3sdk/LICENSE.txt',
       'package.json',
@@ -98,6 +99,7 @@ describe('platform packages', () => {
     const target = targets[0]!;
     artifact(build, target);
     rmSync(join(build, 'licenses', 'sdl'), { recursive: true });
+    rmSync(join(build, 'licenses', 'miniaudio'), { recursive: true });
     rmSync(join(build, 'licenses', 'inter'), { recursive: true });
     expect(() =>
       stage({
@@ -107,7 +109,9 @@ describe('platform packages', () => {
         out: temporary(),
         root: packageCopy(),
       }),
-    ).toThrow(/has no sdl\/LICENSE\.txt, inter\/LICENSE\.txt/);
+    ).toThrow(
+      /has no sdl\/LICENSE\.txt, miniaudio\/LICENSE\.txt, inter\/LICENSE\.txt/,
+    );
   });
 
   test('refuse a set built from different commits or sources', () => {

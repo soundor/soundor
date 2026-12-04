@@ -72,6 +72,7 @@ const MAIN = '@soundor/vst3-host';
 export const THIRD_PARTY_NOTICES = [
   'licenses/vst3sdk/LICENSE.txt',
   'licenses/sdl/LICENSE.txt',
+  'licenses/miniaudio/LICENSE.txt',
   'licenses/imgui/LICENSE.txt',
   'licenses/inter/LICENSE.txt',
 ] as const;
@@ -257,7 +258,7 @@ export function generate(options: {
     copyFileSync(join(root, 'NOTICE.md'), join(directory, 'NOTICE.md'));
     writeFileSync(
       join(directory, 'README.md'),
-      `# ${target.package}\n\nThe ${target.target} executable of [${MAIN}](https://www.npmjs.com/package/${MAIN}), which installs it as an optional dependency of the same version. Install ${MAIN}, not this package.\n\nSoundor's code is MIT-licensed. The executable includes the VST3 SDK (MIT), SDL (zlib), Dear ImGui (MIT) and the Inter font (OFL-1.1); their notices are in licenses/.\n`,
+      `# ${target.package}\n\nThe ${target.target} executable of [${MAIN}](https://www.npmjs.com/package/${MAIN}), which installs it as an optional dependency of the same version. Install ${MAIN}, not this package.\n\nSoundor's code is MIT-licensed. The executable includes the VST3 SDK (MIT), SDL (zlib), miniaudio (MIT-0), Dear ImGui (MIT) and the Inter font (OFL-1.1); their notices are in licenses/.\n`,
     );
     result.push(provenance);
   }

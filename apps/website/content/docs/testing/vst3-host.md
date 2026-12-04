@@ -120,6 +120,12 @@ device; unrelated clicks leave it stopped. The dock's speaker button mutes
 or unmutes audio that is already running. Transport Stop pauses playback and
 returns the position to the beginning while leaving the audio device running.
 
+Choose a WAV, MP3, or FLAC file with the host's audio input picker, or pass its
+path to `host.setAudio({ file })`. It loops through the plugin while the
+transport plays. Files are loaded into memory, with a 64 MiB limit on PCM both
+before and after conversion to the plugin's sample rate and stereo. If a new
+file can't be loaded, the previous input stays active.
+
 The host controls target the current monitor's reported refresh rate while
 animating, and follow changes when the window moves between displays. If the
 display does not report a rate, they use 60 Hz. This is timer-based pacing,

@@ -59,6 +59,9 @@ The executable's third-party code:
 - [SDL](https://github.com/libsdl-org/SDL) 3 (zlib), [Dear ImGui](https://github.com/ocornut/imgui)
   (MIT) and the [Inter](https://github.com/rsms/inter) font (OFL), for the host
   interface.
+- [miniaudio](https://github.com/mackron/miniaudio) (MIT-0) decodes WAV, MP3,
+  and FLAC for live file input. The picker and Node API use the same loader on
+  the main thread. SDL converts the decoded samples and handles audio I/O.
 
 All are fetched at configure time, checked by SHA-256, compiled into private
 static targets, and their archives kept in the user cache (`SOUNDOR_CACHE`). Their
