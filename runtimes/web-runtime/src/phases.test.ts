@@ -478,20 +478,19 @@ describe('webDev', () => {
 });
 
 describe('webDoctor', () => {
-  it('reports Node.js, Vite, the WebAssembly target and the Web host project', async () => {
+  it('reports Node.js, Vite and the Web host for a project without Rust', async () => {
     const root = await tempProject();
-    const ctx = makeCtx(root);
+    const ctx = makeCtx(root, { lib: null });
 
     const report = await webDoctor(testConfig, ctx);
     expect(report.checks.map((check) => check.label)).toEqual([
       'Node.js',
       'Vite',
-      'Rust WebAssembly target',
       'Managed Web host',
     ]);
     expect(report.checks[0]!.status).toBe('ok');
     expect(report.checks[1]!.status).toBe('ok');
-    expect(report.checks[3]).toMatchObject({
+    expect(report.checks[2]).toMatchObject({
       status: 'ok',
     });
 

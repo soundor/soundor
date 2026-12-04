@@ -21,15 +21,20 @@ export interface ProbeResult {
 }
 
 /** A synchronous command probe, injectable for tests. */
-export type CommandProbe = (cmd: string, args?: string[]) => ProbeResult;
+export type CommandProbe = (
+  cmd: string,
+  args?: string[],
+  options?: { readonly cwd?: string },
+) => ProbeResult;
 
 /**
  * Spawns `cmd` with `args` and reports whether it succeeded. A missing binary or
  * non-zero exit is returned as `{ ok: false, error }` rather than thrown.
  */
-export const probeCommand: CommandProbe = (cmd, args = []) => {
+export const probeCommand: CommandProbe = (cmd, args = [], options) => {
   try {
     const result = spawnSync(cmd, args, {
+      cwd: options?.cwd,
       encoding: 'utf8',
       // Windows resolves shims (e.g. `pnpm`) via the shell.
       shell: process.platform === 'win32',

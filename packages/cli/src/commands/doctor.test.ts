@@ -1,7 +1,8 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import type { CommandProbe } from '@soundor/core';
 import type { ArgsDef, CommandMeta } from 'citty';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -109,6 +110,23 @@ describe('runDoctor', () => {
     });
   });
 
+  it.each([undefined, '../soundor.config.ts'])(
+    'probes Rust from the config directory when called from a subdirectory (config: %s)',
+    async (configPath) => {
+      await writeConfig(root, []);
+      const cwd = join(root, 'nested');
+      await mkdir(cwd);
+      const probe = vi.fn<CommandProbe>(rustProbe);
+
+      await runDoctor({ cwd, configPath, probe });
+
+      expect(probe.mock.calls).toEqual([
+        ['cargo', ['--version'], { cwd: root }],
+        ['rustc', ['--version'], { cwd: root }],
+      ]);
+    },
+  );
+
   it('reports a named identity and where it came from', async () => {
     await writeConfig(root, []);
     const identity = 'Developer ID Application: Acme (ABCDE12345)';
@@ -210,11 +228,16 @@ describe('runDoctor', () => {
   });
 
   it('runs standalone (env only) when no config is present', async () => {
+    const probe = vi.fn<CommandProbe>(rustProbe);
     const result = await runDoctor({
-      probe: rustProbe,
+      probe,
       cwd: root,
     });
 
+    expect(probe.mock.calls).toEqual([
+      ['cargo', ['--version'], { cwd: root }],
+      ['rustc', ['--version'], { cwd: root }],
+    ]);
     expect(result.exitCode).toBe(0);
     expect(result.diagnostics.some((d) => d.category === 'environment')).toBe(
       true,

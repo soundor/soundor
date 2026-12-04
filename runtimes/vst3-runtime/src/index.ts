@@ -759,7 +759,7 @@ function clangCheck(
 /** `doctor`: the platform, Rust, a linker (and on Linux the C++ runtime and libcurl), the prebuilt adapter. */
 export async function vst3Doctor(
   _config: ResolvedSoundorConfig,
-  ctx: Pick<Ctx, 'options'>,
+  ctx: Pick<Ctx, 'options' | 'paths'>,
   deps: Vst3PhaseDeps = {},
 ): Promise<DoctorReport> {
   const source = resolveVst3Options(ctx.options).engineMode === 'source';
@@ -787,7 +787,7 @@ export async function vst3Doctor(
     ['Cargo', 'cargo', 'Install Rust: https://rustup.rs'],
     ['rustc', 'rustc', 'Install Rust: https://rustup.rs'],
   ] as const) {
-    const result = probe(cmd, ['--version']);
+    const result = probe(cmd, ['--version'], { cwd: ctx.paths.root });
     checks.push(
       result.ok
         ? { label, status: 'ok', detail: result.version ?? '' }

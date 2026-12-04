@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { createProjectPaths, type CommandProbe } from '@soundor/runtime-sdk';
+import { describe, expect, it, vi } from 'vitest';
 
 import { vst3Doctor, vst3Runtime } from './index';
 import { windowsLibraryProblem } from './link';
@@ -7,6 +8,12 @@ import { resolveVst3Options } from './options';
 const probe = () => ({
   ok: true as const,
   version: '/usr/lib/gcc/libstdc++.a',
+});
+
+const paths = createProjectPaths({
+  root: '/project',
+  config: 'soundor.config.ts',
+  runtimeId: 'vst3',
 });
 
 describe('vst3Runtime', () => {
@@ -21,12 +28,37 @@ describe('vst3Runtime', () => {
 
 describe('vst3Doctor', () => {
   const report = (present: string[]) =>
-    vst3Doctor({} as never, {} as never, {
-      platform: 'linux',
-      arch: 'x64',
-      probe,
-      exists: (path) => present.includes(path),
+    vst3Doctor(
+      {} as never,
+      { options: {}, paths },
+      {
+        platform: 'linux',
+        arch: 'x64',
+        probe,
+        exists: (path) => present.includes(path),
+      },
+    );
+
+  it('probes Cargo and rustc from the project root', async () => {
+    const versionProbe = vi.fn<CommandProbe>(probe);
+    await vst3Doctor(
+      {} as never,
+      { options: {}, paths },
+      {
+        platform: 'linux',
+        arch: 'x64',
+        probe: versionProbe,
+        exists: () => false,
+      },
+    );
+
+    expect(versionProbe).toHaveBeenCalledWith('cargo', ['--version'], {
+      cwd: paths.root,
     });
+    expect(versionProbe).toHaveBeenCalledWith('rustc', ['--version'], {
+      cwd: paths.root,
+    });
+  });
 
   it("finds the system's libcurl, fetch()'s HTTP stack", async () => {
     const { checks } = await report(['/usr/lib64/libcurl.so.4']);
@@ -58,7 +90,7 @@ describe('source mode', () => {
   it('checks CMake and Ninja instead of the prebuilt adapters', async () => {
     const { checks } = await vst3Doctor(
       {} as never,
-      { options: { engine: { mode: 'source' } } },
+      { options: { engine: { mode: 'source' } }, paths },
       {
         platform: 'linux',
         arch: 'x64',
@@ -93,7 +125,7 @@ describe('source mode', () => {
       (
         await vst3Doctor(
           {} as never,
-          { options: { engine: { mode: 'source' } } },
+          { options: { engine: { mode: 'source' } }, paths },
           {
             platform: 'linux',
             arch: 'x64',
@@ -155,13 +187,17 @@ describe('the Windows SDK', () => {
     source: 'C:/VS',
   });
   const doctor = (present: string[]) =>
-    vst3Doctor({} as never, {} as never, {
-      platform: 'win32',
-      arch: 'x64',
-      probe,
-      msvc,
-      exists: (path) => present.includes(path),
-    });
+    vst3Doctor(
+      {} as never,
+      { options: {}, paths },
+      {
+        platform: 'win32',
+        arch: 'x64',
+        probe,
+        msvc,
+        exists: (path) => present.includes(path),
+      },
+    );
   const sdk = <T extends { label: string }>(checks: readonly T[]) =>
     checks.find((check) => check.label === 'Windows SDK and C runtime');
 
@@ -190,7 +226,7 @@ describe('Ninja on Windows (source mode)', () => {
   const doctor = (present: string[]) =>
     vst3Doctor(
       {} as never,
-      { options: { engine: { mode: 'source' } } },
+      { options: { engine: { mode: 'source' } }, paths },
       {
         platform: 'win32',
         arch: 'x64',

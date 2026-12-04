@@ -25,18 +25,18 @@ export interface WebDoctorDeps {
   readonly nodeVersion?: string;
   readonly viteVersion?: string;
   /** Where Rust keeps the WebAssembly target's standard library, if it has one. */
-  readonly wasmTargetLibraries?: () => string[] | undefined;
+  readonly wasmTargetLibraries?: (cwd: string) => string[] | undefined;
 }
 
 /**
  * The files of the wasm32-unknown-unknown standard library, from rustc;
  * undefined when rustc cannot say (Rust missing).
  */
-function wasmTargetLibraries(): string[] | undefined {
+function wasmTargetLibraries(cwd: string): string[] | undefined {
   const result = spawnSync(
     'rustc',
     ['--print', 'target-libdir', '--target', 'wasm32-unknown-unknown'],
-    { encoding: 'utf8' },
+    { cwd, encoding: 'utf8' },
   );
   if (result.status !== 0) return undefined;
   const dir = result.stdout.trim();
@@ -83,7 +83,13 @@ export async function buildWebDoctorReport(
         status: 'ok',
         detail: `vite ${deps.viteVersion ?? viteVersion} (installed with @soundor/web-runtime)`,
       },
-      checkWasmTarget((deps.wasmTargetLibraries ?? wasmTargetLibraries)()),
+      ...((await fs.exists(fs.resolve('lib', 'Cargo.toml')))
+        ? [
+            checkWasmTarget(
+              (deps.wasmTargetLibraries ?? wasmTargetLibraries)(fs.resolve()),
+            ),
+          ]
+        : []),
       await checkScaffold(fs, runtimeId),
     ],
   };

@@ -28,18 +28,22 @@ export const REQUIRED_RUST = [1, 87] as const;
 /** Runs the CLI-owned environment checks. Pure/synchronous, no side effects. */
 export function runEnvironmentChecks(
   probe: CommandProbe = probeCommand,
+  cwd?: string,
 ): DoctorCheck[] {
-  return [checkNodeVersion(), checkPackageManager(), checkRust(probe)];
+  return [checkNodeVersion(), checkPackageManager(), checkRust(probe, cwd)];
 }
 
 /**
  * Rust, which compiles every plugin's Rust library (`lib/`): Cargo
  * and a rustc at least {@link REQUIRED_RUST}. Never installs anything.
  */
-export function checkRust(probe: CommandProbe = probeCommand): DoctorCheck {
+export function checkRust(
+  probe: CommandProbe = probeCommand,
+  cwd?: string,
+): DoctorCheck {
   const required = REQUIRED_RUST.join('.');
-  const cargo = probe('cargo', ['--version']);
-  const rustc = probe('rustc', ['--version']);
+  const cargo = probe('cargo', ['--version'], { cwd });
+  const rustc = probe('rustc', ['--version'], { cwd });
   if (!cargo.ok || !rustc.ok)
     return {
       label: 'Rust',
