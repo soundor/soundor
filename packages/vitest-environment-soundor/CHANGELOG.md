@@ -1,5 +1,12 @@
 # vitest-environment-soundor
 
+## 0.22.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @soundor/test-runtime@0.22.1
+
 ## 0.22.0
 
 ### Patch Changes

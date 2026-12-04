@@ -1,5 +1,13 @@
 # create-soundor-app
 
+## 0.22.1
+
+### Patch Changes
+
+- [#474](https://github.com/soundor/soundor/pull/474) [`a42c4b5`](https://github.com/soundor/soundor/commit/a42c4b5beeed391c16bb8f19a348d9c8358dd3c5) Thanks [@dm-balakin](https://github.com/dm-balakin)! - `create-soundor-app` runs without a terminal: `--runtime vst3|web` (repeated or comma-separated) and `--pm pnpm|npm` answer its questions, and `--yes` takes the defaults for the rest (VST3, the package manager it was started with or else npm) and clears a non-empty current directory. Without a terminal or with `CI` set, a missing answer is an error naming its flag, and a cancelled question or input that ends early exits non-zero instead of exiting 0 having created nothing.
+
+- [#472](https://github.com/soundor/soundor/pull/472) [`9c17610`](https://github.com/soundor/soundor/commit/9c17610423abc7516c5f82ea473ceea51d5654bf) Thanks [@dm-balakin](https://github.com/dm-balakin)! - New projects' `gain` parameter holds decibels (−60 to +12 dB, default 0 dB) instead of a linear 0 to 1 labelled `dB`. When a float32 `gain` has `unit: 'dB'`, the Rust processor that `soundor gen` scaffolds converts it to a linear gain (`10^(dB / 20)`) before ramping, and its tests check it in decibels; a `gain` without that unit is still applied as a linear factor. The template's UI shows the parameter's formatted value and drags its normalized position.
+
 ## 0.22.0
 
 ### Minor Changes
