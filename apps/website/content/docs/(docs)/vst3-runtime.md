@@ -155,6 +155,11 @@ UI edits reload in the open editor. Rust edits rebuild the plugin and reopen
 it in a fresh host process if it was open. Press **v** then **Enter** to
 reopen the host after closing it. Quitting `soundor dev` also closes its host.
 
+In the host's **Audio → Input** menu, choose **Audio file…** to load a WAV
+file. Use **Change file…** below the filename to choose another file or reload
+the same file after editing it. Cancelling the picker or choosing a file that
+can't be loaded leaves the current file playing.
+
 The Soundor VST3 host connects to DevTools automatically. You can also open the
 bundle in another host. Start that host with `SOUNDOR_DEVTOOLS_SESSION` set
 to the descriptor path printed by `soundor dev`.

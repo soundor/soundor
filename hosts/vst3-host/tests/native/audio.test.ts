@@ -1,6 +1,6 @@
 // Live audio and the transport, headless: SDL's dummy output device plays in
 // real time without a sound card.
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -21,7 +21,7 @@ async function until(check: () => Promise<boolean>, ms = 5000): Promise<void> {
 }
 
 /** A mono 16-bit WAV file of a constant level. */
-function wav(frames: number, level: number): string {
+function writeWav(path: string, frames: number, level: number): void {
   const data = Buffer.alloc(frames * 2);
   for (let i = 0; i < frames; i++)
     data.writeInt16LE(Math.round(level * 32767), i * 2);
@@ -38,9 +38,7 @@ function wav(frames: number, level: number): string {
   header.writeUInt16LE(16, 34);
   header.write('data', 36);
   header.writeUInt32LE(data.length, 40);
-  const path = join(mkdtempSync(join(tmpdir(), 'vst3-host-wav-')), 'input.wav');
   writeFileSync(path, Buffer.concat([header, data]));
-  return path;
 }
 
 test('sets and reads the transport without processing', async () => {
@@ -96,18 +94,34 @@ test('plays live: the plugin processes the input while the transport plays', asy
   expect(outputs[0]![0]![15]).toBeCloseTo(0.5 * 2, 5);
 });
 
-test('plays a WAV file, and refuses what is not one', async () => {
+test('keeps playing after a failed WAV replacement and reloads an edited file', async ({
+  onTestFinished,
+}) => {
   const host = await launch('Fixture Gain', dummyAudio);
-  const file = wav(4800, 0.25);
+  const dir = mkdtempSync(join(tmpdir(), 'vst3-host-wav-'));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'input.wav');
+  writeWav(file, 4800, 0.25);
   expect(await host.setAudio({ file })).toMatchObject({ input: 'file', file });
   await host.setParameter(GAIN, 1);
   await host.startAudio();
   await host.setTransport({ playing: true });
   await until(async () => (await host.getParameter(PEAK)).normalized > 0.1);
 
-  await expect(
-    host.setAudio({ file: join(tmpdir(), 'no-such-file.wav') }),
-  ).rejects.toMatchObject({ code: 'invalid-request' });
+  const invalid = join(dir, 'invalid.wav');
+  writeFileSync(invalid, 'not a WAV file');
+  await expect(host.setAudio({ file: invalid })).rejects.toMatchObject({
+    code: 'invalid-request',
+  });
+  expect(await host.getAudio()).toMatchObject({
+    running: true,
+    input: 'file',
+    file,
+  });
+
+  writeWav(file, 4800, 0.4);
+  await host.setAudio({ file });
+  await until(async () => (await host.getParameter(PEAK)).normalized > 0.6);
   await expect(
     host.setAudio({ input: 'tape' as 'none' }),
   ).rejects.toMatchObject({ code: 'invalid-request' });

@@ -6,6 +6,8 @@
 #include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <limits>
+#include <memory>
 
 namespace soundor::vst3host
 {
@@ -23,6 +25,22 @@ namespace soundor::vst3host
             spec.channels = 2;
             spec.freq = static_cast<int>(std::lround(rate));
             return spec;
+        }
+
+        std::vector<float> convertSamples(const SDL_AudioSpec& source, const std::vector<unsigned char>& bytes,
+                                          double sampleRate)
+        {
+            const SDL_AudioSpec target = specAt(sampleRate);
+            Uint8* converted = nullptr;
+            int length = 0;
+            if (! SDL_ConvertAudioSamples(&source, bytes.data(), static_cast<int>(bytes.size()), &target, &converted,
+                                          &length))
+                throw Failure("invalid-request", std::string("the file could not be converted: ") + SDL_GetError());
+            const std::unique_ptr<Uint8, decltype(&SDL_free)> buffer(converted, SDL_free);
+            std::vector<float> samples(static_cast<size_t>(length) / sizeof(float));
+            if (! samples.empty())
+                std::memcpy(samples.data(), buffer.get(), samples.size() * sizeof(float));
+            return samples;
         }
     } // namespace
 
@@ -103,35 +121,41 @@ namespace soundor::vst3host
 
     void LiveAudio::setInput(AudioInput input, const std::string& file)
     {
+        SDL_AudioSpec spec {};
+        std::vector<unsigned char> decoded;
+        std::vector<float> samples;
+        std::string path;
         if (input == AudioInput::file)
         {
             if (file.empty() && filePath_.empty())
                 throw Failure("invalid-request", "the file input needs a WAV file");
             if (! file.empty())
             {
-                SDL_AudioSpec spec {};
                 Uint8* bytes = nullptr;
                 Uint32 length = 0;
                 if (! SDL_LoadWAV(file.c_str(), &spec, &bytes, &length))
                     throw Failure("invalid-request",
                                   "\"" + file + "\" could not be read as a WAV file: " + SDL_GetError());
-                std::vector<unsigned char> decoded(bytes, bytes + length);
-                SDL_free(bytes);
-                if (output_ != nullptr)
-                    SDL_LockAudioStream(output_);
-                fileBytes_ = std::move(decoded);
-                fileFormat_ = static_cast<int>(spec.format);
-                fileChannels_ = spec.channels;
-                fileRate_ = spec.freq;
-                filePath_ = file;
-                if (output_ != nullptr)
-                    SDL_UnlockAudioStream(output_);
-                convertFile();
+                const std::unique_ptr<Uint8, decltype(&SDL_free)> buffer(bytes, SDL_free);
+                if (length == 0 || length > std::numeric_limits<int>::max())
+                    throw Failure("invalid-request", "the WAV file is empty or too large");
+                decoded.assign(buffer.get(), buffer.get() + length);
+                samples = convertSamples(spec, decoded, plugin_.setup().sampleRate);
+                path = file;
             }
         }
         inputError_.clear();
         if (output_ != nullptr)
             SDL_LockAudioStream(output_);
+        if (! path.empty())
+        {
+            fileBytes_ = std::move(decoded);
+            fileFormat_ = static_cast<int>(spec.format);
+            fileChannels_ = spec.channels;
+            fileRate_ = spec.freq;
+            filePath_ = std::move(path);
+            file_ = std::move(samples);
+        }
         input_ = input;
         playingInput_ = input;
         filePosition_ = 0;
@@ -228,18 +252,16 @@ namespace soundor::vst3host
         source.format = static_cast<SDL_AudioFormat>(fileFormat_);
         source.channels = fileChannels_;
         source.freq = fileRate_;
-        const SDL_AudioSpec target = specAt(plugin_.setup().sampleRate);
-        Uint8* converted = nullptr;
-        int length = 0;
-        if (! SDL_ConvertAudioSamples(&source, fileBytes_.data(), static_cast<int>(fileBytes_.size()), &target,
-                                      &converted, &length))
+        std::vector<float> samples;
+        try
         {
-            inputError_ = std::string("the file could not be converted: ") + SDL_GetError();
+            samples = convertSamples(source, fileBytes_, plugin_.setup().sampleRate);
+        }
+        catch (const Failure& error)
+        {
+            inputError_ = error.what();
             return;
         }
-        std::vector<float> samples(static_cast<size_t>(length) / sizeof(float));
-        std::memcpy(samples.data(), converted, samples.size() * sizeof(float));
-        SDL_free(converted);
         if (output_ != nullptr)
             SDL_LockAudioStream(output_);
         file_ = std::move(samples);
