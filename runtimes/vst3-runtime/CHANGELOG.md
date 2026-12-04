@@ -1,5 +1,12 @@
 # @soundor/vst3-runtime
 
+## 0.3.2
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @soundor/runtime-sdk@0.22.1
+
 ## 0.3.1
 
 ### Patch Changes
