@@ -1,5 +1,12 @@
 # @soundor/testing-library
 
+## 0.22.2
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @soundor/test-runtime@0.22.2
+
 ## 0.22.1
 
 ### Patch Changes
