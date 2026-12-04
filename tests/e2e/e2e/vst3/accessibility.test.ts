@@ -7,13 +7,13 @@ import { expect, test } from 'vitest';
 test('a slider is adjustable, with its range and the value it shows', async () => {
   const plugin = await launchPlugin();
 
-  expect(
-    await plugin.getByRole('adjustable', { name: 'Gain' }).getAccessibility(),
-  ).toMatchObject({
+  const gain = plugin.getByRole('adjustable', { name: 'Gain' });
+  expect(await gain.getAccessibility()).toMatchObject({
     role: 'adjustable',
     focusable: true,
-    value: { min: 0, max: 2, now: 1, text: '1.00x' },
+    value: { min: 0, max: 2, now: 1 },
   });
+  await expect(gain).toHaveValueText('1.00x');
 });
 
 test('states follow the parameters they show', async () => {
@@ -26,12 +26,8 @@ test('states follow the parameters they show', async () => {
   await plugin.parameter('Bypass').set(1);
   await plugin.parameter('Mode').set(1);
 
-  await expect
-    .poll(async () => (await bypass.getAccessibility())['states'])
-    .toMatchObject({ checked: 'true' });
-  expect(
-    await plugin.getByRole('radio', { name: 'Invert' }).getAccessibility(),
-  ).toMatchObject({ states: { checked: 'true' } });
+  await expect(bypass).toBeChecked();
+  await expect(plugin.getByRole('radio', { name: 'Invert' })).toBeChecked();
   expect(
     await plugin.getByRole('radio', { name: 'Clean' }).getAccessibility(),
   ).toMatchObject({ states: { checked: 'false' } });
@@ -63,7 +59,5 @@ test('focus shows in the tree', async () => {
 
   await slider.focus();
 
-  await expect
-    .poll(async () => (await slider.getAccessibility())['focused'])
-    .toBe(true);
+  await expect(slider).toHaveFocus();
 });

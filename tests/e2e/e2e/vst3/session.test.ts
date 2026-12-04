@@ -98,7 +98,7 @@ test('two instances keep apart', async () => {
 
   await expect(first.getByDebugId('native.count')).toHaveText('Counted 1');
   await expect(first.parameter('Bypass')).toHaveNormalizedValue(1);
-  expect((await second.parameter('Bypass').get()).normalized).toBe(0);
+  await expect(second.parameter('Bypass')).toHaveNormalizedValue(0);
   await second.getByRole('button', { name: 'Count later' }).click();
   await expect(second.getByDebugId('native.count')).toHaveText('Counted 1');
 });
