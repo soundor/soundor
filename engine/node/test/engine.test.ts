@@ -371,7 +371,25 @@ describe('prebuilt web artifacts', () => {
         engine({ target: 'web' }, ctx),
         rejects('download', /Downloading .* failed/),
       );
+      // A network failure is retried, an HTTP status is not.
+      assert.equal(net.requests.length, typeof route === 'number' ? 1 : 3);
     });
+
+  test('a dropped connection is retried', async () => {
+    const release = webRelease();
+    let requests = 0;
+    const fetch = async () => {
+      if (++requests === 1)
+        throw new TypeError('fetch failed', {
+          cause: new Error('other side closed'),
+        });
+      return new Response(new Uint8Array(release.archive));
+    };
+    const ctx = context({ root: installed(release.manifest), fetch });
+    const artifact = await engine({ target: 'web' }, ctx);
+    assert.deepEqual(readFileSync(artifact.files.wasm), wasm());
+    assert.equal(requests, 2);
+  });
 
   test('an invalid manifest is an error', async () => {
     const release = webRelease();

@@ -49,6 +49,33 @@ export function archiveTop(artifact: ArchiveEntry): string {
   return artifact.file.replace(/\.tar\.gz$/, '');
 }
 
+/** How many times a request that fails on the network is sent in all. */
+const ATTEMPTS = 3;
+
+/** An HTTP response that is not a success: an answer, never retried. */
+class HttpStatus extends Error {}
+
+/**
+ * <url>'s body. A request that fails on the network is sent again, on a new
+ * connection: fetch reuses kept-alive connections, and a server that closed
+ * one while it was idle fails the next request on it at once ("other side
+ * closed"). An HTTP status or the timeout is final.
+ */
+async function fetchBytes(url: string, fetcher: Fetch): Promise<Buffer> {
+  const signal = AbortSignal.timeout(15 * 60_000);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const response = await fetcher(url, { signal });
+      if (!response.ok) throw new HttpStatus(`HTTP ${response.status}`);
+      return Buffer.from(await response.arrayBuffer());
+    } catch (error) {
+      if (error instanceof HttpStatus || signal.aborted || attempt >= ATTEMPTS)
+        throw error;
+      await sleep(250 * attempt);
+    }
+  }
+}
+
 async function download(
   artifact: ArchiveEntry,
   fetcher: Fetch,
@@ -57,13 +84,9 @@ async function download(
   let bytes: Buffer;
   try {
     if (url.protocol === 'file:') bytes = await readFile(fileURLToPath(url));
-    else if (url.protocol === 'https:') {
-      const response = await fetcher(url.href, {
-        signal: AbortSignal.timeout(15 * 60_000),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      bytes = Buffer.from(await response.arrayBuffer());
-    } else throw new Error(`${url.protocol} URLs are not downloaded`);
+    else if (url.protocol === 'https:')
+      bytes = await fetchBytes(url.href, fetcher);
+    else throw new Error(`${url.protocol} URLs are not downloaded`);
   } catch (error) {
     throw new EngineError(
       'download',
