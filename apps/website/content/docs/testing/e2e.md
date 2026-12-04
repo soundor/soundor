@@ -207,30 +207,42 @@ They take a locator and keep checking until they pass or `timeout` runs out, as
 the plugin's UI reacts in its own time. So **always `await` them**: without it,
 a test goes on without waiting and can pass without checking.
 
-| Matcher                      | Passes when                                                            |
-| ---------------------------- | ---------------------------------------------------------------------- |
-| `toBeVisible(options?)`      | One node matches, and it is visible                                    |
-| `toBeHidden(options?)`       | No node matches, or one that is not visible                            |
-| `toHaveText(text, options?)` | One node matches, and its own text equals a string or matches a RegExp |
-| `toBeChecked(options?)`      | One node matches, and it is checked (not `mixed`)                      |
-| `toBeEnabled(options?)`      | One node matches, and it is not disabled                               |
-| `toHaveFocus(options?)`      | One node matches, and it has keyboard focus                            |
+| Matcher                           | Passes when                                                                         |
+| --------------------------------- | ----------------------------------------------------------------------------------- |
+| `toBeVisible(options?)`           | One node matches, and it is visible                                                 |
+| `toBeHidden(options?)`            | No node matches, or one that is not visible                                         |
+| `toHaveText(text, options?)`      | One node matches, and its own text equals a string or matches a RegExp              |
+| `toHaveValueText(text, options?)` | One node matches, and its accessible value text equals a string or matches a RegExp |
+| `toBeChecked(options?)`           | One node matches, and it is checked (not `mixed`)                                   |
+| `toBeEnabled(options?)`           | One node matches, and it is not disabled                                            |
+| `toHaveFocus(options?)`           | One node matches, and it has keyboard focus                                         |
 
 ```ts
 await expect(plugin.getByText('Active')).toBeVisible();
 await expect(plugin.getByText('Active')).not.toBeVisible({ timeout: 1000 });
 await expect(plugin.getByDebugId('gain')).toHaveText(/^Gain: 0\.25/);
+await expect(plugin.getByRole('adjustable', { name: 'Gain' })).toHaveValueText(
+  '1.50x',
+);
 await expect(plugin.getByRole('switch', { name: 'Bypass' })).toBeChecked();
 ```
 
-`toHaveFocus` here takes a locator; the one for the simulated runtime takes a node.
-`timeout` is 5000 ms by default. With `.not`, they wait for the opposite. A value
-from the host arrives in its own time as well, which is what Vitest's
-`expect.poll` is for:
+`toHaveFocus`, `toBeChecked` and `toHaveValueText` here take locators; the
+[simulated matchers](/docs/testing/vitest#matchers) take nodes. `timeout` is
+5000 ms by default. With `.not`, they wait for the opposite. For
+`toHaveValueText`, a missing value text does not match, but the locator still
+needs to resolve to one node.
+
+Use `toHaveNormalizedValue(expected, options?)` on a parameter handle from
+`plugin.parameter()` or `host.parameter()`. It retries for exact equality
+(inequality under `.not`). Use Vitest's `expect.poll` for approximate
+comparisons or other fields:
 
 ```ts
 const bypass = plugin.parameter('Bypass');
-await expect.poll(async () => (await bypass.get()).normalized).toBe(1);
+await expect(bypass).toHaveNormalizedValue(1);
+const gain = plugin.parameter('Gain');
+await expect.poll(async () => (await gain.get()).normalized).toBeCloseTo(0.75);
 ```
 
 ## Screenshots

@@ -1,6 +1,7 @@
 import { basename, dirname, join } from 'node:path';
 
 import { isDriverError, Locator, type DebugNode } from '@soundor/driver';
+import type { HostParameter } from '@soundor/vst3-host';
 import { inject } from 'vitest';
 
 import { resultsDir } from './results';
@@ -10,6 +11,11 @@ import {
   type UpdateMode,
 } from './screenshot';
 
+// Projects using both plugins can also pass simulated nodes to these matchers.
+type LocatorResult<T, R> = T extends { readonly isConnected: boolean }
+  ? R
+  : Promise<void>;
+
 /** Options of the locator matchers. */
 export interface MatcherOptions {
   /** Milliseconds to keep checking before failing (5000 by default). */
@@ -18,9 +24,7 @@ export interface MatcherOptions {
 
 declare module 'vitest' {
   interface Matchers<
-    // oxlint-disable-next-line no-unused-vars -- Matchers must keep Vitest's type parameters.
     R extends void | Promise<void> = void | Promise<void>,
-    // oxlint-disable-next-line no-unused-vars
     T = unknown,
   > {
     /** One matching node, visible; retries until it is, or `timeout`. */
@@ -33,8 +37,18 @@ declare module 'vitest' {
       expected: string | RegExp,
       options?: MatcherOptions,
     ): Promise<void>;
+    /** The accessible value text equals a string or matches a RegExp. */
+    toHaveValueText(
+      expected: string | RegExp,
+      options?: MatcherOptions,
+    ): LocatorResult<T, R>;
+    /** The host parameter's normalized value equals the expected number. */
+    toHaveNormalizedValue(
+      expected: number,
+      options?: MatcherOptions,
+    ): Promise<void>;
     /** The node is checked; retries until it is, or `timeout`. */
-    toBeChecked(options?: MatcherOptions): Promise<void>;
+    toBeChecked(options?: MatcherOptions): LocatorResult<T, R>;
     /** The node is not disabled; retries until so, or `timeout`. */
     toBeEnabled(options?: MatcherOptions): Promise<void>;
     /** The node has keyboard focus; retries until it does, or `timeout`. */
@@ -62,7 +76,8 @@ interface MatcherContext {
 }
 
 interface Reading {
-  ok: boolean;
+  /** Omitted if the subject could not be resolved. */
+  ok?: boolean;
   seen: string;
 }
 
@@ -99,44 +114,21 @@ function shown(value: string | RegExp | undefined): string {
   return value === undefined ? 'no text' : JSON.stringify(String(value));
 }
 
-/** Keeps reading the one matching node until it is as wanted, or `timeout`. */
-async function eventually(
+async function retry(
   context: MatcherContext,
-  found: Locator,
+  subject: () => string,
   wanted: string,
   options: MatcherOptions,
-  read: (node: DebugNode, timeout: number) => Reading | Promise<Reading>,
+  read: (timeout: number) => Promise<Reading>,
 ) {
   const isNot = context.isNot === true;
   const budget = options.timeout ?? TIMEOUT;
   const deadline = Date.now() + budget;
-  const remaining = () => Math.max(deadline - Date.now(), 1000);
-  let seen = 'it matches no node';
+  let reading: Reading;
   for (let attempt = 1; ; ++attempt) {
-    try {
-      const nodes = await found.all({ timeout: remaining() });
-      if (nodes.length === 1) {
-        const reading = await read(nodes[0]!, remaining());
-        if (reading.ok !== isNot) return { pass: !isNot, message: () => '' };
-        seen = reading.seen;
-      } else if (nodes.length > 1) {
-        seen = `it matches ${nodes.length} nodes; make the query unique`;
-      } else seen = 'it matches no node';
-    } catch (error) {
-      // The tree changed under it: the next look sees the new one.
-      if (
-        !isDriverError(error) ||
-        ![
-          'STALE_NODE',
-          'GENERATION_CHANGED',
-          'ELEMENT_NOT_FOUND',
-          'AMBIGUOUS_ELEMENT',
-          'TIMEOUT',
-        ].includes(error.code)
-      )
-        throw error;
-      seen = error.message;
-    }
+    reading = await read(Math.max(0, deadline - Date.now()));
+    if (reading.ok !== undefined && reading.ok !== isNot)
+      return { pass: !isNot, message: () => '' };
     const wait = DELAYS[Math.min(attempt, DELAYS.length - 1)]!;
     if (Date.now() + wait >= deadline) break;
     await new Promise((settled) => setTimeout(settled, wait));
@@ -144,8 +136,51 @@ async function eventually(
   return {
     pass: isNot,
     message: () =>
-      `Expected ${found} ${isNot ? 'not ' : ''}${wanted} within ${budget} ms: ${seen}`,
+      `Expected ${subject()} ${isNot ? 'not ' : ''}${wanted} within ${budget} ms: ${reading.seen}`,
   };
+}
+
+/** Keeps reading the one matching node until it is as wanted, or `timeout`. */
+function eventually(
+  context: MatcherContext,
+  found: Locator,
+  wanted: string,
+  options: MatcherOptions,
+  read: (node: DebugNode, timeout: number) => Reading | Promise<Reading>,
+) {
+  return retry(
+    context,
+    () => String(found),
+    wanted,
+    options,
+    async (time) => {
+      const deadline = Date.now() + time;
+      const remaining = () => Math.max(deadline - Date.now(), 1000);
+      try {
+        const nodes = await found.all({ timeout: remaining() });
+        if (nodes.length === 1) return await read(nodes[0]!, remaining());
+        return {
+          seen: nodes.length
+            ? `it matches ${nodes.length} nodes; make the query unique`
+            : 'it matches no node',
+        };
+      } catch (error) {
+        // The tree changed under it: the next look sees the new one.
+        if (
+          !isDriverError(error) ||
+          ![
+            'STALE_NODE',
+            'GENERATION_CHANGED',
+            'ELEMENT_NOT_FOUND',
+            'AMBIGUOUS_ELEMENT',
+            'TIMEOUT',
+          ].includes(error.code)
+        )
+          throw error;
+        return { seen: error.message };
+      }
+    },
+  );
 }
 
 /** The `states` of a node's accessibility: `checked` is named by the engine. */
@@ -215,6 +250,70 @@ export const e2eMatchers = {
         return {
           ok: checked === 'true' || checked === true,
           seen: `it is ${checked === undefined ? 'not a checkable node, or unset' : `checked: ${String(checked)}`}`,
+        };
+      },
+    );
+  },
+
+  async toHaveValueText(
+    this: MatcherContext,
+    received: unknown,
+    expected: string | RegExp,
+    options: MatcherOptions = {},
+  ) {
+    const found = locator(received, 'toHaveValueText');
+    return eventually(
+      this,
+      found,
+      `to have accessible value text ${shown(expected)}`,
+      options,
+      async (_, timeout) => {
+        const { value } = await found.getAccessibility({ timeout });
+        const actual = (value as { text?: unknown } | undefined)?.text;
+        return {
+          ok:
+            typeof actual === 'string' &&
+            (typeof expected === 'string'
+              ? actual === expected
+              : new RegExp(expected).test(actual)),
+          seen:
+            typeof actual === 'string'
+              ? `its value text is ${shown(actual)}`
+              : 'it has no accessible value text',
+        };
+      },
+    );
+  },
+
+  async toHaveNormalizedValue(
+    this: MatcherContext,
+    received: unknown,
+    expected: number,
+    options: MatcherOptions = {},
+  ) {
+    const parameter = received as Partial<HostParameter> | null | undefined;
+    if (
+      typeof parameter?.get !== 'function' ||
+      typeof parameter.set !== 'function'
+    )
+      throw new TypeError(
+        'toHaveNormalizedValue expects a host parameter, such as plugin.parameter("Gain")',
+      );
+    const get = parameter.get.bind(parameter);
+    let subject = 'the host parameter';
+    return retry(
+      this,
+      () => subject,
+      `to have normalized value ${expected}`,
+      options,
+      async (time) => {
+        const { title, normalized } = await get({
+          timeout: Math.max(time, 1000),
+        });
+        subject = `parameter ${shown(title)}`;
+        return {
+          ok: normalized === expected,
+          seen: `its normalized value is ${normalized}`,
         };
       },
     );

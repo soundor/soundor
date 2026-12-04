@@ -5,8 +5,6 @@
 import { launchPlugin } from '@soundor/vitest-e2e';
 import { expect, test } from 'vitest';
 
-import { normalized, valueText } from '../support/plugin';
-
 test('a press toggles a parameter, and the host sees it', async () => {
   const plugin = await launchPlugin();
   const bypass = plugin.getByRole('togglebutton', { name: 'Bypass' });
@@ -16,7 +14,7 @@ test('a press toggles a parameter, and the host sees it', async () => {
 
   await expect(bypass).toBeChecked();
   await expect(plugin.getByText('Bypassed')).toBeVisible();
-  await expect.poll(normalized(plugin, 'Bypass')).toBe(1);
+  await expect(plugin.parameter('Bypass')).toHaveNormalizedValue(1);
 });
 
 test('a radio chooses a choice parameter', async () => {
@@ -27,7 +25,7 @@ test('a radio chooses a choice parameter', async () => {
 
   await expect(invert).toBeChecked();
   await expect(plugin.getByRole('radio', { name: 'Clean' })).not.toBeChecked();
-  await expect.poll(normalized(plugin, 'Mode')).toBe(1);
+  await expect(plugin.parameter('Mode')).toHaveNormalizedValue(1);
 });
 
 test('dragging the slider changes its parameter by the distance', async () => {
@@ -37,8 +35,11 @@ test('dragging the slider changes its parameter by the distance', async () => {
   // 240 pixels are the whole range, 0 to 2.
   await slider.drag({ deltaX: 60 });
 
-  await expect.poll(valueText(slider)).toBe('1.50x');
-  expect(await normalized(plugin, 'Gain')()).toBeCloseTo(0.75, 5);
+  await expect(slider).toHaveValueText('1.50x');
+  expect((await plugin.parameter('Gain').get()).normalized).toBeCloseTo(
+    0.75,
+    5,
+  );
 });
 
 test('the wheel turns the slider', async () => {
@@ -47,7 +48,7 @@ test('the wheel turns the slider', async () => {
 
   await slider.scroll({ deltaY: -100 });
 
-  await expect.poll(valueText(slider)).toBe('1.10x');
+  await expect(slider).toHaveValueText('1.10x');
 });
 
 test('keys reach the focused control, and Home restores the default', async () => {
@@ -56,9 +57,9 @@ test('keys reach the focused control, and Home restores the default', async () =
 
   await slider.press('ArrowRight');
   await expect(slider).toHaveFocus();
-  await expect.poll(valueText(slider)).toBe('1.02x');
+  await expect(slider).toHaveValueText('1.02x');
   await slider.press('Home');
-  await expect.poll(valueText(slider)).toBe('1.00x');
+  await expect(slider).toHaveValueText('1.00x');
 });
 
 test('Tab moves focus to the next control', async () => {
@@ -89,9 +90,9 @@ test('host automation moves the control', async () => {
 
   await plugin.parameter('Gain').set(0.25);
 
-  await expect
-    .poll(valueText(plugin.getByRole('adjustable', { name: 'Gain' })))
-    .toBe('0.50x');
+  await expect(
+    plugin.getByRole('adjustable', { name: 'Gain' }),
+  ).toHaveValueText('0.50x');
 });
 
 test('the wheel scrolls a list, clipped to its box', async () => {

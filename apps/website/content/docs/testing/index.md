@@ -73,6 +73,7 @@ test gets a fresh runtime ([the environment](/docs/testing/vitest-environment-so
 | Resize the view                  | [`testView`](/docs/testing/test-view)                                                                                                                                                  |
 | Resize the editor                | [`testEditor`](/docs/testing/test-editor)                                                                                                                                              |
 | Check focus                      | [`toHaveFocus`](/docs/testing/to-have-focus)                                                                                                                                           |
+| Check accessible value or state  | [`toHaveValueText`, `toBeChecked`, `toBeExpanded`](/docs/testing/vitest#matchers)                                                                                                      |
 
 [Best practices](/docs/testing/best-practices) says how to put them together.
 

@@ -51,6 +51,26 @@ test('focuses an input', () => {
 See [@soundor/testing-library](/docs/testing) for rendering, semantic
 queries, and stateful user interactions.
 
+## Matchers
+
+These matchers take a connected Soundor node from the current test. They are
+synchronous. For a change that happens later, use Testing Library's `findBy*`
+queries or `waitFor()`.
+
+| Matcher                                        | Passes when                                                   |
+| ---------------------------------------------- | ------------------------------------------------------------- |
+| [`toHaveFocus()`](/docs/testing/to-have-focus) | The node has keyboard focus                                   |
+| `toHaveValueText(text)`                        | The accessible value text equals a string or matches a RegExp |
+| `toBeChecked()`                                | The checked state is `true`                                   |
+| `toBeExpanded()`                               | The expanded state is `true`                                  |
+
+Value text is what assistive technology reads for a control's value (for
+example, `50%` or `Mixed`). For text inputs without an explicit accessible
+value text, it is the input's value. A missing value text never matches.
+`toBeChecked()` does not pass for `mixed`, `false`, or an unset state;
+`toBeExpanded()` does not pass for `false` or an unset state. Use an explicit
+state assertion if you need to distinguish those cases.
+
 ## Configuration and declarations
 
 `soundor()` discovers `soundor.config.ts` in the project or its parents. It uses
