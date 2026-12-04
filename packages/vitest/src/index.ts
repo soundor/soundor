@@ -35,6 +35,18 @@ declare module 'vitest' {
     T = unknown,
   > {
     toHaveFocus(): R;
+    // Exclude VST3 locators from these overloads when both plugins are loaded.
+    /** The node's accessible value text equals a string or matches a RegExp. */
+    toHaveValueText(
+      this: T extends { readonly isConnected: boolean } ? unknown : never,
+      expected: string | RegExp,
+    ): R;
+    /** The node is explicitly checked (not mixed). */
+    toBeChecked(
+      this: T extends { readonly isConnected: boolean } ? unknown : never,
+    ): R;
+    /** The node is explicitly expanded. */
+    toBeExpanded(): R;
   }
 }
 

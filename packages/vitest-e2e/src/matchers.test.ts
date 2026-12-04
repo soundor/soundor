@@ -12,7 +12,15 @@ import {
   startSimulatedRuntime,
 } from '@soundor/devtools-server/testing';
 import { connect, type Driver } from '@soundor/driver';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import type {} from '@soundor/vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  test,
+} from 'vitest';
 
 type Runtime = Awaited<ReturnType<typeof startSimulatedRuntime>>;
 
@@ -188,6 +196,64 @@ const withStates = (states: Record<string, string | boolean>, extra = {}) => [
     ...extra,
   }),
 ];
+
+describe('toHaveValueText', () => {
+  const byId = () => driver.getByDebugId('gain');
+  const setValue = (text?: string) =>
+    plugin.setNodes(
+      withStates(
+        {},
+        {
+          accessibility: {
+            role: 'adjustable',
+            value: text === undefined ? { now: 0.5 } : { text },
+          },
+        },
+      ),
+    );
+
+  test('matches accessible value text, retrying in either direction', async () => {
+    setValue('50%');
+    await expect(byId()).toHaveValueText('50%');
+    await expect(byId()).toHaveValueText(/^50%$/);
+    later(() => setValue('60%'));
+    await expect(byId()).not.toHaveValueText('50%');
+    await expect(byId()).toHaveValueText('60%');
+  });
+
+  test('reports missing and mismatched value text', async () => {
+    setValue();
+    await expect(
+      expect(byId()).toHaveValueText('50%', { timeout: 50 }),
+    ).rejects.toThrow('it has no accessible value text');
+    setValue('60%');
+    await expect(
+      expect(byId()).toHaveValueText('50%', { timeout: 50 }),
+    ).rejects.toThrow('its value text is "60%"');
+    plugin.setNodes(parent());
+    await expect(
+      expect(byId()).not.toHaveValueText('50%', { timeout: 50 }),
+    ).rejects.toThrow('it matches no node');
+  });
+});
+
+test('types distinguish simulated nodes and VST3 locators when both integrations are installed', () => {
+  const types = (simulated: { readonly isConnected: boolean }) => {
+    const locator = driver.getByDebugId('gain');
+    expectTypeOf(
+      expect(simulated).toHaveValueText('50%'),
+    ).toEqualTypeOf<void>();
+    expectTypeOf(expect(simulated).toBeChecked()).toEqualTypeOf<void>();
+    expectTypeOf(expect(locator).toHaveValueText('50%')).toEqualTypeOf<
+      Promise<void>
+    >();
+    expectTypeOf(
+      expect(locator).toHaveValueText('50%', { timeout: 50 }),
+    ).toEqualTypeOf<Promise<void>>();
+    expectTypeOf(expect(locator).toBeChecked()).toEqualTypeOf<Promise<void>>();
+  };
+  expectTypeOf(types).toBeFunction();
+});
 
 describe('toBeChecked', () => {
   const byId = () => driver.getByDebugId('gain');

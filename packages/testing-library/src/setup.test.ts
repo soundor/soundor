@@ -10,6 +10,7 @@ import { streams, events, loadPreset, probe } from 'soundor:native';
 import { parameters } from 'soundor:parameters';
 import {
   createTextInput,
+  createView,
   root,
   isVisible,
   isFocused,
@@ -61,6 +62,52 @@ test('focus matcher observes traversal and reports both sides of failures', asyn
   } finally {
     foreign.dispose();
   }
+});
+
+test('matches accessible value text rather than the editable text', () => {
+  const node = createTextInput();
+  node.text = '0.5';
+  node.accessibility = { label: 'Gain', value: { text: '50%' } };
+  root.appendChild(node);
+  const gain = screen.getByLabelText('Gain');
+  const percentage = /^50%$/g;
+  expect(gain).toHaveValueText('50%');
+  expect(gain).toHaveValueText(percentage);
+  expect(gain).toHaveValueText(percentage);
+  expect(gain).not.toHaveValueText('0.5');
+  expect(() => expect(gain).toHaveValueText('0.5')).toThrow(
+    /Gain.*Actual value text: "50%"/,
+  );
+  node.accessibility = { label: 'Gain' };
+  expect(gain).toHaveValueText('0.5');
+});
+
+test('matches explicit checked and expanded states', () => {
+  const node = createView();
+  root.appendChild(node);
+  node.accessibility = {
+    label: 'Options',
+    state: { checked: true, expanded: true },
+  };
+  const options = screen.getByLabelText('Options');
+  expect(options).toBeChecked();
+  expect(options).toBeExpanded();
+  expect(() => expect(options).not.toBeExpanded()).toThrow(
+    /Options.*expanded: true/,
+  );
+  node.accessibility = {
+    label: 'Options',
+    state: { checked: 'mixed', expanded: false },
+  };
+  expect(options).not.toBeChecked();
+  expect(options).not.toBeExpanded();
+  expect(() => expect(options).toBeChecked()).toThrow(/checked: mixed/);
+  node.accessibility = { label: 'Options' };
+  expect(options).not.toBeChecked();
+  expect(options).not.toBeExpanded();
+  expect(() => expect(options).toHaveValueText('')).toThrow(
+    /value text: unset/,
+  );
 });
 
 let prior: ReturnType<typeof createTextInput>;

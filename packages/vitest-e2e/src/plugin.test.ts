@@ -29,7 +29,7 @@ describe.runIf(path)('the test plugin in the VST3 host', () => {
     await expect(plugin.getByText('Bypassed')).toBeVisible();
     await expect(plugin.getByText('Active')).toBeHidden();
 
-    await expect.poll(async () => (await bypass.get()).normalized).toBe(1);
+    await expect(bypass).toHaveNormalizedValue(1);
     const { frames } = await plugin.host.process({ frames: 256 });
     expect(frames).toBe(256);
   }, 30_000);
