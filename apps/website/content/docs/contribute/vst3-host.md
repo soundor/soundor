@@ -134,9 +134,11 @@ checkout, what `prepareHost()` selected, if it still matches the sources.
   against the registry's SHA-512 integrity and its own provenance, and kept in
   the user cache, after which it needs no network. In a source checkout, a
   version that is not published, or sources that differ from it, are built
-  locally instead. A network, registry or integrity error is an error, never
-  taken for "not published". In an installed package, `prebuilt` is the
-  platform package.
+  locally instead. A request that fails on the network (a dropped
+  connection, say) is sent up to three times, each on a new connection; a
+  response is never retried. A network, registry or integrity error is an
+  error, never taken for "not published". In an installed package,
+  `prebuilt` is the platform package.
 - `published`: the same published executable, and otherwise an error, never a
   build: what CI uses once `host-plan` has found that it matches.
 - `source`: always a local, incremental Release build, in

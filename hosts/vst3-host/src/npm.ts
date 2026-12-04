@@ -2,6 +2,7 @@
 // metadata, its tarball checked against the registry's SHA-512 integrity,
 // and files read out of the tarball without extracting it.
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { gunzipSync } from 'node:zlib';
 
 export const NPM_REGISTRY = 'https://registry.npmjs.org';
@@ -26,6 +27,30 @@ export class RegistryError extends Error {
   }
 }
 
+/** How many times a request that fails on the network is sent in all. */
+const ATTEMPTS = 3;
+
+/**
+ * <fetcher>'s response to <url>. A request that fails on the network is sent
+ * again, on a new connection: fetch reuses kept-alive connections, and a
+ * server that closed one while it was idle fails the next request on it at
+ * once ("other side closed"). Any response, and the timeout, are final.
+ */
+async function send(
+  fetcher: Fetch,
+  url: string,
+  init: RequestInit & { signal: AbortSignal },
+): Promise<Response> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fetcher(url, init);
+    } catch (error) {
+      if (init.signal.aborted || attempt >= ATTEMPTS) throw error;
+      await sleep(250 * attempt);
+    }
+  }
+}
+
 export function versionUrl(
   registry: string,
   name: string,
@@ -46,7 +71,7 @@ export async function versionMetadata(
   const url = versionUrl(registry, name, version);
   let response: Response;
   try {
-    response = await fetcher(url, {
+    response = await send(fetcher, url, {
       headers: { accept: 'application/json' },
       signal: AbortSignal.timeout(30_000),
     });
@@ -115,7 +140,7 @@ export async function downloadTarball(
     );
   let response: Response;
   try {
-    response = await fetcher(url.href, {
+    response = await send(fetcher, url.href, {
       signal: AbortSignal.timeout(120_000),
     });
   } catch (error) {

@@ -349,6 +349,74 @@ describe('prepareHost', () => {
     expect(calls).toEqual([]);
   });
 
+  test('sends a request again when the connection drops, never on a response', async () => {
+    const root = packageCopy(undefined, '0.5.0');
+    publish(root, undefined, '0.5.0');
+    const requests: string[] = [];
+    const dropped = new Set<string>();
+    // Each request's first attempt fails as a closed kept-alive connection does.
+    const flaky: typeof fetch = async (url, init) => {
+      requests.push(String(url));
+      if (!dropped.has(String(url))) {
+        dropped.add(String(url));
+        throw new TypeError('fetch failed', {
+          cause: new Error('other side closed'),
+        });
+      }
+      return fetch(url, init);
+    };
+    const { build, calls } = fakeBuild(root);
+    const prepared = await prepareHost({
+      root,
+      registry: registry.url,
+      cache: temporary(),
+      build,
+      log: quiet,
+      fetcher: flaky,
+    });
+    expect(calls).toEqual([]);
+    expect(prepared.mode).toBe('prebuilt');
+    expect(requests).toHaveLength(4); // metadata and tarball, twice each
+
+    let attempts = 0;
+    await expect(
+      prepareHost({
+        root,
+        registry: registry.url,
+        cache: temporary(),
+        build,
+        log: quiet,
+        fetcher: () => {
+          attempts++;
+          return Promise.reject(new TypeError('fetch failed'));
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'selection-failed' });
+    expect(attempts).toBe(3);
+
+    registry.failWith = 503;
+    let answered = 0;
+    try {
+      await expect(
+        prepareHost({
+          root,
+          registry: registry.url,
+          cache: temporary(),
+          build,
+          log: quiet,
+          fetcher: (url, init) => {
+            answered++;
+            return fetch(url, init);
+          },
+        }),
+      ).rejects.toMatchObject({ message: expect.stringMatching(/HTTP 503/) });
+    } finally {
+      registry.failWith = undefined;
+    }
+    expect(answered).toBe(1);
+    expect(calls).toEqual([]);
+  });
+
   test('rejects a tarball that fails its integrity check', async () => {
     const root = packageCopy(undefined, '0.4.0');
     publish(root, undefined, '0.4.0');
