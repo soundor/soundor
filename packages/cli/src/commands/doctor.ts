@@ -70,15 +70,17 @@ export async function runDoctor(
   options: RunDoctorOptions = {},
 ): Promise<RunDoctorResult> {
   const cwd = options.cwd ?? process.cwd();
+  const configPath = findConfig(cwd, options.configPath);
+  const root =
+    configPath === undefined ? resolve(cwd) : rootFromConfigPath(configPath);
   const diagnostics: DoctorDiagnostic[] = [];
 
   // 1. Environment (always, even standalone).
-  for (const check of runEnvironmentChecks(options.probe)) {
+  for (const check of runEnvironmentChecks(options.probe, root)) {
     diagnostics.push({ category: 'environment', ...check });
   }
 
   // 2. Config load + validation.
-  const configPath = findConfig(cwd, options.configPath);
   if (configPath === undefined) {
     diagnostics.push({
       category: 'config',
@@ -109,7 +111,6 @@ export async function runDoctor(
   diagnostics.push(signingDiagnostic(config, options.env ?? process.env));
 
   // 3. Runtime doctors (delegated, aggregated — one failure never aborts the rest).
-  const root = rootFromConfigPath(configPath);
   const fs = createNodeFileSystem(root);
   const logger = createConsoleLogger('soundor');
   const codegen = createCodegenSink();

@@ -1,9 +1,56 @@
-import { describe, expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { buildWebDoctorReport, checkWasmTarget } from './doctor';
 import { makeCtx, tempProject } from './testing';
 
+vi.mock('node:child_process', () => ({ spawnSync: vi.fn<typeof spawnSync>() }));
+
 describe('buildWebDoctorReport', () => {
+  beforeEach(() => vi.mocked(spawnSync).mockReset());
+
+  it('probes the project toolchain and fails if its Wasm target is missing', async () => {
+    const root = await tempProject();
+    const { fs } = makeCtx(root);
+    await fs.write('lib/Cargo.toml', '# test crate');
+    vi.mocked(spawnSync).mockReturnValue({
+      pid: 1,
+      output: [],
+      status: 0,
+      signal: null,
+      stdout: `${join(root, 'missing-target-libdir')}\n`,
+      stderr: '',
+    });
+
+    const report = await buildWebDoctorReport(fs, 'web');
+
+    expect(spawnSync).toHaveBeenCalledWith(
+      'rustc',
+      ['--print', 'target-libdir', '--target', 'wasm32-unknown-unknown'],
+      { cwd: root, encoding: 'utf8' },
+    );
+    expect(report.checks).toContainEqual(
+      expect.objectContaining({
+        label: 'Rust WebAssembly target',
+        status: 'fail',
+      }),
+    );
+  });
+
+  it('skips the Wasm target probe without lib/Cargo.toml', async () => {
+    const { fs } = makeCtx(await tempProject());
+    await fs.mkdir('lib');
+
+    const report = await buildWebDoctorReport(fs, 'web');
+
+    expect(spawnSync).not.toHaveBeenCalled();
+    expect(report.checks.map((check) => check.label)).not.toContain(
+      'Rust WebAssembly target',
+    );
+  });
+
   it.each([
     ['20.19.0', 'ok'],
     ['20.18.3', 'fail'],
