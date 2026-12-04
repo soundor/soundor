@@ -1,5 +1,14 @@
 # @soundor/driver
 
+## 0.22.0
+
+### Patch Changes
+
+- Updated dependencies [[`e5f0311`](https://github.com/soundor/soundor/commit/e5f0311577a6fa7cf2fc00f1327b95d2b45f9f5e), [`a761bf7`](https://github.com/soundor/soundor/commit/a761bf79331cdf4be5c92e2634ba42b7e1b31249), [`c204066`](https://github.com/soundor/soundor/commit/c20406606cc118dfe59ff77a657a9c56be1cc49b)]:
+  - @soundor/vst3-host@0.3.0
+  - @soundor/devtools-protocol@0.22.0
+  - @soundor/devtools-server@0.22.0
+
 ## 0.21.1
 
 ### Patch Changes

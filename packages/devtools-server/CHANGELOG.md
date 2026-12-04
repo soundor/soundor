@@ -1,5 +1,12 @@
 # @soundor/devtools-server
 
+## 0.22.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @soundor/devtools-protocol@0.22.0
+
 ## 0.21.1
 
 ### Patch Changes
