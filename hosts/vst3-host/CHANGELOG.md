@@ -1,5 +1,19 @@
 # @soundor/vst3-host
 
+## 0.3.0
+
+### Minor Changes
+
+- [#460](https://github.com/soundor/soundor/pull/460) [`c204066`](https://github.com/soundor/soundor/commit/c20406606cc118dfe59ff77a657a9c56be1cc49b) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Building the host from source (`prepare --mode source`) uses Ninja on every platform, unless `CMAKE_GENERATOR` names another generator. On Windows it sets up MSVC's environment from Visual Studio's `vcvars64.bat`, so no developer prompt is needed.
+
+### Patch Changes
+
+- [#463](https://github.com/soundor/soundor/pull/463) [`e5f0311`](https://github.com/soundor/soundor/commit/e5f0311577a6fa7cf2fc00f1327b95d2b45f9f5e) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Audition plugins with WAV, MP3, or FLAC files from the native host's file picker or `setAudio({ file })`. Audio loops during transport playback. PCM is limited to 64 MiB before and after conversion, and failed file loads leave the current input active.
+
+- [#462](https://github.com/soundor/soundor/pull/462) [`a761bf7`](https://github.com/soundor/soundor/commit/a761bf79331cdf4be5c92e2634ba42b7e1b31249) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Add a **Change file…** button to the VST3 host's audio settings. Choose another WAV file or reload the same one without switching inputs. Cancelling the picker or choosing an unreadable file leaves the current file playing.
+- Updated dependencies [[`4cc9445`](https://github.com/soundor/soundor/commit/4cc944517cc8e4b811f8c66eb56537d2e18c39db), [`8693e5a`](https://github.com/soundor/soundor/commit/8693e5ab117761a242cc2400aa42929228030aba), [`62456f4`](https://github.com/soundor/soundor/commit/62456f48b7db289975517d8dd468b9d37ef67965), [`4a3aa9b`](https://github.com/soundor/soundor/commit/4a3aa9bfe345266b12c1d56248fd89f8cf1d0e72), [`74850f4`](https://github.com/soundor/soundor/commit/74850f41791aec6aec2e9996fc7cfa80ee14336f), [`da03297`](https://github.com/soundor/soundor/commit/da0329704cae6f25d61a74a193715f23fcb300ef)]:
+  - @soundor/core@0.22.0
+
 ## 0.2.4
 
 ### Patch Changes
