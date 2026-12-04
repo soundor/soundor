@@ -127,7 +127,9 @@ Nothing is downloaded or compiled when a package is installed: only when
 engine only in mode `source` (the VST3 runtime's
 `vst3Runtime({ engine: { mode: 'source' } })`): a missing release is an
 error in the other modes, never a reason to compile for minutes. That build
-needs CMake, Ninja and Clang (on Windows, Visual Studio).
+needs CMake, Ninja and Clang (on Windows, Visual Studio 2022 or later, or its
+Build Tools, with "Desktop development with C++": its MSVC, and its Ninja,
+which the build finds without a developer prompt).
 
 ## Debug and Release
 

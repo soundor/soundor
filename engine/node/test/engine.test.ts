@@ -26,7 +26,6 @@ import { webInputs } from '../../scripts/engine-inputs.mjs';
 import { withLock } from '../src/cache.ts';
 import {
   type EngineContext,
-  compilerEnvironment,
   engine,
   loweredCodeNotices,
 } from '../src/index.ts';
@@ -986,30 +985,6 @@ describe('native source builds of an installed package', () => {
       );
     },
   );
-});
-
-describe('the compiler native builds configure with', () => {
-  test('Linux: Clang wherever CC or CXX names none', () => {
-    assert.deepEqual(compilerEnvironment({ PATH: '/bin' }, 'linux'), {
-      PATH: '/bin',
-      CC: 'clang',
-      CXX: 'clang++',
-    });
-    assert.deepEqual(
-      compilerEnvironment({ CXX: 'clang++-19', CC: '' }, 'linux'),
-      {
-        CC: 'clang',
-        CXX: 'clang++-19',
-      },
-    );
-  });
-
-  test("macOS and Windows: the environment's own", () => {
-    for (const platform of ['darwin', 'win32'] as const)
-      assert.deepEqual(compilerEnvironment({ PATH: '/bin' }, platform), {
-        PATH: '/bin',
-      });
-  });
 });
 
 describe('locks', () => {

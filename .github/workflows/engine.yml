@@ -106,14 +106,13 @@ jobs:
           # are built from clean sources, or are built here.
           cache: ${{ inputs.release-build && 'false' || 'true' }}
 
-      - name: Use Ninja
-        if: runner.os != 'Windows'
-        run: echo "CMAKE_GENERATOR=Ninja" >> "$GITHUB_ENV"
-
       # The DevTools session test serves the DevTools client.
       - name: Build workspace
         run: pnpm turbo run build --filter=@soundor/engine... --filter=@soundor/devtools-client...
 
+      # CMake runs through @soundor/native-toolchain (`cli.ts run`): on
+      # Windows in MSVC's environment, which Ninja needs at every step (the
+      # tests build too); elsewhere as it is.
       # Universal, with the oldest macOS it supports named.
       - name: Stage the engine
         working-directory: engine
@@ -122,7 +121,7 @@ jobs:
           MACOSX_DEPLOYMENT_TARGET: ${{ runner.os == 'macOS' && '12.0' || '' }}
         run: |
           for variant in $VARIANTS; do
-            cmake --workflow --preset "prebuilt-$variant" || exit 1
+            node ../native-toolchain/src/cli.ts run cmake --workflow --preset "prebuilt-$variant" || exit 1
           done
 
       # This private Skia suite cannot link against an imported archive. Keep
@@ -131,17 +130,17 @@ jobs:
         if: inputs.tests && !matrix.static
         working-directory: engine
         run: |
-          cmake --preset prebuilt-debug -DSOUNDOR_BUILD_TESTS=ON
-          cmake --build build/prebuilt-debug --target soundor_svg_tests --config Debug --parallel 3
-          ctest --test-dir build/prebuilt-debug -C Debug -R '^soundor_svg_tests$' --output-on-failure
+          node ../native-toolchain/src/cli.ts run cmake --preset prebuilt-debug -DSOUNDOR_BUILD_TESTS=ON
+          node ../native-toolchain/src/cli.ts run cmake --build build/prebuilt-debug --target soundor_svg_tests --config Debug --parallel 3
+          node ../native-toolchain/src/cli.ts run ctest --test-dir build/prebuilt-debug -C Debug -R '^soundor_svg_tests$' --output-on-failure
 
       - name: Ganesh rendering tests (${{ env.DEBUG_VARIANT }})
         if: inputs.tests
         working-directory: engine
         run: |
-          cmake --preset "prebuilt-$DEBUG_VARIANT" -DSOUNDOR_BUILD_TESTS=ON
-          cmake --build "build/prebuilt-$DEBUG_VARIANT" --target soundor_ganesh_tests --config Debug --parallel 3
-          ctest --test-dir "build/prebuilt-$DEBUG_VARIANT" -C Debug -R '^soundor_ganesh_tests$' --output-on-failure
+          node ../native-toolchain/src/cli.ts run cmake --preset "prebuilt-$DEBUG_VARIANT" -DSOUNDOR_BUILD_TESTS=ON
+          node ../native-toolchain/src/cli.ts run cmake --build "build/prebuilt-$DEBUG_VARIANT" --target soundor_ganesh_tests --config Debug --parallel 3
+          node ../native-toolchain/src/cli.ts run ctest --test-dir "build/prebuilt-$DEBUG_VARIANT" -C Debug -R '^soundor_ganesh_tests$' --output-on-failure
 
       - name: Pack
         run: |
@@ -183,19 +182,19 @@ jobs:
       - name: Native tests against the debug engine (${{ env.DEBUG_VARIANT }})
         if: inputs.tests
         working-directory: engine
-        run: SOUNDOR_ENGINE_PREBUILT_DIR="$PREBUILT_DEBUG" cmake --workflow --preset "prebuilt-check-$DEBUG_VARIANT"
+        run: SOUNDOR_ENGINE_PREBUILT_DIR="$PREBUILT_DEBUG" node ../native-toolchain/src/cli.ts run cmake --workflow --preset "prebuilt-check-$DEBUG_VARIANT"
 
       - name: Bytecode-only tests against the release engine (${{ env.RELEASE_VARIANT }})
         if: inputs.tests
         working-directory: engine
-        run: SOUNDOR_ENGINE_PREBUILT_DIR="$PREBUILT_RELEASE" cmake --workflow --preset "prebuilt-check-$RELEASE_VARIANT"
+        run: SOUNDOR_ENGINE_PREBUILT_DIR="$PREBUILT_RELEASE" node ../native-toolchain/src/cli.ts run cmake --workflow --preset "prebuilt-check-$RELEASE_VARIANT"
 
       - name: Static C runtime coexistence reports FLS usage
         if: inputs.tests && matrix.static
         working-directory: engine
         run: |
           set -eo pipefail
-          ctest --test-dir build/prebuilt-check-release-static -C Release -R '^soundor_coexistence$' -V | grep 'FLS slot'
+          node ../native-toolchain/src/cli.ts run ctest --test-dir build/prebuilt-check-release-static -C Release -R '^soundor_coexistence$' -V | grep 'FLS slot'
 
       # The universal archive links for the architecture this runner is not.
       - name: The x86_64 slice links

@@ -3,6 +3,7 @@ packages:
   - packages/*
   - packages/react/testing
   - engine
+  - native-toolchain
   - runtimes/*
   - hosts/*
   - configs/*

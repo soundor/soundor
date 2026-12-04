@@ -54,6 +54,7 @@
   },
   "devDependencies": {
     "@soundor/config": "workspace:^",
+    "@soundor/native-toolchain": "workspace:*",
     "@soundor/tsdown-config": "workspace:^",
     "@soundor/typescript-config": "workspace:^",
     "@soundor/vst3-host": "workspace:^",

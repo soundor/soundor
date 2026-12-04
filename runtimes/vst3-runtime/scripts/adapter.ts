@@ -38,6 +38,7 @@ import {
   type AdapterBuild,
   type AdapterPreset,
   buildAdapter,
+  buildEnvironment,
   buildTargets,
   configurationOf,
   configureAdapter,
@@ -87,7 +88,8 @@ function test(options: AdapterBuild): void {
       configurationOf(options.variant),
       '--output-on-failure',
     ],
-    { stdio: 'inherit' },
+    // The build's environment (MSVC's on Windows), as CMake's.
+    { stdio: 'inherit', env: buildEnvironment(process.env) },
   );
   if (result.error) throw result.error;
   if (result.status !== 0)

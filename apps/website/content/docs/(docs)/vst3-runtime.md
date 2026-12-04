@@ -127,7 +127,9 @@ without downloading binaries.
 
 - **What it needs**, beyond a normal build: CMake 3.22 or later, Ninja and
   Clang (Apple's on macOS; on Windows, Visual Studio 2022 or later with
-  "Desktop development with C++" instead), and network access for the pinned
+  "Desktop development with C++" instead, whose "C++ CMake tools for
+  Windows" include Ninja; the build finds both with `vswhere` and needs no
+  developer prompt), and network access for the pinned
   dependencies' sources (each verified by SHA-256). On Linux, Clang is the
   only compiler the engine and the adapter build with: `clang` and `clang++`,
   unless `CC` and `CXX` name another Clang. `soundor doctor` checks CMake,

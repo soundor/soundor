@@ -8,7 +8,8 @@
  *   needs), `-bundle`, exporting VST3's three entry points alone
  *   (`-exported_symbols_list`); see {@link macLinkArguments}.
  * - Windows: MSVC's `link.exe` (Visual Studio or its Build Tools, which Rust
- *   needs too), found with vswhere; see {@link windowsLinkArguments}.
+ *   needs too), found by @soundor/native-toolchain; see
+ *   {@link windowsLinkArguments}.
  *
  * On Linux:
  *
@@ -27,10 +28,15 @@
  *   no development packages: those the engine needs at run time; X11 and the GPU's are loaded at run time.
  */
 
-import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
+import {
+  findMsvc,
+  isNativeToolchainError,
+  msvcLibraryPaths,
+  msvcLinker,
+} from '@soundor/native-toolchain';
 import { EnvError } from '@soundor/runtime-sdk';
 
 /** What a plugin binary exports: VST3's entry points, nothing else. */
@@ -294,23 +300,8 @@ export interface MsvcLinker {
   readonly libraryPaths: readonly string[];
   /** Where it came from, for logs and `soundor doctor`. */
   readonly source: string;
-}
-
-/** vswhere's path: the Visual Studio Installer's, at a fixed place. */
-function vswherePath(env: NodeJS.ProcessEnv): string {
-  const programs =
-    env['ProgramFiles(x86)'] ??
-    env['ProgramFiles'] ??
-    'C:\\Program Files (x86)';
-  return join(programs, 'Microsoft Visual Studio', 'Installer', 'vswhere.exe');
-}
-
-function linkerOf(toolsDir: string): string {
-  return join(toolsDir, 'bin', 'Hostx64', 'x64', 'link.exe');
-}
-
-function libraryPathsOf(lib: string | undefined): string[] {
-  return (lib ?? '').split(';').filter((path) => path.length > 0);
+  /** The environment MSVC's tools run in (its PATH has Visual Studio's Ninja, when installed). */
+  readonly env?: NodeJS.ProcessEnv;
 }
 
 /**
@@ -353,66 +344,28 @@ export function windowsLibraryProblem(
 }
 
 /**
- * Finds link.exe: the developer prompt's (VCToolsInstallDir and LIB set),
- * else the newest Visual Studio or Build Tools with the C++ x64 tools
- * (vswhere), whose vcvars64.bat says where the libraries are.
+ * Finds link.exe and the library paths: the developer prompt's, else the
+ * newest Visual Studio or Build Tools with the C++ x64 tools, whose
+ * vcvars64.bat says where the libraries are (@soundor/native-toolchain;
+ * SOUNDOR_MSVC_VERSION picks a toolset).
  */
 export function findMsvcLinker(
   env: NodeJS.ProcessEnv = process.env,
 ): MsvcLinker {
-  const tools = env['VCToolsInstallDir'];
-  if (tools !== undefined && tools !== '' && env['LIB'] !== undefined)
+  try {
+    const msvc = findMsvc(env);
     return {
-      linker: linkerOf(tools),
-      libraryPaths: libraryPathsOf(env['LIB']),
-      source: `the developer environment (${tools})`,
+      linker: msvcLinker(msvc),
+      libraryPaths: msvcLibraryPaths(msvc),
+      source: msvc.source,
+      env: msvc.env,
     };
-  const vswhere = vswherePath(env);
-  if (!existsSync(vswhere))
-    throw new EnvError(
-      'Visual Studio was not found (no vswhere.exe). Install Visual Studio 2022 or later, or its Build Tools, with "Desktop development with C++": it links the plugin, and Rust needs it too.',
-    );
-  const found = spawnSync(
-    vswhere,
-    [
-      '-latest',
-      '-products',
-      '*',
-      '-requires',
-      'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
-      '-property',
-      'installationPath',
-    ],
-    { encoding: 'utf8' },
-  );
-  const installation = (found.stdout ?? '').trim().split(/\r?\n/)[0] ?? '';
-  if (found.status !== 0 || installation === '')
-    throw new EnvError(
-      'No Visual Studio with the C++ x64 build tools was found. Add "Desktop development with C++" to Visual Studio or its Build Tools.',
-    );
-  const vcvars = join(installation, 'VC', 'Auxiliary', 'Build', 'vcvars64.bat');
-  const shown = spawnSync(
-    env['ComSpec'] ?? 'cmd.exe',
-    ['/d', '/s', '/c', `""${vcvars}" >nul && set"`],
-    { encoding: 'utf8', windowsVerbatimArguments: true },
-  );
-  const variables = new Map<string, string>();
-  for (const line of (shown.stdout ?? '').split(/\r?\n/)) {
-    const equals = line.indexOf('=');
-    if (equals > 0)
-      variables.set(
-        line.slice(0, equals).toUpperCase(),
-        line.slice(equals + 1),
+  } catch (error) {
+    if (isNativeToolchainError(error))
+      throw new EnvError(
+        `${error.message} MSVC links the plugin, and Rust needs it too.`,
+        { cause: error },
       );
+    throw error;
   }
-  const vcTools = variables.get('VCTOOLSINSTALLDIR');
-  if (shown.status !== 0 || vcTools === undefined)
-    throw new EnvError(
-      `${vcvars} did not set up the C++ build tools: repair the Visual Studio installation.`,
-    );
-  return {
-    linker: linkerOf(vcTools),
-    libraryPaths: libraryPathsOf(variables.get('LIB')),
-    source: installation,
-  };
 }

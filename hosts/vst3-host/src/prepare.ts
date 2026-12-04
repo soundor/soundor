@@ -70,7 +70,7 @@ export interface PrepareOptions {
   log?: (message: string) => void;
   root?: string;
   /** @internal Replaces the CMake build (tests). */
-  build?: (reason: string) => PreparedHost;
+  build?: (reason: string) => PreparedHost | Promise<PreparedHost>;
 }
 
 export interface PreparedHost {
@@ -208,10 +208,10 @@ export async function prepareHost(
         `no published VST3 host executable to use: ${reason}`,
       );
     log(`VST3 host: building from source (${reason})`);
-    return select(build(`${reason}; built from source`));
+    return select(await build(`${reason}; built from source`));
   }
 
-  return select(build('built from source as requested'));
+  return select(await build('built from source as requested'));
 }
 
 /** What CI's planning job decides from, before anything is built: whether the
@@ -384,7 +384,7 @@ export function sourceBuildDirectory(root = packageRoot): string {
   const toolchain = [
     process.platform,
     process.arch,
-    process.env.CMAKE_GENERATOR ?? '',
+    process.env.CMAKE_GENERATOR || 'Ninja',
     process.env.CC ?? '',
     process.env.CXX ?? '',
     process.env.CMAKE_OSX_ARCHITECTURES ?? '',
@@ -393,12 +393,42 @@ export function sourceBuildDirectory(root = packageRoot): string {
   return join(root, 'build', `host-${id}`);
 }
 
-function run(command: string, args: string[], cwd: string): void {
-  const result = spawnSync(command, args, { cwd, stdio: 'inherit' });
+/**
+ * The environment the build runs in, and CMake's generator arguments: on
+ * Windows MSVC's environment, which Ninja needs at every step; elsewhere the
+ * process's, with any C++20 compiler CMake finds. @soundor/native-toolchain
+ * is loaded only here: the CLI runs from source before the workspace is
+ * installed (selecting a CI artifact or a published host).
+ */
+async function buildEnvironment(): Promise<{
+  env: NodeJS.ProcessEnv;
+  generator: string[];
+}> {
+  const toolchain = await import('@soundor/native-toolchain');
+  try {
+    const env = toolchain.toolEnvironment(process.env);
+    return { env, generator: toolchain.generatorArguments(env) };
+  } catch (error) {
+    if (toolchain.isNativeToolchainError(error))
+      throw new Vst3HostError(
+        'selection-failed',
+        `${error.message} Building the VST3 host needs it.`,
+      );
+    throw error;
+  }
+}
+
+function run(
+  command: string,
+  args: string[],
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+): void {
+  const result = spawnSync(command, args, { cwd, env, stdio: 'inherit' });
   if (result.error)
     throw new Vst3HostError(
       'selection-failed',
-      `could not run ${command}: ${result.error.message} (building the VST3 host needs CMake and a C++20 compiler)`,
+      `could not run ${command}: ${result.error.message} (building the VST3 host needs CMake, Ninja and a C++20 compiler; on Windows, Visual Studio's C++ tools)`,
     );
   if (result.status !== 0)
     throw new Vst3HostError(
@@ -408,18 +438,20 @@ function run(command: string, args: string[], cwd: string): void {
 }
 
 /** An incremental Release build of the executable alone. */
-export function buildFromSource(
+export async function buildFromSource(
   root: string,
   fingerprint: string,
   reason: string,
   log: (message: string) => void = console.log,
-): PreparedHost {
+): Promise<PreparedHost> {
   const directory = sourceBuildDirectory(root);
   log(`VST3 host: building in ${directory}`);
+  const { env, generator } = await buildEnvironment();
   run(
     'cmake',
-    ['-S', root, '-B', directory, '-DCMAKE_BUILD_TYPE=Release'],
+    ['-S', root, '-B', directory, ...generator, '-DCMAKE_BUILD_TYPE=Release'],
     root,
+    env,
   );
   run(
     'cmake',
@@ -432,6 +464,7 @@ export function buildFromSource(
       'soundor-vst3-host',
     ],
     root,
+    env,
   );
   const executable = join(
     directory,

@@ -107,4 +107,9 @@ and cache setup used by CI are recorded in
 
 Choose the compiler and generator before configuring a build directory. CMake
 retains both in that directory; use a fresh build tree after switching either.
-Plugin builds use Ninja on macOS and Linux and Visual Studio on Windows.
+Native builds use Ninja on every platform, unless `CMAKE_GENERATOR` names
+another. On Windows, the scripts (`build:native`, `test:native`) set up
+MSVC's environment themselves, from Visual Studio's `vcvars64.bat`; CMake run
+by hand needs a developer prompt, or
+`node native-toolchain/src/cli.ts run cmake ...`
+([Native toolchain](/docs/contribute/native-toolchain)).

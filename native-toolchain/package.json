@@ -1,0 +1,26 @@
+{
+  "name": "@soundor/native-toolchain",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Finds the compilers Soundor's native builds use and sets up their environment (MSVC's on Windows). Never published or built: its TypeScript source is what the packages that build native code inline.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@soundor/typescript-config": "workspace:^",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "engines": {
+    "node": "^22.18.0 || >=24.11.0"
+  }
+}

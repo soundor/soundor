@@ -186,6 +186,44 @@ describe('the Windows SDK', () => {
   });
 });
 
+describe('Ninja on Windows (source mode)', () => {
+  const doctor = (present: string[]) =>
+    vst3Doctor(
+      {} as never,
+      { options: { engine: { mode: 'source' } } },
+      {
+        platform: 'win32',
+        arch: 'x64',
+        probe,
+        msvc: () => ({
+          linker: 'C:/VS/link.exe',
+          libraryPaths: [],
+          source: 'C:/VS',
+          env: { Path: 'C:\\VS\\CMake\\Ninja;C:\\Windows' },
+        }),
+        exists: (path) => present.includes(path),
+      },
+    );
+  const ninja = <T extends { label: string }>(checks: readonly T[]) =>
+    checks.find((check) => check.label === 'Ninja (source mode)');
+
+  it("is found on MSVC's PATH, where Visual Studio puts its own", async () => {
+    const { checks } = await doctor(['C:\\VS\\CMake\\Ninja\\ninja.exe']);
+    expect(ninja(checks)).toMatchObject({
+      status: 'ok',
+      detail: 'C:\\VS\\CMake\\Ninja\\ninja.exe',
+    });
+  });
+
+  it('fails, saying how to add it, when it is nowhere', async () => {
+    const { checks } = await doctor([]);
+    expect(ninja(checks)).toMatchObject({
+      status: 'fail',
+      suggestion: expect.stringContaining('C++ CMake tools for Windows'),
+    });
+  });
+});
+
 describe('windowsLibraryProblem', () => {
   it('names each missing library once, with one fix per component', () => {
     const message = windowsLibraryProblem([], () => false);

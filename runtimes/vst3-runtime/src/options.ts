@@ -13,8 +13,8 @@ import { RuntimeError } from '@soundor/runtime-sdk';
  * - `'source'`: both built from the installed packages' sources with CMake,
  *   once per version, into the Soundor cache: the engine (Skia, ANGLE and
  *   Hermes included, which takes minutes the first time), then the adapter
- *   against it. Needs CMake, Ninja (on Windows, Visual Studio) and a C++20
- *   compiler.
+ *   against it. Needs CMake, Ninja and Clang (on Windows, Visual Studio's C++
+ *   tools, whose Ninja the build finds too).
  */
 export type EngineMode = 'prebuilt' | 'source';
 

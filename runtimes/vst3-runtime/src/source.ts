@@ -5,9 +5,10 @@
  * what source mode (`vst3Runtime({ engine: { mode: 'source' } })`) builds for
  * a plugin, into the Soundor cache.
  *
- * Generators: Ninja on Linux and macOS; on Windows, CMake's default (Visual
- * Studio's, which finds MSVC itself), or CMAKE_GENERATOR and
- * CMAKE_GENERATOR_TOOLSET from the environment, as CI pins the toolset.
+ * Generator: Ninja on every platform, unless CMAKE_GENERATOR names another;
+ * compilers and their environment from @soundor/native-toolchain (Clang on
+ * Linux, MSVC's environment on Windows, which Ninja needs at every step;
+ * SOUNDOR_MSVC_VERSION pins its toolset, as CI does).
  *
  * Imports carry their extension: `scripts/adapter.ts` runs this with Node.
  */
@@ -22,7 +23,12 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 
-import { compilerEnvironment } from '@soundor/engine';
+import {
+  compilerEnvironment,
+  generatorArguments,
+  isNativeToolchainError,
+} from '@soundor/native-toolchain';
+import { EnvError } from '@soundor/runtime-sdk';
 
 import {
   adapterArchiveName,
@@ -68,19 +74,35 @@ function packageVersion(packageRoot: string): string {
   ).version;
 }
 
+/**
+ * The environment CMake runs in: Clang on Linux unless CC/CXX name a
+ * compiler (the only one the adapter builds with), MSVC's on Windows.
+ */
+export function buildEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  try {
+    return compilerEnvironment(env);
+  } catch (error) {
+    if (isNativeToolchainError(error))
+      throw new EnvError(
+        `${error.message} Building the VST3 adapter from source needs it.`,
+        { cause: error },
+      );
+    throw error;
+  }
+}
+
 function run(
   args: string[],
   options: Pick<AdapterBuild, 'env' | 'stdio'> & { cwd: string },
 ): void {
   const result = spawnSync('cmake', args, {
     cwd: options.cwd,
-    // Clang on Linux unless CC/CXX name a compiler: the only one it builds with.
-    env: compilerEnvironment(options.env ?? process.env),
+    env: buildEnvironment(options.env ?? process.env),
     stdio: ['ignore', options.stdio ?? 'inherit', 'inherit'],
   });
   if (result.error)
     throw new Error(
-      `Could not run cmake: ${result.error.message} (building the VST3 adapter needs CMake, Ninja and Clang (on Windows, Visual Studio))`,
+      `Could not run cmake: ${result.error.message} (building the VST3 adapter needs CMake, Ninja and Clang (on Windows, Visual Studio's C++ tools))`,
       { cause: result.error },
     );
   if (result.status !== 0)
@@ -113,7 +135,7 @@ export function configureAdapter(options: AdapterBuild): void {
       native,
       '-B',
       options.build,
-      ...(windows || env['CMAKE_GENERATOR'] ? [] : ['-G', 'Ninja']),
+      ...generatorArguments(env),
       `-DCMAKE_BUILD_TYPE=${configurationOf(variant)}`,
       // Windows: the static C runtime, as the engine's -static archives.
       ...(windows

@@ -69,9 +69,13 @@ if(NOT SOUNDOR_HERMES_DIR)
     set(hermes_cc "${CMAKE_C_COMPILER}")
     set(hermes_cxx "${CMAKE_CXX_COMPILER}")
   endif()
+  # Ninja where it is installed, as the project builds with it (on Windows in
+  # the project's environment: its MSVC, @soundor/native-toolchain). Under
+  # Visual Studio's generator, Hermes's own default: Visual Studio finds
+  # MSVC, with the toolset the environment names (CMAKE_GENERATOR_TOOLSET).
   find_program(SOUNDOR_HERMES_NINJA NAMES ninja)
   set(hermes_generator "")
-  if(SOUNDOR_HERMES_NINJA AND NOT WIN32)
+  if(SOUNDOR_HERMES_NINJA AND NOT CMAKE_GENERATOR MATCHES "^Visual Studio")
     set(hermes_generator Ninja)
   endif()
   set(hermes_unicode_revision "")

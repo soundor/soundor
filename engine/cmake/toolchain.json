@@ -1,0 +1,7 @@
+{
+  "$comment": "The compilers the engine's releases are built with, which CI applies (.github/actions/native-toolchain) and which @soundor/native-toolchain reads as SOUNDOR_MSVC_VERSION. An input of the engine's fingerprint (in cmake/, scripts/engine-inputs.mjs): changing one builds new prebuilts. msvc: the oldest MSVC that can link a prebuilt engine (a linker reads what its own version or an older one compiled): Visual Studio 2022 17.14's.",
+  "msvc": {
+    "toolset": "v143",
+    "version": "14.44"
+  }
+}
