@@ -11,12 +11,14 @@ export default defineSoundorConfig({
   runtimes: __RUNTIMES__,
   schema: {
     parameters: {
+      // In decibels: lib/src/processor.rs converts it to a linear gain.
       gain: {
         type: 'float32',
         label: 'Gain',
-        min: 0,
-        max: 1,
-        default: 0.5,
+        min: -60,
+        max: 12,
+        default: 0,
+        step: 0.1,
         unit: 'dB',
       },
     },

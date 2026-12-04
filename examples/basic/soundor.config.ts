@@ -43,7 +43,6 @@ export default defineSoundorConfig({
         min: 0,
         max: 1,
         default: 0.5,
-        unit: 'dB',
       },
     },
     // A note saved with the project, as hosts save the plugin's state.

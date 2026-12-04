@@ -64,9 +64,12 @@ impl Processor for PluginProcessor {
 
 ```
 
-This deliberately has no smoothing. The gain scaffold created by `gen`
-keeps the previous gain and ramps to the next value over a block to avoid
-clicks. Smoothing belongs to the processor, independently of parameter mapping.
+This deliberately has no smoothing, and treats `gain` as a linear factor. The
+gain scaffold created by `gen` keeps the previous gain and ramps to the next
+value over a block to avoid clicks; when the parameter's `unit` is `'dB'`, as
+in a new project, it converts the decibels to a linear gain
+(`10^(dB / 20)`) and ramps that. Smoothing belongs to the processor,
+independently of parameter mapping.
 
 `Processor` requires `Default + Send + 'static`. Its only methods are
 `prepare`, `process`, and an optional `reset`. Keep plugin-owned DSP state in
