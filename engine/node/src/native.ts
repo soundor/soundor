@@ -7,6 +7,12 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
+import {
+  compilerEnvironment,
+  generatorArguments,
+  isNativeToolchainError,
+} from '@soundor/native-toolchain';
+
 import { EngineError } from './errors.ts';
 import { readMetadata } from './prebuilt.ts';
 import type { NativeTarget, NativeVariant } from './targets.ts';
@@ -80,28 +86,25 @@ interface BuildContext {
 }
 
 /**
- * The environment CMake configures with: on Linux, Clang wherever CC or CXX
- * does not name a compiler, as the engine builds with Clang only
- * (SoundorCompilerOptions.cmake) and `cc` may be GCC. macOS's is Apple
- * Clang; Windows's MSVC, which CMake finds.
+ * The environment CMake runs in (@soundor/native-toolchain): Clang on Linux
+ * wherever CC or CXX names none, MSVC's on Windows (Ninja needs it at every
+ * step), macOS's own.
  */
-export function compilerEnvironment(
-  env: NodeJS.ProcessEnv,
-  platform: NodeJS.Platform = process.platform,
-): NodeJS.ProcessEnv {
-  if (platform !== 'linux') return env;
-  return {
-    ...env,
-    CC: env['CC'] || 'clang',
-    CXX: env['CXX'] || 'clang++',
-  };
+function buildEnvironment(context: BuildContext): NodeJS.ProcessEnv {
+  try {
+    return compilerEnvironment(context.env);
+  } catch (error) {
+    if (isNativeToolchainError(error))
+      throw new EngineError('build', error.message, { cause: error });
+    throw error;
+  }
 }
 
 function cmake(args: string[], cwd: string, context: BuildContext): void {
   const result = spawnSync('cmake', args, {
     cwd,
     env: {
-      ...compilerEnvironment(context.env),
+      ...buildEnvironment(context),
       SOUNDOR_ENGINE_SOURCE_COMMIT:
         context.env['SOUNDOR_ENGINE_SOURCE_COMMIT'] || '0'.repeat(40),
     },
@@ -110,7 +113,7 @@ function cmake(args: string[], cwd: string, context: BuildContext): void {
   if (result.error)
     throw new EngineError(
       'build',
-      `Could not run cmake: ${result.error.message} (building the native engine needs CMake, Ninja and Clang (on Windows, Visual Studio), and Node)`,
+      `Could not run cmake: ${result.error.message} (building the native engine needs CMake, Ninja and Clang (on Windows, Visual Studio's C++ tools), and Node)`,
       { cause: result.error },
     );
   if (result.status !== 0)
@@ -161,7 +164,6 @@ export function installedBuildDirectory(
  */
 export function buildInstalledNative(
   root: string,
-  target: NativeTarget,
   variant: NativeVariant,
   directory: string,
   context: BuildContext,
@@ -171,9 +173,6 @@ export function buildInstalledNative(
   const build = join(directory, 'build');
   const debug = variant.startsWith('debug');
   const configuration = debug ? 'Debug' : 'Release';
-  const windows = target === 'windows-x64';
-  const generator =
-    windows || context.env['CMAKE_GENERATOR'] ? [] : ['-G', 'Ninja'];
   context.log(
     `building the ${variant} native engine from this package's sources into ${directory} (Skia, ANGLE and Hermes included: minutes, once)`,
   );
@@ -185,7 +184,7 @@ export function buildInstalledNative(
       root,
       '-B',
       build,
-      ...generator,
+      ...generatorArguments(context.env),
       `-DCMAKE_BUILD_TYPE=${configuration}`,
       '-DSOUNDOR_ENGINE_MODE=source',
       '-DSOUNDOR_BUILD_TESTS=OFF',

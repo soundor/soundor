@@ -1,5 +1,5 @@
 name: Engine consumer dependencies
-description: Build tools and system libraries for consumers, without restoring engine source dependency builds
+description: Build tools (Ninja, and MSVC's toolset on Windows) and system libraries for consumers, without restoring engine source dependency builds
 inputs:
   cache:
     description: Whether to cache downloaded engine archives
@@ -18,6 +18,9 @@ runs:
       if: runner.os == 'macOS'
       shell: bash
       run: command -v ninja || brew install ninja
+    # Ninja everywhere; on Windows, the MSVC toolset releases are built with.
+    - name: Native toolchain
+      uses: ./.github/actions/native-toolchain
     - name: Configure archive cache
       shell: bash
       run: echo "SOUNDOR_CACHE=${{ runner.temp }}/soundor-cache" >> "$GITHUB_ENV"

@@ -34,6 +34,7 @@
     "devtools-client",
     "vst3-host",
     "vst3-runtime",
+    "native-toolchain",
     "---Testing---",
     "test-runtime",
     "react-tests",

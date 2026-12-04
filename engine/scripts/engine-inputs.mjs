@@ -197,12 +197,20 @@ export function loweringInputs(root) {
     const edges = [];
     dependencies.set(key, edges);
     dependencyFiles.add(file);
-    const names = new Set(Object.keys(pkg.dependencies ?? {}));
-    // The bundled transform plugins are build dependencies, but their live
-    // versions still affect workspace source builds. Other dev tools do not.
-    if (key === '@soundor/engine')
-      for (const name of Object.keys(pkg.devDependencies ?? {}))
-        if (name.startsWith('@babel/')) names.add(name);
+    // From the engine, its Babel alone (the transform plugins, build
+    // dependencies whose live versions affect workspace source builds): no
+    // other dependency of the engine's, runtime or development (such as
+    // @soundor/native-toolchain, which finds the compiler), is an input.
+    // Below them, everything Babel's packages depend on.
+    const names = new Set(
+      Object.keys(
+        key === '@soundor/engine'
+          ? (pkg.devDependencies ?? {})
+          : (pkg.dependencies ?? {}),
+      ).filter(
+        (name) => key !== '@soundor/engine' || name.startsWith('@babel/'),
+      ),
+    );
     for (const name of [...names].sort()) {
       // Some dependencies deliberately do not export their package.json.
       const childFile = require.resolve

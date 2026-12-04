@@ -122,12 +122,15 @@ test('installed lowering dependencies contribute their transitive versions', () 
   const root = fixture();
   write(
     join(root, 'package.json'),
-    JSON.stringify({ version: '1.0.0', dependencies: { lowering: '*' } }),
+    JSON.stringify({
+      version: '1.0.0',
+      devDependencies: { '@babel/lowering': '*' },
+    }),
   );
   write(
-    join(root, 'node_modules/lowering/package.json'),
+    join(root, 'node_modules/@babel/lowering/package.json'),
     JSON.stringify({
-      name: 'lowering',
+      name: '@babel/lowering',
       version: '1.0.0',
       dependencies: { helper: '*' },
     }),
@@ -143,6 +146,21 @@ test('installed lowering dependencies contribute their transitive versions', () 
     JSON.stringify({ name: 'helper', version: '1.0.1', exports: './index.js' }),
   );
   assert.notEqual(engineInputs(root).fingerprint, before);
+});
+
+test("the engine's other dependencies are not inputs", () => {
+  // Such as @soundor/native-toolchain, which finds the compiler: its
+  // releases must not make every prebuilt stale.
+  const root = fixture();
+  write(
+    join(root, 'package.json'),
+    JSON.stringify({ version: '1.0.0', dependencies: { toolchain: '*' } }),
+  );
+  const toolchain = join(root, 'node_modules/toolchain/package.json');
+  write(toolchain, JSON.stringify({ name: 'toolchain', version: '1.0.0' }));
+  const before = engineInputs(root).fingerprint;
+  write(toolchain, JSON.stringify({ name: 'toolchain', version: '2.0.0' }));
+  assert.equal(engineInputs(root).fingerprint, before);
 });
 
 test('workspace identity tracks Babel build dependencies but ignores unrelated dev tools', () => {

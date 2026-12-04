@@ -337,6 +337,16 @@ read the docs bundled with the installed package
   committed. `@soundor/driver` has it as an optional peer, for its `vst3` entry, and
   `@soundor/vst3-runtime` as a required one, for `soundor dev`, which opens
   the plugin in it. See `contribute/vst3-host.md`.
+- `native-toolchain` (`@soundor/native-toolchain`) — private, never
+  published: finds the compilers native builds use (Ninja; Clang on Linux;
+  on Windows MSVC, from the developer prompt or vswhere + `vcvars64.bat`,
+  `SOUNDOR_MSVC_VERSION` pinning the toolset) and sets up their environment,
+  never adding a flag. The engine, the VST3 runtime and the VST3 host take it
+  as a `workspace:*` dev dependency and inline it into `dist`; a change
+  reaches users only with a changeset for each consumer that should carry
+  it. It is not an engine fingerprint input; `engine/cmake/toolchain.json` (the
+  MSVC toolset releases are built with, which CI applies) is. See
+  `contribute/native-toolchain.md`.
 - `configs/*` — private shared tsconfig and tsdown presets.
 - `apps/website` — soundor.dev (private, never published): Fumadocs on
   TanStack Start, prerendered to static files for GitHub Pages. Content in
@@ -475,9 +485,14 @@ framework or runtime package, rather than user-owned starter templates.
 - Plugin builds (`soundor dev`/`build`) compile no C++: Cargo, then the
   platform's linker (`c++` on Linux and macOS, `link.exe` on Windows); only
   source mode compiles the engine and the adapter, once per version, into the
-  Soundor cache (an installed `engine()` builds only in mode `source`). The
-  adapter's own build (`build:native`) uses Ninja on macOS and Linux and
-  Visual Studio on Windows; the supported platforms are these three.
+  Soundor cache (an installed `engine()` builds only in mode `source`).
+  Native builds (the engine, the adapter, the VST3 host) use Ninja on every
+  platform unless `CMAKE_GENERATOR` names another; on Windows in MSVC's
+  environment, which `@soundor/native-toolchain` sets up from `vcvars64.bat`
+  (CMake run by hand: a developer prompt, or
+  `node native-toolchain/src/cli.ts run cmake ...`; CI never exports it into
+  a job, as Git Bash's `link.exe` would shadow MSVC's). The supported
+  platforms are these three.
 - macOS signing comes from `ctx.signing` (`SOUNDOR_MACOS_SIGNING_IDENTITY`,
   then `signing.macos.identity`, then ad-hoc) and is always the last build
   step; nothing may write into a bundle after it.

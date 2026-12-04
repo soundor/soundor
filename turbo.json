@@ -122,9 +122,26 @@
       "env": ["CLANG_FORMAT"]
     },
     "lint:native": {
-      "env": ["CC", "CXX", "CFLAGS", "CXXFLAGS", "LDFLAGS", "CMAKE_GENERATOR"],
+      "env": [
+        "CC",
+        "CXX",
+        "CFLAGS",
+        "CXXFLAGS",
+        "LDFLAGS",
+        "CMAKE_GENERATOR",
+        "SOUNDOR_MSVC_VERSION"
+      ],
       "passThroughEnv": [
         "CI",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "ComSpec",
+        "VCToolsInstallDir",
+        "VCToolsVersion",
+        "VSCMD_ARG_TGT_ARCH",
+        "INCLUDE",
+        "LIB",
+        "LIBPATH",
         "SOUNDOR_CACHE",
         "CMAKE_C_COMPILER_LAUNCHER",
         "CMAKE_CXX_COMPILER_LAUNCHER",
@@ -134,9 +151,26 @@
       ]
     },
     "test:native": {
-      "env": ["CC", "CXX", "CFLAGS", "CXXFLAGS", "LDFLAGS", "CMAKE_GENERATOR"],
+      "env": [
+        "CC",
+        "CXX",
+        "CFLAGS",
+        "CXXFLAGS",
+        "LDFLAGS",
+        "CMAKE_GENERATOR",
+        "SOUNDOR_MSVC_VERSION"
+      ],
       "passThroughEnv": [
         "CI",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "ComSpec",
+        "VCToolsInstallDir",
+        "VCToolsVersion",
+        "VSCMD_ARG_TGT_ARCH",
+        "INCLUDE",
+        "LIB",
+        "LIBPATH",
         "SOUNDOR_CACHE",
         "CMAKE_C_COMPILER_LAUNCHER",
         "CMAKE_CXX_COMPILER_LAUNCHER",

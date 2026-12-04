@@ -174,8 +174,10 @@ last (`codesign`, `ctx.signing`). The Rust library is built for the
 machine's target (`aarch64-apple-darwin` or `x86_64-apple-darwin`); the
 adapter and the engine are universal.
 
-On **Windows**, by MSVC's `link.exe`, found with `vswhere` and its
-`vcvars64.bat` (or the developer prompt's `VCToolsInstallDir` and `LIB`),
+On **Windows**, by MSVC's `link.exe`, found by
+[`@soundor/native-toolchain`](/docs/contribute/native-toolchain) (`vswhere`
+and its `vcvars64.bat`, or the developer prompt's `VCToolsInstallDir` and
+`LIB`),
 from a response file: `/DLL`, `/WHOLEARCHIVE:` the adapter, whose
 `SMTG_EXPORT_SYMBOL`s (`__declspec(dllexport)`) are the only exports. The
 system libraries are listed in `link.ts` (WinHTTP, UI Automation, IMM,
@@ -183,8 +185,9 @@ DirectWrite and the rest of `SoundorPlatformLibraries.cmake`'s).
 Everything links the static C runtime: the adapter and the engine's `-static`
 archives (`/MT`, `/MTd`), Rust with `+crt-static`; Rust's standard library
 names the release runtime in Debug builds too, so they drop it
-(`/NODEFAULTLIB`). CI compiles the adapter with the MSVC toolset Release pins
-(`v143`, 14.44), so authors' later `link.exe` read it.
+(`/NODEFAULTLIB`). CI compiles the adapter, with Ninja, with the MSVC toolset
+`engine/cmake/toolchain.json` pins (`v143`, 14.44), so authors' later `link.exe`
+read it.
 
 ### The adapter and the engine
 

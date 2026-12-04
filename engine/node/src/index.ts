@@ -19,8 +19,8 @@
  *                       when there is none, or the sources differ from it
  *   source              always a local build: of a source checkout, or
  *                       (native targets) of an installed package's sources,
- *                       into the cache (CMake with Ninja and Clang, or on
- *                       Windows Visual Studio)
+ *                       into the cache (CMake with Ninja, and Clang or on
+ *                       Windows MSVC)
  *
  * A network, registry or integrity failure is an error: never taken for
  * "unpublished", never a reason to build instead. For the web target,
@@ -68,7 +68,6 @@ import {
   type EngineLicense,
 } from './web.ts';
 
-export { compilerEnvironment } from './native.ts';
 export type { EngineErrorCode } from './errors.ts';
 export type { EngineLicense } from './web.ts';
 export type { EngineTarget, NativeTarget, NativeVariant } from './targets.ts';
@@ -485,7 +484,7 @@ async function native(
           return run.context.buildNative(variant, directory);
         const context = { env: run.env, log: run.log };
         return directory
-          ? buildInstalledNative(run.root, target, variant, directory, context)
+          ? buildInstalledNative(run.root, variant, directory, context)
           : buildNative(run.root, variant, context);
       },
       {

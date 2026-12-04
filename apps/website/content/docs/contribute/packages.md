@@ -7,9 +7,9 @@ description: 'Every package in the repository, what it is responsible for, and h
 
 The repository is a pnpm workspace: published packages under `packages/`,
 the runtimes under `runtimes/`, the engine under `engine/`, standalone hosts under `hosts/`
-(the VST3 host), private shared configs under
-`configs/`, the examples under `examples/` and the website under
-`apps/website`.
+(the VST3 host), the private native toolchain under `native-toolchain/`,
+private shared configs under `configs/`, the examples under `examples/` and
+the website under `apps/website`.
 
 ## Where the code is
 
@@ -100,6 +100,11 @@ The VST3 runtime depends on an exact engine version, and lowers the UI
 bundle with that engine's JavaScript module-lowering tool; its
 prebuilt adapter is compiled against that engine's archive. Neither the engine nor core
 depends on the other.
+
+`@soundor/native-toolchain` finds the compilers native builds use. It is
+private: the engine, the VST3 runtime and the VST3 host take it as a
+development dependency and inline it, so no published package depends on it
+([Native toolchain](/docs/contribute/native-toolchain)).
 
 ## Invariants and tests
 

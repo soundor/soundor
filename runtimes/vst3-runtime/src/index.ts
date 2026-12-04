@@ -12,14 +12,11 @@
 
 import { existsSync } from 'node:fs';
 import { readFile, mkdir, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import {
-  compilerEnvironment,
-  engine,
-  type NativeEngineArtifact,
-} from '@soundor/engine';
+import { engine, type NativeEngineArtifact } from '@soundor/engine';
+import { compilerEnvironment, getVariable } from '@soundor/native-toolchain';
 import {
   defineRuntime,
   describeController,
@@ -704,6 +701,30 @@ async function vst3Dev(
 }
 
 /**
+ * Source mode on Windows: ninja.exe on the PATH builds run with (MSVC's,
+ * where Visual Studio's "C++ CMake tools for Windows" put their own).
+ */
+function windowsNinjaCheck(
+  env: NodeJS.ProcessEnv,
+  exists: (path: string) => boolean,
+): DoctorReport['checks'][number] {
+  const found = (getVariable(env, 'PATH') ?? '')
+    .split(';')
+    .filter((directory) => directory.length > 0)
+    .map((directory) => win32.join(directory, 'ninja.exe'))
+    .find((path) => exists(path));
+  return found !== undefined
+    ? { label: 'Ninja (source mode)', status: 'ok', detail: found }
+    : {
+        label: 'Ninja (source mode)',
+        status: 'fail',
+        detail: 'ninja.exe is not on the PATH, nor in Visual Studio',
+        suggestion:
+          'Add "C++ CMake tools for Windows" to "Desktop development with C++" in the Visual Studio Installer (it includes Ninja), or install Ninja: winget install Ninja-build.Ninja',
+      };
+}
+
+/**
  * Source mode on Linux: the C and C++ compilers CMake will use (CC and CXX,
  * else clang and clang++) are Clang, the only one the engine and the adapter
  * build with.
@@ -773,9 +794,12 @@ export async function vst3Doctor(
         : { label, status: 'fail', detail: result.error, suggestion },
     );
   }
+  // Windows: MSVC's environment, whose PATH has Visual Studio's Ninja.
+  let msvcEnv: NodeJS.ProcessEnv | undefined;
   if (target === 'windows-x64') {
     try {
       const msvc = (deps.msvc ?? findMsvcLinker)();
+      msvcEnv = msvc.env;
       checks.push({
         label: 'Linker (MSVC link.exe)',
         status: 'ok',
@@ -897,6 +921,13 @@ export async function vst3Doctor(
           : { label, status: 'fail', detail: result.error, suggestion },
       );
     }
+    if (target === 'windows-x64')
+      checks.push(
+        windowsNinjaCheck(
+          msvcEnv ?? deps.env ?? process.env,
+          deps.exists ?? existsSync,
+        ),
+      );
     if (target === 'linux-x64') checks.push(clangCheck(probe, deps.env));
   } else if (target !== undefined) {
     let manifest: ReturnType<typeof adapterManifest>;

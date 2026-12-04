@@ -229,8 +229,6 @@ jobs:
       engine-release: ${{ needs.select.outputs.engine == 'true' && needs.engine.outputs.action == 'reuse' && needs.engine.outputs.tag || '' }}
       build-host: ${{ needs.select.outputs.host == 'true' }}
       keep-adapter: true
-      # An author on Visual Studio 2022 links the Windows adapter.
-      msvc-toolset: v143,version=14.44
 
   # ── Publish ────────────────────────────────────────────────────────────
   # Every job above, for what this release publishes, has passed.
