@@ -118,6 +118,19 @@ test('identity preserves exact bytes for binary inputs', () => {
   assert.notEqual(engineInputs(root).fingerprint, before);
 });
 
+test('toolchain settings have the same identity with LF or CRLF', () => {
+  const root = fixture();
+  const path = join(root, 'cmake/toolchain.json');
+  const settings =
+    '{\n  "msvc": { "toolset": "v143", "version": "14.44" }\n}\n';
+  write(path, settings);
+  const before = engineInputs(root).fingerprint;
+  write(path, settings.replaceAll('\n', '\r\n'));
+  assert.equal(engineInputs(root).fingerprint, before);
+  write(path, settings.replace('14.44', '14.45'));
+  assert.notEqual(engineInputs(root).fingerprint, before);
+});
+
 test('installed lowering dependencies contribute their transitive versions', () => {
   const root = fixture();
   write(
