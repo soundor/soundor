@@ -244,10 +244,12 @@ fingerprint and protocol version.
   is keyed by SHA-256, and shared by CMake and `engine()`. An archive is used
   only after it matched; a corrupt or interrupted one is downloaded again, and
   a damaged extraction is extracted again. Extractions appear whole (renamed
-  into place) and parallel builds wait for each other. A download, checksum or
-  manifest failure is an error: it is never taken for an unpublished version,
-  and never makes anything build from source instead. Verified copies are
-  reused offline.
+  into place) and parallel builds wait for each other. `engine()` sends a
+  download that fails on the network (a dropped connection, say) up to three
+  times, each on a new connection; an HTTP error is not retried. A download,
+  checksum or manifest failure is an error: it is never taken for an
+  unpublished version, and never makes anything build from source instead.
+  Verified copies are reused offline.
 - Published releases are immutable, and a published npm version keeps the
   manifest it shipped with. A defective release is never edited. Before its
   engine version is on npm, a rebuild of the same commit under the next
