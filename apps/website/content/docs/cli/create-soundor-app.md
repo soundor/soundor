@@ -33,6 +33,29 @@ one. With the VST3 runtime, the project has `@soundor/vst3-host` as a
 devDependency, the runtime's peer, which [`soundor dev`](/docs/cli/dev#what-soundor-dev-vst3-opens)
 opens the plugin in.
 
+## Options
+
+Each question has a flag, so the scaffolder runs without a terminal: in CI,
+scripts, Docker builds or a coding agent.
+
+| Option                  | Answers                                                                                                                                                                      |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<name>`                | The project's directory and package name; `.` scaffolds into the current directory.                                                                                          |
+| `--runtime <vst3\|web>` | The runtimes. Repeat it (`--runtime vst3 --runtime web`) or separate them with commas (`--runtime vst3,web`).                                                                |
+| `--pm <pnpm\|npm>`      | The package manager, instead of the one the scaffolder was started with.                                                                                                     |
+| `-y`, `--yes`           | Uses the defaults for whatever no flag gives: VST3, then the package manager it was started with (npm when that is neither), and clears a non-empty current directory (`.`). |
+
+```sh
+npm create soundor-app@latest my-plugin -- --runtime vst3,web --pm npm
+pnpm create soundor-app my-plugin --runtime vst3 --yes
+```
+
+npm passes options to the scaffolder only after `--`. When stdin is not a
+terminal, or `CI` is set, the scaffolder asks nothing: an answer that no flag
+(or `--yes`) gives is an error naming the flag, with a non-zero exit, and so
+are a cancelled question and input that ends before every question is
+answered. The project name has no default, even with `--yes`.
+
 ## Dependency versions
 
 The project pins each direct Soundor dependency exactly. The scaffolder first

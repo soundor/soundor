@@ -17,6 +17,7 @@ import {
 } from '@clack/prompts';
 import { defineCommand, runMain } from 'citty';
 
+import { isInteractive, parseRuntimes } from './options';
 import {
   type PackageManager,
   PACKAGE_MANAGERS,
@@ -42,6 +43,12 @@ import {
 } from './scaffold';
 import { TEMPLATE_VERSIONS } from './versions';
 
+/** Reports a failure and exits non-zero. */
+function fail(message: string): never {
+  cancel(message);
+  process.exit(1);
+}
+
 const main = defineCommand({
   meta: {
     name: 'create-soundor-app',
@@ -50,75 +57,126 @@ const main = defineCommand({
   args: {
     name: {
       type: 'positional',
-      description: 'Project name',
+      description: 'Project name (`.` for the current directory)',
       required: false,
     },
+    runtime: {
+      type: 'string',
+      description: `Runtime to target: ${RUNTIMES.join(', ')} (repeat it, or separate them with commas)`,
+      valueHint: RUNTIMES.join('|'),
+    },
+    pm: {
+      type: 'enum',
+      description: 'Package manager to install with',
+      options: [...PACKAGE_MANAGERS],
+    },
+    yes: {
+      type: 'boolean',
+      alias: 'y',
+      description:
+        'Use the defaults for what no flag gives (VST3, the package manager it was started with, else npm) and clear a non-empty current directory',
+    },
   },
-  async run({ args }) {
+  async run({ args, rawArgs }) {
     intro('create-soundor-app');
 
-    // --- Project name ---
-    let projectName = args['name'];
-    if (!projectName) {
-      const answer = await text({ message: 'Project name' });
-      if (isCancel(answer)) {
-        cancel('Cancelled');
-        process.exit(1);
-      }
-      projectName = answer;
+    const interactive = isInteractive(process.stdin.isTTY, process.env);
+    const yes = args.yes === true;
+
+    // A prompt whose input ends (stdin closed or at EOF) never settles, and
+    // Node would exit with 0 once nothing else is pending.
+    const unanswered = () => {
+      cancel('Input ended before every question was answered');
+      process.exitCode = 1;
+    };
+    process.once('beforeExit', unanswered);
+
+    /** Asks, or fails naming the flag when no question can be asked. */
+    async function ask<T>(
+      missing: string,
+      prompt: () => Promise<T>,
+    ): Promise<Exclude<T, symbol>> {
+      if (!interactive) fail(missing);
+      const answer = await prompt();
+      if (isCancel(answer)) fail('Cancelled');
+      return answer as Exclude<T, symbol>;
     }
+
+    let runtimesFlag: Runtime[] | undefined;
+    try {
+      runtimesFlag = parseRuntimes(rawArgs);
+    } catch (error) {
+      fail(error instanceof Error ? error.message : String(error));
+    }
+
+    // --- Project name ---
+    const projectName =
+      args['name'] ||
+      (await ask(
+        'Project name not given: pass it as the first argument (`.` for the current directory)',
+        () => text({ message: 'Project name' }),
+      ));
 
     const target = resolveProjectTarget(projectName, process.cwd());
 
     if (target.isCurrentDirectory) {
       const entries = await readdir(target.targetDir);
-      if (entries.length > 0) {
-        const answer = await confirm({
-          message:
-            'Current directory is not empty. Remove files (keeping package-manager configuration) and continue?',
-          initialValue: false,
-        });
-        if (isCancel(answer) || !answer) {
-          cancel('Cancelled');
-          process.exit(1);
-        }
+      if (entries.length > 0 && !yes) {
+        const answer = await ask(
+          'Current directory is not empty: pass --yes to remove its files (keeping package-manager configuration)',
+          () =>
+            confirm({
+              message:
+                'Current directory is not empty. Remove files (keeping package-manager configuration) and continue?',
+              initialValue: false,
+            }),
+        );
+        if (!answer) fail('Cancelled');
       }
     } else if (existsSync(target.targetDir)) {
-      cancel(`Directory "${projectName}" already exists`);
-      process.exit(1);
+      fail(`Directory "${projectName}" already exists`);
     }
 
     // --- Runtimes ---
-    const selected = await multiselect<Runtime>({
-      message: 'Runtimes',
-      options: RUNTIMES.map((value) => ({
-        value,
-        label: RUNTIME_INFO[value].label,
-        hint: RUNTIME_INFO[value].hint,
-      })),
-      initialValues: ['vst3'],
-      required: true,
-    });
-    if (isCancel(selected)) {
-      cancel('Cancelled');
-      process.exit(1);
+    let runtimes: Runtime[];
+    if (runtimesFlag) runtimes = runtimesFlag;
+    else if (yes) runtimes = ['vst3'];
+    else {
+      const selected = await ask(
+        'Runtimes not given: pass --runtime vst3 and/or --runtime web',
+        () =>
+          multiselect<Runtime>({
+            message: 'Runtimes',
+            options: RUNTIMES.map((value) => ({
+              value,
+              label: RUNTIME_INFO[value].label,
+              hint: RUNTIME_INFO[value].hint,
+            })),
+            initialValues: ['vst3'],
+            required: true,
+          }),
+      );
+      // In the prompt's order, whatever order they were picked in.
+      runtimes = RUNTIMES.filter((r) => selected.includes(r));
     }
-    // In the prompt's order, whatever order they were picked in.
-    const runtimes = RUNTIMES.filter((r) => selected.includes(r));
 
     // --- Package manager ---
-    let pm = detectPackageManager();
-    if (!pm) {
-      const answer = await select<PackageManager>({
-        message: 'Package manager (Soundor supports pnpm and npm)',
-        options: PACKAGE_MANAGERS.map((value) => ({ value, label: value })),
-      });
-      if (isCancel(answer)) {
-        cancel('Cancelled');
-        process.exit(1);
-      }
-      pm = answer;
-    }
+    const pm: PackageManager =
+      args.pm ??
+      detectPackageManager() ??
+      (yes
+        ? 'npm'
+        : await ask(
+            'Package manager not detected: pass --pm pnpm or --pm npm',
+            () =>
+              select<PackageManager>({
+                message: 'Package manager (Soundor supports pnpm and npm)',
+                options: PACKAGE_MANAGERS.map((value) => ({
+                  value,
+                  label: value,
+                })),
+              }),
+          ));
 
     // --- Resolve before changing any destination files ---
     const s = spinner();
@@ -151,8 +209,7 @@ const main = defineCommand({
       });
     } catch (error) {
       s.stop('Dependency resolution failed');
-      cancel(error instanceof Error ? error.message : String(error));
-      process.exit(1);
+      fail(error instanceof Error ? error.message : String(error));
     }
     const changed = Object.entries(resolution.versions)
       .filter(([name, version]) => version !== golden[name])
@@ -200,8 +257,7 @@ const main = defineCommand({
       },
     );
     if (installResult.status !== 0) {
-      cancel('Dependency installation failed');
-      process.exit(1);
+      fail('Dependency installation failed');
     }
     s.stop('Dependencies installed');
 
@@ -214,8 +270,7 @@ const main = defineCommand({
       shell: process.platform === 'win32',
     });
     if (genResult.status !== 0) {
-      cancel('soundor gen failed');
-      process.exit(1);
+      fail('soundor gen failed');
     }
     s.stop('Project generated');
 
@@ -227,6 +282,7 @@ const main = defineCommand({
         : `${runScript(pm, script)}  # ${RUNTIME_INFO[runtimes[index]!].label}`,
     );
     if (!target.isCurrentDirectory) steps.unshift(`cd ${projectName}`);
+    process.off('beforeExit', unanswered);
     outro(`Done! Next steps:\n\n  ${steps.join('\n  ')}`);
   },
 });
