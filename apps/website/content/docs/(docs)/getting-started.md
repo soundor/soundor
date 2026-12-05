@@ -73,8 +73,8 @@ my-plugin/
   src/controls/              the gain card and its slider
   src/ui/theme.ts            colors and the focus ring, shared by the UI
   src/**/__tests__/          the UI's tests, in the simulated runtime
-  e2e/vst3/                  end-to-end tests of the built VST3 plugin
-  e2e/web/                   end-to-end tests of the web build, in Chromium
+  e2e/vst3/                  end-to-end tests of the built VST3 plugin (with --e2e)
+  e2e/web/                   end-to-end tests of the web build, in Chromium (with --e2e)
   vitest.config.ts           Vitest for the UI's tests (pnpm test)
   vitest.vst3.config.ts      Vitest for the VST3 end-to-end tests (pnpm test:vst3)
   playwright.config.ts       Playwright for the web end-to-end tests (pnpm test:web)
@@ -102,8 +102,8 @@ containing both the processor and controller. The `native` API
 between the UI and its host, including in a browser. Soundor owns
 `.soundor/`, which is disposable build output: `gen` rewrites the derived
 files there and never touches yours. The template's `lib/` is a starter crate:
-a gain processor, an empty controller and their tests. Each runtime's
-end-to-end tests come with that runtime only. See [Project lifecycle](/docs/project-lifecycle).
+a gain processor, an empty controller and their tests. End-to-end tests come
+only when chosen (`--e2e`), each runtime's with that runtime. See [Project lifecycle](/docs/project-lifecycle).
 
 If you create the project from scratch or upgrade an existing project, use
 the [UI TypeScript setup](/docs/cli/ui-bundle#typescript), including
@@ -218,7 +218,9 @@ shared Rust native API, and browser limitations.
 
 ## Test and build
 
-The project comes with tests at three levels, each with its script:
+The project comes with tests of its UI and its Rust library. Chosen when
+creating it (`--e2e`, or ticked in the scaffolder's question), it also has
+end-to-end tests of each runtime's build. Each kind has its script:
 
 ```sh
 pnpm test        # the UI's tests: React components in the simulated runtime

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   chosenTests,
+  defaultTests,
   isInteractive,
   offeredTests,
   parseRuntimes,
@@ -80,28 +81,37 @@ describe('offeredTests', () => {
   });
 });
 
+describe('defaultTests', () => {
+  it('are the UI and Rust tests, not the end-to-end ones', () => {
+    expect(defaultTests(['ui', 'rust', 'vst3', 'web'])).toEqual(['ui', 'rust']);
+    expect(defaultTests(['vst3'])).toEqual([]);
+  });
+});
+
 describe('chosenTests', () => {
   const offered = ['ui', 'rust', 'vst3', 'web'] as const;
 
-  it('includes every kind without flags or a question', () => {
-    expect(chosenTests(offered, {})).toEqual(['ui', 'rust', 'vst3', 'web']);
+  it('includes the UI and Rust tests without flags or a question', () => {
+    expect(chosenTests(offered, {})).toEqual(['ui', 'rust']);
+  });
+
+  it('includes the end-to-end tests with --e2e', () => {
+    expect(chosenTests(offered, testFlags({ e2e: true }))).toEqual([
+      'ui',
+      'rust',
+      'vst3',
+      'web',
+    ]);
   });
 
   it('leaves out what a --no- flag does', () => {
-    expect(chosenTests(offered, testFlags({ tests: false }))).toEqual([
-      'rust',
-      'vst3',
-      'web',
-    ]);
+    expect(chosenTests(offered, testFlags({ tests: false }))).toEqual(['rust']);
     expect(chosenTests(offered, testFlags({ rustTests: false }))).toEqual([
       'ui',
-      'vst3',
-      'web',
     ]);
-    expect(chosenTests(offered, testFlags({ e2e: false }))).toEqual([
-      'ui',
-      'rust',
-    ]);
+    expect(
+      chosenTests(offered, testFlags({ tests: false, rustTests: false })),
+    ).toEqual([]);
   });
 
   it('takes the answer for what no flag decides', () => {

@@ -205,6 +205,8 @@ export const TEST_INFO: Readonly<
     {
       label: string;
       hint: string;
+      /** Whether a project gets it unless asked otherwise. */
+      default: boolean;
       /** The runtime whose build it tests, if it tests one. */
       runtime?: Runtime;
       /** Its files and folders, from the project root; some are shared. */
@@ -218,6 +220,7 @@ export const TEST_INFO: Readonly<
 > = {
   ui: {
     label: 'UI tests',
+    default: true,
     hint: 'React components in the simulated runtime: pnpm test',
     // And every `__tests__` folder in src/.
     files: ['vitest.config.ts', 'tsconfig.tests.json'],
@@ -232,6 +235,7 @@ export const TEST_INFO: Readonly<
   },
   rust: {
     label: 'Rust tests',
+    default: true,
     hint: 'the processor and controller in plain Rust: pnpm test:rust',
     files: ['lib/tests'],
     scripts: ['test:rust'],
@@ -239,6 +243,8 @@ export const TEST_INFO: Readonly<
   },
   vst3: {
     label: 'VST3 end-to-end tests',
+    // They build the plugin first, and need a display: asked for, not given.
+    default: false,
     hint: 'the built plugin in the VST3 host: pnpm test:vst3',
     runtime: 'vst3',
     files: ['e2e/vst3', 'vitest.vst3.config.ts', 'tsconfig.e2e.json'],
@@ -248,6 +254,8 @@ export const TEST_INFO: Readonly<
   },
   web: {
     label: 'Web end-to-end tests',
+    // They build the plugin first, and need Chromium installed.
+    default: false,
     hint: 'the web build in Chromium, with Playwright: pnpm test:web',
     runtime: 'web',
     files: [

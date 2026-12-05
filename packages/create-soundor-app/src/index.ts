@@ -19,6 +19,7 @@ import { defineCommand, runMain } from 'citty';
 
 import {
   chosenTests,
+  defaultTests,
   isInteractive,
   offeredTests,
   parseRuntimes,
@@ -91,7 +92,7 @@ const main = defineCommand({
     e2e: {
       type: 'boolean',
       description:
-        'Include the end-to-end tests of every runtime chosen: VST3, web (default; --no-e2e leaves them out)',
+        'Include the end-to-end tests of every runtime chosen: VST3, web (left out by default)',
     },
     yes: {
       type: 'boolean',
@@ -190,8 +191,8 @@ const main = defineCommand({
       e2e: args.e2e,
     });
     const offered = offeredTests(runtimes);
-    // Asked only of a terminal, for the kinds no flag decides: a script that
-    // gives no flag gets them all.
+    // Asked only of a terminal, for the kinds no flag decides, the defaults
+    // ticked: a script that gives no flag gets the defaults.
     const unasked = offered.filter((suite) => flags[suite] === undefined);
     const tests =
       unasked.length === 0 || yes || !interactive
@@ -207,7 +208,7 @@ const main = defineCommand({
                   label: TEST_INFO[value].label,
                   hint: TEST_INFO[value].hint,
                 })),
-                initialValues: unasked,
+                initialValues: defaultTests(unasked),
                 required: false,
               }),
             ),

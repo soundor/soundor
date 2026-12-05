@@ -86,14 +86,19 @@ export function offeredTests(runtimes: readonly Runtime[]): TestSuite[] {
   });
 }
 
+/** Of `offered`, the kinds a project gets unless asked otherwise. */
+export function defaultTests(offered: readonly TestSuite[]): TestSuite[] {
+  return offered.filter((suite) => TEST_INFO[suite].default);
+}
+
 /**
  * The tests the project gets: what the flags say, and for the others the
- * answer to the question, or all of them when nothing was asked.
+ * answer to the question, or the defaults when nothing was asked.
  */
 export function chosenTests(
   offered: readonly TestSuite[],
   flags: TestFlags,
-  selected: readonly TestSuite[] = offered,
+  selected: readonly TestSuite[] = defaultTests(offered),
 ): TestSuite[] {
   return offered.filter((suite) => flags[suite] ?? selected.includes(suite));
 }
