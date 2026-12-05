@@ -289,6 +289,9 @@ mkdir -p ~/.vst3 && ln -sfn "$PWD/.soundor/dist/vst3/Acme Reverb.vst3" ~/.vst3/
   transport, including loop bounds and SMPTE timecode when reported.
 - **Clipboard.** Text fields and `soundor:ui` share the system clipboard
   with other applications (on Linux, under X11 and XWayland).
+- **Web pages.** [`openURL()`](/docs/api/host#openurl) and
+  [`Link`](/docs/primitives/link) open the user's default browser, in
+  response to a press or a key.
 - **The editor.** A child of the host's view (an X11 window on Linux, an
   NSView on macOS, an HWND on Windows), in which the engine runs your UI:
   GPU composition where there is a GPU (through

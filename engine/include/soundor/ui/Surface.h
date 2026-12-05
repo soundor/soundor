@@ -9,6 +9,7 @@
 #include <soundor/ui/Svg.h>
 #include <soundor/ui/Text.h>
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -647,6 +648,17 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::ui
         bool accessibilityAction(NodeId target, std::string action,
                                  std::variant<std::monostate, double, std::string> value = {});
 
+        // User activation, as browsers' transient activation: input the user
+        // gives (a pointer pressed or released, a key pressed other than
+        // Escape or a lone modifier, an accessibility action other than focus
+        // and blur) activates the view for userActivationMilliseconds, from
+        // before its listeners run. What only the user may start (soundor:host's
+        // openURL()) consumes it: whether the view was active, which it is
+        // not from then on, until more input.
+        bool consumeUserActivation() noexcept;
+        [[nodiscard]] bool hasUserActivation() const noexcept;
+        static constexpr std::chrono::milliseconds userActivationDuration { 5000 };
+
         // Moves focus to `id` (focusable and connected) or nowhere (noNode),
         // dispatching blur and focus, and a focus-visible change to each
         // whose focusVisible() changes.
@@ -804,6 +816,9 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::ui
             double started = 0;
         };
         std::vector<SmoothScroll> smoothScrolls;
+        // When input last activated the view (consumeUserActivation()).
+        std::optional<std::chrono::steady_clock::time_point> activated;
+        void activate() noexcept { activated = std::chrono::steady_clock::now(); }
         NodeId focusedNode = noNode;
         // Whether the focused node shows its focus, and whether the last
         // input was the keyboard's (or assistive technology's) rather than a

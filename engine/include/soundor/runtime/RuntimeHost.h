@@ -56,6 +56,9 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE
             std::shared_ptr<platform::HttpClient> http;
             // Backs `soundor:host`. Optional.
             std::shared_ptr<platform::HostInfo> hostInfo;
+            // Backs soundor:host's openURL() (platform::systemUrlOpener()).
+            // Without it, openURL() rejects.
+            std::shared_ptr<platform::UrlOpener> urlOpener;
             // The plugin's private data directory, for `soundor:storage` and
             // `soundor:fs`. Empty: both reject every operation.
             std::filesystem::path dataDirectory;

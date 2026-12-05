@@ -155,6 +155,32 @@ completes with `"aborted"`; destroying a client completes what is left the
 same way. `tests/platform/HttpClientTests.cpp` runs each against a real
 server on localhost.
 
+## Opening URLs and user activation
+
+`platform::systemUrlOpener()` (`include/soundor/platform/Platform.h`) is the
+`UrlOpener` the VST3 runtime gives `soundor:host`'s `openURL()`
+(`RuntimeHost::Options::urlOpener`; without one, `openURL()` rejects with a
+`NotSupportedError`). It refuses any scheme but `http:`, `https:` and
+`mailto:`, and hands the URL to the system on a thread of the module's
+(`soundor-open`, ended by `releaseModuleResources()`), one call at a time,
+never on the UI thread:
+
+| Platform | Call                                                                                                                       |
+| -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| macOS    | `NSWorkspace openURL:` (`src/platform/apple/OpenUrl.mm`); iOS, whose plugins are app extensions, refuses                   |
+| Windows  | `ShellExecuteW` with the `open` verb, COM apartment-threaded without OLE1 DDE on that thread (`src/platform/windows/`)     |
+| Linux    | GIO's `g_app_info_launch_default_for_uri`: the scheme's default handler, the XDG desktop portal's OpenURI inside a sandbox |
+
+`openURL()` needs user activation, as browsers' transient activation:
+`ui::Surface` records input the user gives (a pointer pressed or released, a
+key pressed other than Escape or a lone modifier, an accessibility action
+other than focus and blur) before its listeners run, and
+`consumeUserActivation()` takes it if it is at most
+`userActivationDuration` (5 seconds) old. `host.js` checks the URL first (an
+absolute `http:`, `https:` or `mailto:` URL, through `URL`), so a refused
+URL leaves the activation; the web runtime and the simulated runtime make
+the same checks with the same messages.
+
 ## Layout
 
 ```text
@@ -165,8 +191,9 @@ engine/
     js/                   Runtime, Context, Value, Error, ModuleLoader, Promise
     parameters/           the parameter Host interface backends implement
     json/                 soundor::json: strict JSON, numbers as written, member order
-    platform/             HttpClient and HostInfo, the services backends provide;
-                          systemHttpClient(), the system's HTTP stack
+    platform/             HttpClient, UrlOpener and HostInfo, the services
+                          backends provide; systemHttpClient() and
+                          systemUrlOpener(), the system's
     render/               frames, layers, damage regions and the Compositor
                           interface (no Skia or GPU types)
     runtime/              RuntimeHost: one plugin view's JavaScript world

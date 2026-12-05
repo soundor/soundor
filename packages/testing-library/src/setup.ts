@@ -62,6 +62,13 @@ export const testHost = {
   set(state: Partial<HostSnapshot>): void {
     getTestRuntime().setHost(state);
   },
+  /**
+   * The URLs openURL() (soundor:host) opened, in order, as it normalized
+   * them; nothing is opened in tests.
+   */
+  openedURLs(): readonly string[] {
+    return [...getTestRuntime().openedURLs];
+  },
 };
 
 /**

@@ -366,7 +366,7 @@ function virtualModule(
   if (name === 'host')
     return (
       header +
-      `export let plugin, environment;\nsubscribeTestRuntime(runtime => { plugin = runtime.plugin; environment = runtime.environment; });\nexport const getHostState = () => getTestRuntime().snapshot();\nexport const subscribeHostState = listener => getTestRuntime().subscribe(listener);`
+      `export let plugin, environment;\nsubscribeTestRuntime(runtime => { plugin = runtime.plugin; environment = runtime.environment; });\nexport const getHostState = () => getTestRuntime().snapshot();\nexport const subscribeHostState = listener => getTestRuntime().subscribe(listener);\nexport const openURL = url => getTestRuntime().openURL(url);`
     );
   if (name === 'storage')
     return (

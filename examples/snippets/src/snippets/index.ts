@@ -12,6 +12,7 @@ import Gain from './gain';
 import History from './history';
 import Image from './image';
 import SvgImage from './image-svg';
+import Link from './link';
 import Modal from './modal';
 import Parameters from './parameters';
 import PointerLock from './pointer-lock';
@@ -37,6 +38,7 @@ export const snippets: Readonly<Record<string, ComponentType>> = {
   history: History,
   image: Image,
   'image-svg': SvgImage,
+  link: Link,
   svg: Svg,
   modal: Modal,
   parameters: Parameters,

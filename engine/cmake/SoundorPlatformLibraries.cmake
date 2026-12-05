@@ -13,7 +13,7 @@ elseif(APPLE)
 elseif(WIN32)
   # crypto.getRandomValues, native UI Automation, per-HWND subclassing and
   # fetch() (WinHTTP).
-  set(SOUNDOR_RUNTIME_SYSTEM_LIBRARIES bcrypt winhttp uiautomationcore ole32 oleaut32 user32 comctl32 imm32 Threads::Threads)
+  set(SOUNDOR_RUNTIME_SYSTEM_LIBRARIES bcrypt winhttp uiautomationcore ole32 oleaut32 shell32 user32 comctl32 imm32 Threads::Threads)
 else()
   set(SOUNDOR_RUNTIME_SYSTEM_LIBRARIES Threads::Threads)
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

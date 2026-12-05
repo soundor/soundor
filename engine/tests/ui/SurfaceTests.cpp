@@ -1729,3 +1729,52 @@ TEST_CASE("a scroll view let go of mid-drag forgets it")
     CHECK(f.node().scrollOffset().y == 0);
     CHECK_FALSE(f.node().scrollbarPressed(true));
 }
+
+TEST_SUITE("ui::Surface user activation")
+{
+    TEST_CASE("presses, releases, keys and accessibility actions activate the view, once")
+    {
+        Surface surface;
+        surface.setSize({ 100, 100 });
+        surface.layout();
+        CHECK_FALSE(surface.hasUserActivation());
+        CHECK_FALSE(surface.consumeUserActivation());
+
+        PointerInput press { .phase = PointerInput::Phase::Down, .position = { 10, 10 }, .button = 0, .buttons = 1 };
+        surface.pointer(press);
+        CHECK(surface.hasUserActivation());
+        CHECK(surface.consumeUserActivation());
+        CHECK_FALSE(surface.consumeUserActivation());
+
+        PointerInput release = press;
+        release.phase = PointerInput::Phase::Up;
+        release.buttons = 0;
+        surface.pointer(release);
+        CHECK(surface.consumeUserActivation());
+
+        surface.key(KeyInput { .key = "Enter" });
+        CHECK(surface.consumeUserActivation());
+
+        const NodeId node = surface.createNode(NodeType::View);
+        surface.insertChild(surface.root().id(), node);
+        CHECK_FALSE(surface.accessibilityAction(node, "activate"));
+        CHECK(surface.consumeUserActivation());
+    }
+
+    TEST_CASE("moves, Escape, lone modifiers, focus and blur do not")
+    {
+        Surface surface;
+        surface.setSize({ 100, 100 });
+        surface.layout();
+        surface.pointer(PointerInput { .phase = PointerInput::Phase::Move, .position = { 10, 10 } });
+        surface.key(KeyInput { .key = "Escape" });
+        surface.key(KeyInput { .key = "Shift" });
+        surface.key(KeyInput { .down = false, .key = "a" });
+        const NodeId node = surface.createNode(NodeType::View);
+        surface.setFocusable(node, true);
+        surface.insertChild(surface.root().id(), node);
+        surface.accessibilityAction(node, "focus");
+        surface.accessibilityAction(node, "blur");
+        CHECK_FALSE(surface.hasUserActivation());
+    }
+}

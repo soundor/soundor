@@ -1,6 +1,7 @@
 // soundor:host — what the plugin knows about its host: the plugin's identity,
 // the audio setup, and the transport. Snapshots are plain, immutable data read
-// on the UI thread; nothing here touches the audio thread.
+// on the UI thread; nothing here touches the audio thread. And openURL(), which
+// asks the system to open a web page outside the plugin.
 
 import {
   hostSnapshot,
@@ -9,6 +10,7 @@ import {
   pluginVersion,
   hostEnvironment,
   setHostListener,
+  openURL as openSystemURL,
 } from 'soundor:internal/platform';
 import { reportError } from 'soundor:internal/web/console';
 
@@ -69,3 +71,45 @@ setHostListener((next) => {
     }
   }
 });
+
+/** The schemes openURL() opens: web pages, and mail. */
+const OPENABLE = ['http:', 'https:', 'mailto:'];
+
+function describe(value) {
+  return value === null ? 'null' : typeof value;
+}
+
+/** `url` as an absolute URL openURL() may open, or a TypeError. */
+function openable(url) {
+  if (typeof url !== 'string' && !(url instanceof URL))
+    throw new TypeError(
+      `openURL(): expected a string or a URL, got ${describe(url)}`,
+    );
+  let parsed;
+  try {
+    parsed = new URL(String(url));
+  } catch {
+    throw new TypeError(`openURL(): "${String(url)}" is not a valid URL`);
+  }
+  if (!OPENABLE.includes(parsed.protocol))
+    throw new TypeError(
+      `openURL(): only http:, https: and mailto: URLs can be opened, not ${parsed.protocol}`,
+    );
+  return parsed.href;
+}
+
+/**
+ * Opens `url` outside the plugin, in the user's default browser (or mail
+ * client, for mailto:). Only in response to user input: a press, a key or an
+ * accessibility action, in the last few seconds. Resolves once the system
+ * took the URL; rejects with a TypeError for anything but an absolute http:,
+ * https: or mailto: URL, a NotAllowedError without user input, and an Error
+ * when the system could not open it.
+ */
+export function openURL(url) {
+  try {
+    return openSystemURL(openable(url));
+  } catch (error) {
+    return Promise.reject(error);
+  }
+}

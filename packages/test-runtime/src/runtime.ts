@@ -149,6 +149,10 @@ export class TestRuntime {
   /** The size the simulated host is about to give, if any. */
   private pendingEditorSize: { width: number; height: number } | null = null;
   private clipboardText = '';
+  /** When input last activated the view, in virtual time (openURL()). */
+  private activatedAt: number | null = null;
+  /** The URLs openURL() opened, in order. */
+  readonly openedURLs: string[] = [];
   private cleanups = new Set<() => void>();
   private committed = new WeakMap<TestNode, string>();
   readonly pointer = createPointerState();
@@ -465,6 +469,12 @@ export class TestRuntime {
   }
   pressKey(key: string, init: Record<string, unknown> = {}) {
     this.keys.add(key);
+    // A key activates the view as in browsers: not Escape, nor a modifier.
+    if (
+      key !== 'Escape' &&
+      !['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock'].includes(key)
+    )
+      this.activate();
     // Using the keyboard shows focus: not a shortcut, nor a modifier alone.
     if (
       !init['ctrlKey'] &&
@@ -559,7 +569,11 @@ export class TestRuntime {
   ) {
     this.assertNode(node);
     // Assistive technology moves focus as the keyboard does: shown.
-    if (type === 'accessibilityaction') this.keyboardModality = true;
+    if (type === 'accessibilityaction') {
+      this.keyboardModality = true;
+      const action = init['actionName'];
+      if (action !== 'focus' && action !== 'blur') this.activate();
+    }
     // Scrolling moves content under a held pointer: no long press in it.
     if (type === 'scroll')
       for (const pointer of this.pointers.values())
@@ -640,6 +654,7 @@ export class TestRuntime {
       return this.fire(target, 'pointermove', { ...pointerInit, button });
     // Focus a press moves is not shown.
     this.keyboardModality = false;
+    this.activate();
     const event = this.emit(
       target,
       'pointerdown',
@@ -739,6 +754,7 @@ export class TestRuntime {
       return this.fire(down ?? node, 'pointermove', { ...pointerInit, button });
     let event: TestEvent;
     let stillPressed = false;
+    this.activate();
     try {
       const target = down ?? node;
       event = this.emit(
@@ -1434,6 +1450,32 @@ export class TestRuntime {
       );
     if (message !== '') this.announcements.push({ message, priority });
   }
+  private activate() {
+    this.activatedAt = this.clock.now;
+  }
+  /**
+   * soundor:host's openURL(): checks the URL and the user activation as the
+   * runtimes do, and records the URL instead of opening it.
+   */
+  openURL(url: unknown): Promise<void> {
+    try {
+      this.assertActive();
+      const href = openableURL(url);
+      const active =
+        this.activatedAt !== null &&
+        this.clock.now - this.activatedAt <= USER_ACTIVATION_MILLISECONDS;
+      this.activatedAt = null;
+      if (!active)
+        throw new DOMException(
+          'openURL(): only in response to user input (a press, a key or an accessibility action)',
+          'NotAllowedError',
+        );
+      this.openedURLs.push(href);
+      return Promise.resolve();
+    } catch (error) {
+      return Promise.reject(error as Error);
+    }
+  }
   readonly clipboard = {
     readText: async () => {
       this.assertActive();
@@ -1480,11 +1522,35 @@ export class TestRuntime {
     this.pointer.locked = null;
     this.pointers.clear();
     this.keys.clear();
+    this.activatedAt = null;
+    this.openedURLs.length = 0;
     this.disposed = true;
   }
 }
 export function createTestRuntime(options: RuntimeOptions = {}) {
   return new TestRuntime(options);
+}
+
+/** How long input lets openURL() open a page, as browsers' transient activation. */
+const USER_ACTIVATION_MILLISECONDS = 5000;
+
+/** `url` as an absolute URL openURL() may open, or a TypeError. */
+function openableURL(url: unknown): string {
+  if (typeof url !== 'string' && !(url instanceof URL))
+    throw new TypeError(
+      `openURL(): expected a string or a URL, got ${url === null ? 'null' : typeof url}`,
+    );
+  let parsed: URL;
+  try {
+    parsed = new URL(String(url));
+  } catch {
+    throw new TypeError(`openURL(): "${String(url)}" is not a valid URL`);
+  }
+  if (!['http:', 'https:', 'mailto:'].includes(parsed.protocol))
+    throw new TypeError(
+      `openURL(): only http:, https: and mailto: URLs can be opened, not ${parsed.protocol}`,
+    );
+  return parsed.href;
 }
 
 /**

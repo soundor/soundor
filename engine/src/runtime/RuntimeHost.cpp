@@ -48,15 +48,19 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE
         if (options.animationClock)
             uiSurface->animations().setClock(std::move(options.animationClock));
         uiSurface->animations().setReducedMotion(options.reducedMotion);
-        web::install(*jsContext, web::Services {
-                                     std::move(options.http),
-                                     std::move(options.dataDirectory),
-                                     std::move(options.hostInfo),
-                                     std::move(options.pluginId),
-                                     std::move(options.pluginName),
-                                     std::move(options.pluginVersion),
-                                     std::move(options.environment),
-                                 });
+        web::install(*jsContext,
+                     web::Services {
+                         std::move(options.http),
+                         std::move(options.dataDirectory),
+                         std::move(options.hostInfo),
+                         std::move(options.pluginId),
+                         std::move(options.pluginName),
+                         std::move(options.pluginVersion),
+                         std::move(options.environment),
+                         std::move(options.urlOpener),
+                         // The surface outlives the context.
+                         [surface = uiSurface.get()] { return surface->consumeUserActivation(); },
+                     });
         if (options.parameters != nullptr)
             parameters::install(*jsContext, std::move(options.parameters));
         if (renderer->setGpuDevice(options.gpuDevice) && options.runtime.log)

@@ -1335,3 +1335,41 @@ it('owns immutable host metadata and isolates environment between runtimes', () 
   first.dispose();
   second.dispose();
 });
+
+describe('openURL', () => {
+  it('records URLs opened in response to input, as the runtimes check them', async () => {
+    const runtime = createTestRuntime();
+    const node = runtime.create('view');
+    runtime.root.appendChild(node);
+    await expect(runtime.openURL('https://soundor.dev')).rejects.toMatchObject({
+      name: 'NotAllowedError',
+    });
+    runtime.pressKey('Escape');
+    runtime.pressKey('Shift');
+    await expect(runtime.openURL('https://soundor.dev')).rejects.toMatchObject({
+      name: 'NotAllowedError',
+    });
+    runtime.pointerDown(node);
+    await expect(runtime.openURL('ftp://example.com')).rejects.toThrow(
+      'openURL(): only http:, https: and mailto: URLs can be opened, not ftp:',
+    );
+    // A refused URL leaves the activation; an opened one consumes it.
+    await runtime.openURL(new URL('HTTPS://Soundor.dev/a b'));
+    await expect(runtime.openURL('https://soundor.dev')).rejects.toMatchObject({
+      name: 'NotAllowedError',
+    });
+    runtime.pressKey('Enter');
+    runtime.advanceTime(5000);
+    await runtime.openURL('mailto:hello@example.com');
+    runtime.pointerUp(node);
+    runtime.advanceTime(5001);
+    await expect(runtime.openURL('https://soundor.dev')).rejects.toMatchObject({
+      name: 'NotAllowedError',
+    });
+    expect(runtime.openedURLs).toEqual([
+      'https://soundor.dev/a%20b',
+      'mailto:hello@example.com',
+    ]);
+    runtime.dispose();
+  });
+});
