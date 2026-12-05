@@ -77,27 +77,34 @@ describe('webRuntime', () => {
 });
 
 describe('webGen', () => {
-  it("resolves the config's editor into the manifest as the VST3 runtime does", async () => {
-    const config = {
-      ...testConfig,
-      editor: { width: 1000, height: 640, resizable: true },
-    } as unknown as ResolvedSoundorConfig;
-    const ctx = makeCtx(await tempProject());
-    await webGen(config, ctx);
-    expect(JSON.parse(ctx.codegen.files()[0]!.contents).editor).toEqual({
-      width: 1000,
-      height: 640,
-      minWidth: 1000,
-      minHeight: 640,
-      // Unbounded: Infinity, which JSON writes as null (readManifest).
-      maxWidth: null,
-      maxHeight: null,
-      resizable: true,
-      resize: 'layout',
-      fit: 'contain',
-      keepAspectRatio: false,
-    });
-  });
+  it.each([
+    { resize: undefined, expected: 'scale', keepAspectRatio: true },
+    { resize: 'layout', expected: 'layout', keepAspectRatio: false },
+  ])(
+    'emits $expected resizing in the web manifest',
+    async ({ resize, expected, keepAspectRatio }) => {
+      const config = resolveConfig({
+        plugin: testConfig.plugin,
+        runtimes: [],
+        editor: { width: 1000, height: 640, resizable: true, resize },
+      });
+      const ctx = makeCtx(await tempProject());
+      await webGen(config, ctx);
+      expect(JSON.parse(ctx.codegen.files()[0]!.contents).editor).toEqual({
+        width: 1000,
+        height: 640,
+        minWidth: 1000,
+        minHeight: 640,
+        // Unbounded: Infinity, which JSON writes as null (readManifest).
+        maxWidth: null,
+        maxHeight: null,
+        resizable: true,
+        resize: expected,
+        fit: 'contain',
+        keepAspectRatio,
+      });
+    },
+  );
 
   it('emits the manifest: plugin identity and parameters, in order', async () => {
     const config = resolveConfig({

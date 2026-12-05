@@ -59,7 +59,7 @@ pnpm build:web   # soundor build web: a static site in .soundor/dist/web
 
 Press ▶ to play the host's input (an oscillator, or an audio file of yours)
 and move the fader: the plugin UI sets `gain`, and the processor follows it.
-Its editor is resizable (`editor: { resizable: true }`): drag the handle at
+Its editor opts into reflow (`editor: { resizable: true, resize: 'layout' }`): drag the handle at
 the view's corner and the UI is laid out again at the new size, as in the
 VST3 editor. `App.tsx` reads the size with
 [`useViewSize()`](/docs/hooks/use-view-size): it shows it, and narrower than

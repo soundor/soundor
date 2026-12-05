@@ -31,6 +31,7 @@ export default defineSoundorConfig({
     maxWidth: 1600,
     maxHeight: 1200,
     resizable: true,
+    resize: 'layout',
   },
   // One plugin, two runtimes: the same UI (src/main.tsx) in a VST3 plugin
   // and in the browser.

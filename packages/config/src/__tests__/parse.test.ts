@@ -462,7 +462,7 @@ describe('validateConfig — editor', () => {
     });
   });
 
-  it('lets a resizable editor grow from its size, without limit, by default', () => {
+  it('scales a resizable editor up without limit, keeping its aspect ratio by default', () => {
     expect(
       validateConfig({ ...base, editor: { resizable: true } }).editor,
     ).toEqual({
@@ -473,9 +473,9 @@ describe('validateConfig — editor', () => {
       maxWidth: Infinity,
       maxHeight: Infinity,
       resizable: true,
-      resize: 'layout',
+      resize: 'scale',
       fit: 'contain',
-      keepAspectRatio: false,
+      keepAspectRatio: true,
     });
     // Explicit limits on one axis leave the other's defaults.
     expect(
@@ -519,11 +519,11 @@ describe('validateConfig — editor', () => {
     expect(resolveEditor(resolved)).toEqual(resolved);
   });
 
-  it('gives a scaling editor the same defaults: its size up, unbounded', () => {
+  it('lets an explicit layout editor grow without keeping its aspect ratio', () => {
     expect(
       validateConfig({
         ...base,
-        editor: { width: 901, height: 500, resizable: true, resize: 'scale' },
+        editor: { width: 901, height: 500, resizable: true, resize: 'layout' },
       }).editor,
     ).toEqual({
       width: 901,
@@ -533,9 +533,9 @@ describe('validateConfig — editor', () => {
       maxWidth: Infinity,
       maxHeight: Infinity,
       resizable: true,
-      resize: 'scale',
+      resize: 'layout',
       fit: 'contain',
-      keepAspectRatio: true,
+      keepAspectRatio: false,
     });
     // A fixed editor never scales.
     expect(
@@ -577,37 +577,36 @@ describe('validateConfig — editor', () => {
       expect(
         validateConfig({
           ...base,
-          editor: { resizable: true, resize: 'scale', fit },
+          editor: { resizable: true, fit, keepAspectRatio: true },
         }).editor,
-      ).toMatchObject({ fit, keepAspectRatio: true });
+      ).toMatchObject({ resize: 'scale', fit, keepAspectRatio: true });
       expect(
         validateConfig({
           ...base,
           editor: {
             resizable: true,
-            resize: 'scale',
             fit,
             keepAspectRatio: false,
           },
         }).editor,
-      ).toMatchObject({ fit, keepAspectRatio: false });
+      ).toMatchObject({ resize: 'scale', fit, keepAspectRatio: false });
     }
     // No other editor has a ratio to keep: false is what they resolve to.
     expect(
       validateConfig({
         ...base,
-        editor: { resizable: true, keepAspectRatio: false },
+        editor: { resizable: true, resize: 'layout', keepAspectRatio: false },
       }).editor,
     ).toMatchObject({ resize: 'layout', keepAspectRatio: false });
     for (const editor of [
       { keepAspectRatio: true },
-      { resizable: true, keepAspectRatio: true },
+      { resizable: true, resize: 'layout', keepAspectRatio: true },
       { resize: 'scale', keepAspectRatio: true },
     ]) {
       expect(expectValidation({ ...base, editor }).issues).toContainEqual({
         path: 'editor.keepAspectRatio',
         message:
-          "keepAspectRatio only applies with resizable: true and resize: 'scale'",
+          "keepAspectRatio only applies to resizable editors that scale (not resize: 'layout')",
       });
     }
     expect(
