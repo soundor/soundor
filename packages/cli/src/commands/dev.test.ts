@@ -220,6 +220,9 @@ async function writeConfig(
     browserOrigin?: string;
   } = {},
 ): Promise<void> {
+  // The project's Rust crate: the runtime here only reads its path.
+  await mkdir(join(root, 'lib'), { recursive: true });
+  await writeFile(join(root, 'lib/Cargo.toml'), '# test crate');
   await writeFile(
     join(root, 'soundor.config.ts'),
     `import { defineSoundorConfig } from '@soundor/config';

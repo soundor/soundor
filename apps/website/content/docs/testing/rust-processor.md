@@ -4,8 +4,9 @@ description: 'Test real audio, lifecycle, the C ABI, allocations and parity betw
 ---
 
 The `soundor` SDK includes a pure-Rust test harness. It runs your actual
-processor without a plugin host, a browser, or the rendering engine. `gen` creates a starter crate when `lib/Cargo.toml` is absent, including a
-processor integration test alongside `lib/src/processor.rs`.
+processor without a plugin host, a browser, or the rendering engine. A new
+project's `lib/` comes with a processor integration test alongside
+`lib/src/processor.rs`.
 
 ## Run the crate
 

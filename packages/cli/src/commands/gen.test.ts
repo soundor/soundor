@@ -150,21 +150,12 @@ describe('runGen', () => {
     });
   });
 
-  it('creates a new Rust crate and preserves its edits and layout', async () => {
+  it('writes only under .soundor: never a Rust crate or a toolchain file', async () => {
     await writeConfig(root, 'gain');
     await runGen({ cwd: root });
+    expect(await pathExists(join(root, 'lib'))).toBe(false);
     expect(await pathExists(join(root, 'native'))).toBe(false);
-    const processor = join(root, 'lib/src/processor.rs');
-    const manifest = join(root, 'lib/Cargo.toml');
-    expect(await readFile(processor, 'utf8')).toContain('impl Processor');
-    expect(await readFile(manifest, 'utf8')).toContain('[dependencies]');
-    await writeFile(processor, '// custom processor');
-    await writeFile(manifest, '# custom dependencies');
-    await rm(join(root, 'lib/src/controller.rs'));
-    await runGen({ cwd: root });
-    expect(await readFile(processor, 'utf8')).toBe('// custom processor');
-    expect(await readFile(manifest, 'utf8')).toBe('# custom dependencies');
-    expect(await pathExists(join(root, 'lib/src/controller.rs'))).toBe(false);
+    expect(await pathExists(join(root, 'rust-toolchain.toml'))).toBe(false);
     expect(await pathExists(join(root, 'runtimes'))).toBe(false);
   });
 
@@ -207,21 +198,6 @@ describe('runGen', () => {
         join(root, '.soundor/generated/rust/soundor/src/plugin.rs'),
       ),
     ).toBe(true);
-  });
-
-  it('never creates starter files in check mode', async () => {
-    await writeConfig(root, 'gain');
-    await expect(runGen({ cwd: root, check: true })).rejects.toThrow(
-      /generated/i,
-    );
-    expect(await pathExists(join(root, 'lib'))).toBe(false);
-    expect(await pathExists(join(root, 'rust-toolchain.toml'))).toBe(false);
-    await runGen({ cwd: root });
-    await rm(join(root, 'lib'), { recursive: true });
-    await rm(join(root, 'rust-toolchain.toml'));
-    await runGen({ cwd: root, check: true });
-    expect(await pathExists(join(root, 'lib'))).toBe(false);
-    expect(await pathExists(join(root, 'rust-toolchain.toml'))).toBe(false);
   });
 
   it('is idempotent across repeated generation', async () => {

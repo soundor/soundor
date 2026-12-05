@@ -231,10 +231,14 @@ const main = defineCommand({
       force: false,
       recursive: true,
     });
-    await rename(
-      join(target.targetDir, '_gitignore'),
-      join(target.targetDir, '.gitignore'),
-    );
+    // npm never publishes a file named .gitignore: the template's are
+    // _gitignore.
+    for (const dir of ['', 'lib']) {
+      await rename(
+        join(target.targetDir, dir, '_gitignore'),
+        join(target.targetDir, dir, '.gitignore'),
+      );
+    }
     await applyTokens(target.targetDir, target.packageName, runtimes, {
       ...TEMPLATE_VERSIONS,
       ...resolution.versions,

@@ -11,26 +11,26 @@ user code. Both first-party runtimes keep their hosts inside their packages.
 
 ## Where the code is
 
-`packages/cli/src/commands/gen.ts` orchestrates generation. The CLI's
-`library/scaffold.ts` supplies a starter crate when `lib/Cargo.toml` is absent. Existing
-crates keep their sources, tests, package names and layout unchanged. Core's `paths.ts`, `codegen.ts` and `generate.ts` define the
+`packages/cli/src/commands/gen.ts` orchestrates generation, which writes only
+under `.soundor/`. The starter crate is part of create-soundor-app's template
+(`templates/base/lib/`), never written by the CLI. Core's `paths.ts`, `codegen.ts` and `generate.ts` define the
 output paths, collection and writing of derived files.
 
 ## Ownership
 
-| Location                            | Owner and lifetime                                                 |
-| ----------------------------------- | ------------------------------------------------------------------ |
-| `lib/`, `rust-toolchain.toml`       | User-owned; `gen` creates a crate only when its manifest is absent |
-| `.soundor/generated/`               | Shared declarations and Rust SDK, regenerated from config          |
-| `.soundor/generated/runtimes/<id>/` | Runtime codegen output, `ctx.paths.gen`                            |
-| `.soundor/cache/<id>/`              | Runtime scratch/build data, `ctx.paths.cache`                      |
-| `.soundor/dist/<id>/`               | Runtime build output, `ctx.paths.dist`                             |
-| `.soundor/state/<id>/`              | Persistent runtime state, `ctx.paths.state`                        |
-| `.soundor/ui/`                      | CLI-owned UI bundles and assets                                    |
+| Location                            | Owner and lifetime                                                     |
+| ----------------------------------- | ---------------------------------------------------------------------- |
+| `lib/`, `rust-toolchain.toml`       | User-owned; from create-soundor-app's template, never written by `gen` |
+| `.soundor/generated/`               | Shared declarations and Rust SDK, regenerated from config              |
+| `.soundor/generated/runtimes/<id>/` | Runtime codegen output, `ctx.paths.gen`                                |
+| `.soundor/cache/<id>/`              | Runtime scratch/build data, `ctx.paths.cache`                          |
+| `.soundor/dist/<id>/`               | Runtime build output, `ctx.paths.dist`                                 |
+| `.soundor/state/<id>/`              | Persistent runtime state, `ctx.paths.state`                            |
+| `.soundor/ui/`                      | CLI-owned UI bundles and assets                                        |
 
 Runtime `gen` hooks emit relative paths and contents through `ctx.codegen`.
-The CLI writes them or compares them for `--check`. Check mode never writes,
-including missing Rust starter files. Development and builds run generation
+The CLI writes them or compares them for `--check`. Check mode never writes.
+Development and builds run generation
 automatically. No runtime initialization hook or host scaffolding is needed.
 
 ## Invariants and tests
@@ -46,11 +46,14 @@ runtime's golden descriptor is compiled by its native tests.
 
 ## Changing generators
 
-Put shared plugin code in the runtime package or generated framework. Starter
-files are for code users edit. Document migrations for existing source files;
-changing a starter template only affects newly created crates. Legacy managed-host
+Put shared plugin code in the runtime package or generated framework. The
+template's starter files are for code users edit. Document migrations for
+existing source files; changing the template only affects new projects. The
+template's `lib/` is written against the SDK of the `soundor` versions
+create-soundor-app may install: raise `TEMPLATE_RELEASE_GROUPS`' minimum
+(`src/template-support.ts`) when it needs a newer SDK. Legacy managed-host
 migration checks must continue to protect customizations in old host directories.
 
-Review generator output with its source changes. Run generation twice with a
-Rust edit between calls to verify preservation, then run `gen --check`. Keep
+Review generator output with its source changes. Run generation twice to
+verify it is deterministic, then run `gen --check`. Keep
 secrets, timestamps and transient machine state out of deterministic output.

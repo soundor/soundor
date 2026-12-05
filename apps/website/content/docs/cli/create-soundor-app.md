@@ -17,9 +17,9 @@ npm create soundor-app my-plugin
 
 The scaffolder asks which runtimes the plugin targets: the VST3 runtime (the
 default), the web runtime, or both. The generated project includes a Soundor
-config (plugin identity, parameters, the chosen runtimes) and its
-dependencies, and `soundor gen` creates the Rust processor and controller
-crate in `lib/`. VST3 and Web hosts are managed by their installed packages
+config (plugin identity, parameters, the chosen runtimes), its
+dependencies, and the Rust processor and controller crate in `lib/`, which
+`soundor gen` then gives its SDK. VST3 and Web hosts are managed by their installed packages
 and create no `runtimes/` directory. When adding custom browser inputs, add a separate
 [`tsconfig.web.json`](/docs/web-runtime#browser-typescript-environment) and its
 root solution reference; built-in inputs need neither. The scaffolder installs the dependencies with the package
@@ -96,7 +96,9 @@ supported version for each direct Soundor release group. The initial minimum
 is the current golden version. Subsequent compatible package releases advance
 the golden version automatically at build time and leave the minimum unchanged.
 When the template starts requiring a newer API or configuration, raise only
-the affected minimum. Review compatibility before accepting a breaking package
+the affected minimum. Its Rust crate counts: `lib/` builds against the SDK
+of the installed `soundor`, so a change to it that needs a newer SDK raises
+the CLI/config/React minimum. Review compatibility before accepting a breaking package
 release as a new golden version. The engine's constraints belong to the
 selected VST3 runtime, rather than the template.
 

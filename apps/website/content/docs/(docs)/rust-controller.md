@@ -129,10 +129,12 @@ Every plugin exports both types through
 `soundor::export!(PluginProcessor, PluginController)`. A processor-only
 export is a compile error, including for plugins without native methods.
 
-`soundor gen` always creates `lib/src/lib.rs`, `controller.rs` and
-`processor.rs`. Only `lib.rs` registers the two modules. Configured methods
-get compiling default stubs; without methods, omit `impl NativeMethods`
-because the generated trait supplies its blanket implementation.
+A new project's `lib/` has `src/lib.rs`, `controller.rs` and `processor.rs`;
+only `lib.rs` registers the two modules. Its controller declares no methods,
+so it has no `impl NativeMethods`: the generated trait supplies its blanket
+implementation. Declaring a method in the config makes `impl NativeMethods
+for PluginController` required, and the compiler names each method missing
+from it.
 
 ## The stores
 
