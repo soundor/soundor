@@ -57,7 +57,8 @@ policy. The CLI, config and React share a release; the runtimes and VST3 host
 have their own versions. See [Dependency versions](/docs/cli/create-soundor-app#dependency-versions)
 before upgrading.
 
-The template includes a gain control UI and one Rust gain processor shared by
+The template includes a gain control UI (a slider you can drag, scroll or move
+with the arrow keys, and a reset button) and one Rust gain processor shared by
 both runtimes. Implement audio behavior in `lib/src/processor.rs`; declaring a
 parameter does not apply it to the audio automatically. See
 [Rust audio processing](/docs/rust-processor).
@@ -137,13 +138,14 @@ the runtime depends on, downloaded once and verified. See
 
 ## Connect the UI
 
-Replace `src/main.tsx` with a small parameter-aware UI:
+`src/index.tsx` renders the `App` of `src/App.tsx`. The smallest
+parameter-aware `App` looks like this:
 
 ```tsx
-import { Pressable, Text, View, render, useParameter } from '@soundor/react';
+import { Pressable, Text, View, useParameter } from '@soundor/react';
 import { parameters } from 'soundor:parameters';
 
-function App() {
+export function App() {
   const gain = useParameter(parameters.gain);
   return (
     <View style={{ flex: 1, padding: 20, gap: 12 }}>
@@ -157,8 +159,6 @@ function App() {
     </View>
   );
 }
-
-render(<App />);
 ```
 
 `useParameter` subscribes to the runtime's parameter value. Calling `set`
@@ -193,7 +193,7 @@ For optional custom inputs, add a [browser TypeScript project](/docs/web-runtime
 
 Then run it with `pnpm dev:web`.
 
-Open the URL printed by the CLI. Your shared `src/main.tsx` runs inside the
+Open the URL printed by the CLI. Your shared UI in `src/` runs inside the
 browser host, and so does your audio processing: the Rust crate in `lib/`,
 compiled to WebAssembly (it needs `rustup target add wasm32-unknown-unknown`).
 `lib/src/controller.rs` implements your configured native API for the
