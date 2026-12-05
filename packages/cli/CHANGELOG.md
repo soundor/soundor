@@ -1,5 +1,20 @@
 # soundor
 
+## 0.23.0
+
+### Minor Changes
+
+- [#477](https://github.com/soundor/soundor/pull/477) [`4733da3`](https://github.com/soundor/soundor/commit/4733da3690e1330c5d5fbf29ca86e963adaf16eb) Thanks [@dm-balakin](https://github.com/dm-balakin)! - `soundor gen` (and so `soundor dev` and `soundor build`) writes only under `.soundor/`: it no longer creates a Rust starter crate (`lib/`, `rust-toolchain.toml`) when `lib/Cargo.toml` is missing. New projects get the crate from create-soundor-app's template; a project without one fails to build with a message that says where to get it.
+
+### Patch Changes
+
+- Updated dependencies [[`bc48208`](https://github.com/soundor/soundor/commit/bc48208b9bdca92391d5a6d77345a08980f846f3)]:
+  - @soundor/config@0.23.0
+  - @soundor/core@0.23.0
+  - @soundor/driver@0.23.0
+  - @soundor/devtools-client@0.23.0
+  - @soundor/devtools-server@0.23.0
+
 ## 0.22.2
 
 ### Patch Changes

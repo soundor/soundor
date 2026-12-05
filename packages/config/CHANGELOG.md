@@ -1,5 +1,17 @@
 # @soundor/config
 
+## 0.23.0
+
+### Minor Changes
+
+- [#482](https://github.com/soundor/soundor/pull/482) [`bc48208`](https://github.com/soundor/soundor/commit/bc48208b9bdca92391d5a6d77345a08980f846f3) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Editors with `resizable: true` now scale the UI by default, keeping the opening layout and asking the host to preserve its aspect ratio. To keep the previous reflow behavior, set `editor: { resizable: true, resize: 'layout' }`. Editors are still fixed-size unless they opt into resizing.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @soundor/core@0.23.0
+  - @soundor/expression@0.23.0
+
 ## 0.22.2
 
 ### Patch Changes

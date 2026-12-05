@@ -1,5 +1,12 @@
 # @soundor/vst3-host
 
+## 0.3.3
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @soundor/core@0.23.0
+
 ## 0.3.2
 
 ### Patch Changes

@@ -1,5 +1,14 @@
 # @soundor/runtime-sdk
 
+## 0.23.0
+
+### Patch Changes
+
+- Updated dependencies [[`bc48208`](https://github.com/soundor/soundor/commit/bc48208b9bdca92391d5a6d77345a08980f846f3)]:
+  - @soundor/config@0.23.0
+  - @soundor/core@0.23.0
+  - @soundor/expression@0.23.0
+
 ## 0.22.2
 
 ### Patch Changes
