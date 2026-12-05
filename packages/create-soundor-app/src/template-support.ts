@@ -6,9 +6,18 @@
  */
 export const TEMPLATE_RELEASE_GROUPS: readonly ReleaseGroup[] = [
   {
-    packages: ['soundor', '@soundor/config', '@soundor/react'],
+    packages: [
+      'soundor',
+      '@soundor/config',
+      '@soundor/react',
+      '@soundor/testing-library',
+      '@soundor/vitest',
+      '@soundor/vitest-e2e',
+      'vitest-environment-soundor',
+    ],
     // The template's lib/ builds against the SDK of the soundor installed:
-    // raise this when it needs a newer one.
+    // raise this when it needs a newer one. Its tests share the release:
+    // the VST3 tests use @soundor/vitest-e2e's control and parameter matchers.
     minimum: '0.22.1',
   },
   { packages: ['@soundor/vst3-runtime'], minimum: '0.0.0' },

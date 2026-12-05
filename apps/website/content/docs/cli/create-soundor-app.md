@@ -16,7 +16,9 @@ npm create soundor-app my-plugin
 ```
 
 The scaffolder asks which runtimes the plugin targets: the VST3 runtime (the
-default), the web runtime, or both. The generated project includes a Soundor
+default), the web runtime, or both. Then it asks which tests to include, all
+of them ticked: the UI tests and, with the VST3 runtime, the VST3 end-to-end
+tests. The generated project includes a Soundor
 config (plugin identity, parameters, the chosen runtimes), its
 dependencies, and the Rust processor and controller crate in `lib/`, which
 `soundor gen` then gives its SDK. VST3 and Web hosts are managed by their installed packages
@@ -25,6 +27,17 @@ and create no `runtimes/` directory. When adding custom browser inputs, add a se
 root solution reference; built-in inputs need neither. The scaffolder installs the dependencies with the package
 manager it was started with, pnpm or npm, the two Soundor supports. Started
 any other way, it asks which of them to use.
+
+The project's UI is in `src/`, a folder per part of it (`app/`, `controls/`,
+`ui/`), each with its tests in `__tests__/`, which `test` runs in the
+[simulated runtime](/docs/testing) (`vitest.config.ts`). With the VST3
+runtime, `e2e/vst3/` holds [end-to-end tests](/docs/testing/e2e) of the built
+plugin, its UI and its audio, which `test:vst3` builds the Debug VST3 for and
+runs in the VST3 host (`vitest.vst3.config.ts`, `tsconfig.e2e.json`);
+`@soundor/vitest-e2e` is a devDependency only then. `test:rust` runs the Rust
+library's tests. Tests left out take their files, scripts and packages with
+them, and Vitest too when none are left; the Rust library's tests are always
+included.
 
 The project's `dev` script runs [`soundor dev`](/docs/cli/dev) with the first
 runtime chosen (VST3 if both are); with both, `dev:web` runs the web runtime.
@@ -42,19 +55,24 @@ scripts, Docker builds or a coding agent.
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `<name>`                | The project's directory and package name; `.` scaffolds into the current directory.                                                                                          |
 | `--runtime <vst3\|web>` | The runtimes. Repeat it (`--runtime vst3 --runtime web`) or separate them with commas (`--runtime vst3,web`).                                                                |
+| `--tests`, `--no-tests` | Includes or leaves out the UI tests.                                                                                                                                         |
+| `--e2e`, `--no-e2e`     | Includes or leaves out the VST3 end-to-end tests. `--e2e` needs the VST3 runtime.                                                                                            |
 | `--pm <pnpm\|npm>`      | The package manager, instead of the one the scaffolder was started with.                                                                                                     |
 | `-y`, `--yes`           | Uses the defaults for whatever no flag gives: VST3, then the package manager it was started with (npm when that is neither), and clears a non-empty current directory (`.`). |
 
 ```sh
 npm create soundor-app@latest my-plugin -- --runtime vst3,web --pm npm
 pnpm create soundor-app my-plugin --runtime vst3 --yes
+pnpm create soundor-app my-plugin --runtime vst3 --no-tests --yes
 ```
 
 npm passes options to the scaffolder only after `--`. When stdin is not a
 terminal, or `CI` is set, the scaffolder asks nothing: an answer that no flag
 (or `--yes`) gives is an error naming the flag, with a non-zero exit, and so
 are a cancelled question and input that ends before every question is
-answered. The project name has no default, even with `--yes`.
+answered. Tests are the exception: without a question, the project gets
+every kind no flag leaves out. The project name has no default, even with
+`--yes`.
 
 ## Dependency versions
 

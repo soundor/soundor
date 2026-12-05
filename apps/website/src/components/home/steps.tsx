@@ -224,7 +224,7 @@ export function workflowSteps(
         code,
         'test',
         { label: 'Running 1 test', done: 'Ran 1 test' },
-        <Passed file="src/App.test.tsx" name="resets the gain" />,
+        <Passed file="src/app/__tests__/app.spec.tsx" name="resets the gain" />,
       ),
     },
     {
@@ -244,7 +244,7 @@ export function workflowSteps(
           done: 'Ran 1 test in the VST3 host',
         },
         <Passed
-          file="e2e/plugin.test.ts"
+          file="e2e/vst3/plugin.test.ts"
           name="reset brings the sound back to half"
         />,
       ),

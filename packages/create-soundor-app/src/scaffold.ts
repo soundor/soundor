@@ -1,5 +1,6 @@
+import { existsSync } from 'node:fs';
 import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { basename, join, relative, resolve } from 'node:path';
 
 import { TEMPLATE_VERSIONS } from './versions';
 
@@ -58,6 +59,15 @@ export function crateName(name: string): string {
   return /^[a-z]/.test(segment) ? segment : `plugin-${segment}`;
 }
 
+/**
+ * The file name of the plugin's VST3 bundle, `<name>.vst3`, as the VST3
+ * runtime names it (`bundleName()` in `@soundor/vst3-runtime`): the end-to-end
+ * tests' `vitest.vst3.config.ts` loads it.
+ */
+export function vst3BundleName(name: string): string {
+  return name.replace(/[/\\\0]/g, '_').trim() || 'Plugin';
+}
+
 export const RUNTIMES = ['vst3', 'web'] as const;
 export type Runtime = (typeof RUNTIMES)[number];
 
@@ -99,6 +109,7 @@ export function tokenReplace(
     .replaceAll('__PROJECT_NAME__', name)
     .replaceAll('__PROJECT_ID__', projectIdSegment(name))
     .replaceAll('__CRATE_NAME__', crateName(name))
+    .replaceAll('__VST3_BUNDLE__', vst3BundleName(name))
     .replaceAll(
       '__RUNTIME_IMPORTS__;',
       runtimes
@@ -180,16 +191,79 @@ export function buildScripts(
   };
 }
 
+/** The kinds of tests a project can come with, besides its Rust library's. */
+export const TESTS = ['ui', 'e2e'] as const;
+export type TestSuite = (typeof TESTS)[number];
+
+/** What each kind of tests adds to the project, and how the prompt shows it. */
+export const TEST_INFO: Readonly<
+  Record<
+    TestSuite,
+    {
+      label: string;
+      hint: string;
+      /** Its files and folders, from the project root. */
+      files: readonly string[];
+      /** Its TypeScript project, which the root solution references. */
+      tsconfig: string;
+      scripts: readonly string[];
+      packages: readonly string[];
+    }
+  >
+> = {
+  ui: {
+    label: 'UI tests',
+    hint: 'React components in the simulated runtime: pnpm test',
+    // And every `__tests__` folder in src/.
+    files: ['vitest.config.ts', 'tsconfig.tests.json'],
+    tsconfig: 'tsconfig.tests.json',
+    scripts: ['test', 'test:watch'],
+    packages: [
+      '@soundor/testing-library',
+      '@soundor/vitest',
+      'vitest-environment-soundor',
+    ],
+  },
+  e2e: {
+    label: 'VST3 end-to-end tests',
+    hint: 'the built plugin in the VST3 host: pnpm test:vst3',
+    files: ['e2e', 'vitest.vst3.config.ts', 'tsconfig.e2e.json'],
+    tsconfig: 'tsconfig.e2e.json',
+    scripts: ['test:vst3'],
+    packages: ['@soundor/vitest-e2e'],
+  },
+};
+
+/** What the project is made with: its runtimes and its tests. */
+export interface Choices {
+  readonly runtimes: readonly Runtime[];
+  readonly tests: readonly TestSuite[];
+}
+
+/**
+ * The tests the project gets: the chosen ones that it can run. End-to-end
+ * tests load the VST3 plugin, so a project without the VST3 runtime has none.
+ */
+export function projectTests({ runtimes, tests }: Choices): TestSuite[] {
+  return TESTS.filter(
+    (suite) =>
+      tests.includes(suite) && (suite !== 'e2e' || runtimes.includes('vst3')),
+  );
+}
+
 /**
  * The template's package.json for a project: its name, the chosen runtimes'
- * packages only, their dev and build scripts, and real dependency versions.
+ * packages and the chosen tests' only, their scripts, and real dependency
+ * versions.
  */
 export function projectManifest(
   template: Manifest,
   name: string,
-  runtimes: readonly Runtime[],
+  choices: Choices,
   versions?: Readonly<Record<string, string>>,
 ): Manifest {
+  const { runtimes } = choices;
+  const tests = projectTests(choices);
   const unused = new Set(
     RUNTIMES.filter((runtime) => !runtimes.includes(runtime)).map(
       (runtime) => RUNTIME_INFO[runtime].package,
@@ -197,6 +271,12 @@ export function projectManifest(
   );
   // The VST3 runtime's peer: what `soundor dev vst3` runs the plugin in.
   if (!runtimes.includes('vst3')) unused.add('@soundor/vst3-host');
+  const unusedScripts = new Set<string>();
+  for (const suite of TESTS.filter((suite) => !tests.includes(suite))) {
+    for (const dep of TEST_INFO[suite].packages) unused.add(dep);
+    for (const script of TEST_INFO[suite].scripts) unusedScripts.add(script);
+  }
+  if (tests.length === 0) unused.add('vitest');
   const pkg: Manifest = { ...template, name };
   for (const field of ['dependencies', 'devDependencies'] as const) {
     const dependencies = template[field];
@@ -216,7 +296,7 @@ export function projectManifest(
       Object.assign(scripts, buildScripts(runtimes));
     } else if (script === 'dev') {
       Object.assign(scripts, devScripts(runtimes));
-    } else {
+    } else if (!unusedScripts.has(script)) {
       scripts[script] = command;
     }
   }
@@ -224,22 +304,66 @@ export function projectManifest(
   return pkg;
 }
 
+/** The template's files that hold tokens, replaced by `tokenReplace`. */
+const TOKEN_FILES = [
+  'soundor.config.ts',
+  'lib/Cargo.toml',
+  'vitest.vst3.config.ts',
+] as const;
+
+/**
+ * Makes a copy of the template the project: its package.json for the chosen
+ * runtimes and tests, its tokens replaced, and without the files of the tests
+ * it does not get.
+ */
 export async function applyTokens(
   dir: string,
   name: string,
-  runtimes: readonly Runtime[],
+  choices: Choices,
   versions?: Readonly<Record<string, string>>,
 ): Promise<void> {
   const pkgPath = join(dir, 'package.json');
   const template = JSON.parse(await readFile(pkgPath, 'utf-8')) as Manifest;
-  const pkg = projectManifest(template, name, runtimes, versions);
+  const pkg = projectManifest(template, name, choices, versions);
   await writeFile(pkgPath, JSON.stringify(pkg, null, 2) + '\n');
 
-  for (const rel of ['soundor.config.ts', 'lib/Cargo.toml']) {
+  const tests = projectTests(choices);
+  const removed = TESTS.filter((suite) => !tests.includes(suite));
+  if (removed.length > 0) {
+    const files = removed.flatMap((suite) => TEST_INFO[suite].files);
+    if (removed.includes('ui')) {
+      const entries = await readdir(join(dir, 'src'), {
+        recursive: true,
+        withFileTypes: true,
+      });
+      for (const entry of entries) {
+        if (entry.isDirectory() && entry.name === '__tests__') {
+          files.push(relative(dir, join(entry.parentPath, entry.name)));
+        }
+      }
+    }
+    await Promise.all(
+      files.map((rel) => rm(join(dir, rel), { recursive: true, force: true })),
+    );
+    const solutionPath = join(dir, 'tsconfig.json');
+    const solution = JSON.parse(await readFile(solutionPath, 'utf-8')) as {
+      references: { path: string }[];
+    };
+    const references = new Set(
+      removed.map((suite) => `./${TEST_INFO[suite].tsconfig}`),
+    );
+    solution.references = solution.references.filter(
+      ({ path }) => !references.has(path),
+    );
+    await writeFile(solutionPath, JSON.stringify(solution, null, 2) + '\n');
+  }
+
+  for (const rel of TOKEN_FILES) {
     const p = join(dir, rel);
+    if (!existsSync(p)) continue;
     await writeFile(
       p,
-      tokenReplace(await readFile(p, 'utf-8'), name, runtimes),
+      tokenReplace(await readFile(p, 'utf-8'), name, choices.runtimes),
     );
   }
 }

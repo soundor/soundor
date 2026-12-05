@@ -67,30 +67,40 @@ parameter does not apply it to the audio automatically. See
 
 ```text
 my-plugin/
-  soundor.config.ts        plugin identity, parameters, native API, runtimes
-  src/index.tsx            renders the UI
-  src/App.tsx              shared TypeScript/React UI
-  rust-toolchain.toml      Rust stable, generated once
-  lib/Cargo.toml           your Rust crate and dependencies
-  lib/Cargo.lock           locked Rust dependency versions
-  lib/src/lib.rs           registers the controller and processor
-  lib/src/controller.rs    required controller and instance stores
-  lib/src/processor.rs     shared Rust audio processor
-  tsconfig.json            UI types, including generated declarations
+  soundor.config.ts          plugin identity, parameters, native API, runtimes
+  src/main.tsx               renders the UI
+  src/app/app.tsx            the UI's root component
+  src/controls/              the gain card and its slider
+  src/ui/theme.ts            colors and the focus ring, shared by the UI
+  src/**/__tests__/          the UI's tests, in the simulated runtime
+  e2e/vst3/                  end-to-end tests of the built VST3 plugin
+  vitest.config.ts           Vitest for the UI's tests (pnpm test)
+  vitest.vst3.config.ts      Vitest for the end-to-end tests (pnpm test:vst3)
+  rust-toolchain.toml        Rust stable, generated once
+  lib/Cargo.toml             your Rust crate and dependencies
+  lib/Cargo.lock             locked Rust dependency versions
+  lib/src/lib.rs             registers the controller and processor
+  lib/src/controller.rs      required controller and instance stores
+  lib/src/processor.rs       shared Rust audio processor
+  lib/tests/                 the Rust library's tests
+  tsconfig.json              UI, config and test types, including generated declarations
   .soundor/
-    generated/            generated types and runtime framework
-    ui/                   bundled UI and assets
-    dist/                 runtime build output
+    generated/              generated types and runtime framework
+    ui/                     bundled UI and assets
+    dist/                   runtime build output
+    debug/                  Debug builds (soundor build --debug)
 ```
 
-You own `src/`, `lib/`, the toolchain file and the config.
-`src/` contains the Soundor UI; `lib/` is the cross-platform Rust library
+You own `src/`, `e2e/`, `lib/`, the toolchain file and the config.
+`src/` contains the Soundor UI, a folder per part of it, each with its tests
+in `__tests__/`; `lib/` is the cross-platform Rust library
 containing both the processor and controller. The `native` API
 (`native.methods`, `native.events`, and `soundor:native`) describes communication
 between the UI and its host, including in a browser. Soundor owns
 `.soundor/`, which is disposable build output: `gen` rewrites the derived
 files there and never touches yours. The template's `lib/` is a starter crate:
-a gain processor, an empty controller and their tests. See [Project lifecycle](/docs/project-lifecycle).
+a gain processor, an empty controller and their tests. A project with only
+the web runtime has no `e2e/` or `vitest.vst3.config.ts`. See [Project lifecycle](/docs/project-lifecycle).
 
 If you create the project from scratch or upgrade an existing project, use
 the [UI TypeScript setup](/docs/cli/ui-bundle#typescript), including
@@ -138,7 +148,7 @@ the runtime depends on, downloaded once and verified. See
 
 ## Connect the UI
 
-`src/index.tsx` renders the `App` of `src/App.tsx`. The smallest
+`src/main.tsx` renders the `App` of `src/app/app.tsx`. The smallest
 parameter-aware `App` looks like this:
 
 ```tsx
@@ -205,15 +215,23 @@ shared Rust native API, and browser limitations.
 
 ## Test and build
 
-The [testing guide](/docs/testing) explains how to install the Vitest integration
-and Testing Library. Tests can render the real React components against a
-simulated runtime without opening a plugin or a browser.
+The project comes with tests at three levels, each with its script:
 
 ```sh
+pnpm test        # the UI's tests: React components in the simulated runtime
+pnpm test:vst3   # end-to-end: builds the Debug VST3, tests its UI and audio in the VST3 host
+pnpm test:rust   # the Rust library's tests: the processor in plain Rust
 pnpm typecheck
-pnpm test:rust
 pnpm build
 ```
+
+`pnpm test` renders the real components against a simulated runtime, with
+no plugin built and no window; the [testing guide](/docs/testing) explains
+its queries and user events. `pnpm test:vst3` builds the plugin and runs
+`e2e/vst3/` in the [VST3 host](/docs/testing/vst3-host): the tests drag the
+real slider and measure the real audio. Tests with the editor open need a
+display: on Linux without one, run `xvfb-run -a pnpm test:vst3`. See
+[End-to-end tests](/docs/testing/e2e).
 
 `pnpm build` builds every configured runtime; with several, `pnpm build:vst3`
 and `pnpm build:web` build one. The VST3 bundle is under

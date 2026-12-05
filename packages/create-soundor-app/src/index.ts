@@ -17,7 +17,13 @@ import {
 } from '@clack/prompts';
 import { defineCommand, runMain } from 'citty';
 
-import { isInteractive, parseRuntimes } from './options';
+import {
+  chosenTests,
+  isInteractive,
+  offeredTests,
+  parseRuntimes,
+  type TestFlags,
+} from './options';
 import {
   type PackageManager,
   PACKAGE_MANAGERS,
@@ -34,6 +40,8 @@ import {
   type Runtime,
   RUNTIME_INFO,
   RUNTIMES,
+  TEST_INFO,
+  type TestSuite,
   applyTokens,
   clearDirectory,
   devScripts,
@@ -69,6 +77,16 @@ const main = defineCommand({
       type: 'enum',
       description: 'Package manager to install with',
       options: [...PACKAGE_MANAGERS],
+    },
+    tests: {
+      type: 'boolean',
+      description:
+        'Include the UI tests, in the simulated runtime (default; --no-tests leaves them out)',
+    },
+    e2e: {
+      type: 'boolean',
+      description:
+        'Include the VST3 end-to-end tests, with the VST3 runtime (default; --no-e2e leaves them out)',
     },
     yes: {
       type: 'boolean',
@@ -160,6 +178,37 @@ const main = defineCommand({
       runtimes = RUNTIMES.filter((r) => selected.includes(r));
     }
 
+    // --- Tests ---
+    const testFlags: TestFlags = { ui: args.tests, e2e: args.e2e };
+    let offered: TestSuite[] = [];
+    try {
+      offered = offeredTests(runtimes, testFlags);
+    } catch (error) {
+      fail(error instanceof Error ? error.message : String(error));
+    }
+    // Asked only of a terminal, for the kinds no flag decides: a script that
+    // gives no flag gets them all.
+    const unasked = offered.filter((suite) => testFlags[suite] === undefined);
+    const tests =
+      unasked.length === 0 || yes || !interactive
+        ? chosenTests(offered, testFlags)
+        : chosenTests(
+            offered,
+            testFlags,
+            await ask('', () =>
+              multiselect<TestSuite>({
+                message: 'Include tests',
+                options: unasked.map((value) => ({
+                  value,
+                  label: TEST_INFO[value].label,
+                  hint: TEST_INFO[value].hint,
+                })),
+                initialValues: unasked,
+                required: false,
+              }),
+            ),
+          );
+
     // --- Package manager ---
     const pm: PackageManager =
       args.pm ??
@@ -187,7 +236,10 @@ const main = defineCommand({
     const template = JSON.parse(
       await readFile(join(templateDir, 'package.json'), 'utf-8'),
     ) as Manifest;
-    const manifest = projectManifest(template, target.packageName, runtimes);
+    const manifest = projectManifest(template, target.packageName, {
+      runtimes,
+      tests,
+    });
     const golden = Object.fromEntries(
       Object.entries({ ...template.dependencies, ...template.devDependencies })
         .filter(
@@ -239,10 +291,15 @@ const main = defineCommand({
         join(target.targetDir, dir, '.gitignore'),
       );
     }
-    await applyTokens(target.targetDir, target.packageName, runtimes, {
-      ...TEMPLATE_VERSIONS,
-      ...resolution.versions,
-    });
+    await applyTokens(
+      target.targetDir,
+      target.packageName,
+      { runtimes, tests },
+      {
+        ...TEMPLATE_VERSIONS,
+        ...resolution.versions,
+      },
+    );
     await writeFile(
       join(target.targetDir, lockfileName(pm)),
       resolution.lockfile,
