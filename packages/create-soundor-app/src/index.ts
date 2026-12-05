@@ -27,7 +27,6 @@ import {
   TEST_CHOICES,
   type TestChoice,
   testFlags,
-  testsDescription,
   testSuites,
 } from './options';
 import {
@@ -56,6 +55,15 @@ import {
 import { TEMPLATE_VERSIONS } from './versions';
 
 /** Reports a failure and exits non-zero. */
+/**
+ * An option's label with its description, dimmed, as clack shows a hint. The
+ * description is in the label because clack shows a hint only on the focused
+ * or ticked option, so an unticked one would have none in view.
+ */
+function described(label: string, description: string): string {
+  return `${label} ${styleText('dim', `(${description})`)}`;
+}
+
 function fail(message: string): never {
   cancel(message);
   process.exit(1);
@@ -176,8 +184,10 @@ const main = defineCommand({
             message: 'Runtimes',
             options: RUNTIMES.map((value) => ({
               value,
-              label: RUNTIME_INFO[value].label,
-              hint: RUNTIME_INFO[value].hint,
+              label: described(
+                RUNTIME_INFO[value].label,
+                RUNTIME_INFO[value].hint,
+              ),
             })),
             initialValues: ['vst3'],
             required: true,
@@ -205,13 +215,13 @@ const main = defineCommand({
             flags,
             await ask('', () =>
               multiselect<TestChoice>({
-                message: unasked.includes('e2e')
-                  ? `Include tests\n${styleText('dim', testsDescription(runtimes))}`
-                  : 'Include tests',
+                message: 'Include tests',
                 options: unasked.map((value) => ({
                   value,
-                  label: TEST_CHOICE_INFO[value].label,
-                  hint: TEST_CHOICE_INFO[value].hint(runtimes),
+                  label: described(
+                    TEST_CHOICE_INFO[value].label,
+                    TEST_CHOICE_INFO[value].hint(runtimes),
+                  ),
                 })),
                 initialValues: defaultTests().filter((choice) =>
                   unasked.includes(choice),
