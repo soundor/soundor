@@ -56,6 +56,7 @@ const effect = config({
     width: 500,
     height: 300,
     resizable: true,
+    resize: 'layout',
     maxWidth: 1000,
     maxHeight: 600,
   },
@@ -110,6 +111,23 @@ const effect = config({
 
 describe('descriptor', () => {
   const description = describePlugin(effect, resolveVst3Options({}));
+
+  it('scales a resizable editor unless it opts into layout', () => {
+    expect(description.editor).toMatchObject({
+      resizable: true,
+      scale: false,
+      keepAspectRatio: false,
+    });
+    const scaling = describePlugin(
+      config({ plugin: effect.plugin, editor: { resizable: true } }),
+      resolveVst3Options({}),
+    );
+    expect(scaling.editor).toMatchObject({
+      resizable: true,
+      scale: true,
+      keepAspectRatio: true,
+    });
+  });
 
   it('derives stable, distinct class ids from the plugin id', () => {
     const ids = classIds('com.acme.ring');

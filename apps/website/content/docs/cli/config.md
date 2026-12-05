@@ -208,26 +208,32 @@ export default defineSoundorConfig({
 | ----------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `width`, `height`       | The size the editor opens at. Default 800×600.                                                              |
 | `resizable`             | Whether the user can resize the editor. Default `false`: a fixed-size editor.                               |
-| `resize`                | What resizing does: `'layout'` (the default) lays the UI out again; `'scale'` zooms it. See below.          |
+| `resize`                | With `resizable` only: `'scale'` (the default) zooms the UI; `'layout'` lays it out again. See below.       |
 | `minWidth`, `minHeight` | The smallest a resizable editor can be made. Default: the opening size, so it only grows.                   |
 | `maxWidth`, `maxHeight` | The largest size a resizable editor asks for. Default: none (`Infinity`). See below.                        |
 | `fit`                   | With `resizable` only: what the UI does in a window larger than its maximum, or (scaling) of another shape. |
-| `keepAspectRatio`       | With `resize: 'scale'` only: whether the editor asks to keep its shape. Default `true`. See below.          |
+| `keepAspectRatio`       | For scaling editors only: whether the editor asks to keep its shape. Default `true`. See below.             |
 
 Without `editor`, a plugin keeps a fixed 800×600 editor. Every size is a
 positive whole number (a maximum may also be `Infinity`); a minimum may not
 exceed its maximum, and a resizable editor must open within its limits. The
 limits of a fixed editor are ignored.
 
-By default resizing changes the size the UI is laid out at, not its zoom: a
-view with `flex: 1` grows with the editor, and text keeps its size. With
-`resize: 'scale'` it is the other way round: the UI is always laid out at
-`width`×`height`, and resizing draws that same layout larger or smaller,
-the window keeping its aspect ratio. Nothing moves, which suits a plugin
-with many controls whose users find them by where they are:
+With `resizable: true`, the editor scales by default: it draws the same
+`width`×`height` layout larger or smaller and asks the host to keep its
+aspect ratio. Controls and text grow together, keeping their positions
+relative to one another:
 
 ```ts
-editor: { width: 900, height: 560, resizable: true, resize: 'scale' },
+editor: { width: 900, height: 560, resizable: true },
+```
+
+For a UI designed to reflow, set `resize: 'layout'`. A view with `flex: 1`
+grows with the editor while text keeps its size. Use this setting to keep
+the previous default behavior:
+
+```ts
+editor: { width: 900, height: 560, resizable: true, resize: 'layout' },
 ```
 
 By default a resizable editor opens at its size and only grows, as far as
@@ -274,7 +280,6 @@ editor: {
   width: 900,
   height: 560,
   resizable: true,
-  resize: 'scale',
   fit: 'cover',
   keepAspectRatio: false,
 },
@@ -309,8 +314,8 @@ layout never goes beyond it, so `fit` matters only once a plugin sets one,
 or scales. A fixed editor has no `fit`: hosts keep a view that says it
 cannot be resized at its size (the VST3 standard), so there is nothing
 beyond it to fill. `fit` is only allowed with `resizable: true`, and
-`keepAspectRatio` with `resize: 'scale'`: the config's types reject them
-elsewhere, and so does validation of a config that is not type-checked.
+`keepAspectRatio` only with a resizable editor that scales (whether `'scale'`
+is explicit or omitted).
 
 ### `schema`
 

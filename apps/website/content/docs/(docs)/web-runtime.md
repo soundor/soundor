@@ -566,16 +566,17 @@ docs, a phone, the panel open). The host stays out of its way:
 On mobile, the web host follows the visible viewport as the browser toolbars
 expand and collapse. The plugin view scales or resizes to fit that space.
 
-Two different things change how big the plugin looks:
+An editor is fixed-size by default. When you set `resizable: true`, dragging
+the handle scales the UI unless you opt into `resize: 'layout'`.
 
-- **Resizing** changes the view's size in logical pixels: the size its UI is
+- **Layout resizing** (`resize: 'layout'`) changes the view's size in logical pixels: the size its UI is
   laid out at. A view with `flex: 1` grows with it and text keeps its size,
   as in a resized VST3 editor. Only a resizable editor is resized, by its
   handle (`demo` and `dev`) or by its iframe (`embed`).
 - **Scaling** draws the same layout smaller, with a CSS transform, when the
   page has less room than the view's size. Its logical size, and so its
   layout, stay as they were; `viewSize()` reports the scale in `scale`.
-- **An editor that scales** (`resize: 'scale'`) is resized by its handle
+- **An editor that scales** (the default when resizable) is resized by its handle
   the other way: its logical size stays the editor's, and the handle sets
   the size it is drawn at, keeping its aspect ratio, within its limits. That
   zoom and the page's scaling multiply, and `viewSize()` reports both in

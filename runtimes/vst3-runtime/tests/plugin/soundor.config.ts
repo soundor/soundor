@@ -36,6 +36,7 @@ export default defineSoundorConfig({
     maxWidth: 640,
     maxHeight: 480,
     resizable: true,
+    resize: 'layout',
   },
   runtimes: [vst3Runtime()],
   // Schema 2 renamed the state's `caption` to `label` (lib/src/lib.rs migrates).

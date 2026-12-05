@@ -44,7 +44,7 @@ export interface FixedEditorConfig extends EditorConfigBase {
   resize?: EditorResize;
   /** Only for a resizable editor. */
   fit?: never;
-  /** Only for an editor that scales (`resize: 'scale'`). */
+  /** Only for a resizable editor that scales. */
   keepAspectRatio?: never;
 }
 
@@ -52,8 +52,8 @@ export interface FixedEditorConfig extends EditorConfigBase {
 export interface LayoutEditorConfig extends EditorConfigBase {
   /** The user can resize the editor (where the host lets them). */
   resizable: true;
-  /** `'layout'` (the default): the UI is laid out again at the new size. */
-  resize?: 'layout';
+  /** `'layout'` opts into laying the UI out again at the new size. */
+  resize: 'layout';
   /**
    * What the UI does in a window larger than its maximum (a host that sets
    * one regardless, a Web page that embeds it): `'contain'` (the default)
@@ -63,7 +63,7 @@ export interface LayoutEditorConfig extends EditorConfigBase {
    * centred, that keeps to it.
    */
   fit?: EditorFit;
-  /** Only for an editor that scales (`resize: 'scale'`). */
+  /** Only for a resizable editor that scales. */
   keepAspectRatio?: never;
 }
 
@@ -75,10 +75,11 @@ export interface ScaleEditorConfig extends EditorConfigBase {
   /** The user can resize the editor (where the host lets them). */
   resizable: true;
   /**
-   * `'scale'`: the layout keeps its size and is drawn at the window's, at
-   * the zoom of its smaller side, never beyond the zoom the maximum allows.
+   * `'scale'` (the default when resizable): the layout keeps its size and
+   * is drawn at the zoom of the window's smaller side, never beyond the
+   * zoom the maximum allows.
    */
-  resize: 'scale';
+  resize?: 'scale';
   /**
    * How the layout fills a window of another shape, or one larger than its
    * maximum (a host that does not keep the aspect ratio or the limits, a
@@ -98,8 +99,8 @@ export interface ScaleEditorConfig extends EditorConfigBase {
 }
 
 /**
- * The plugin editor's size, in logical pixels. Every field is optional: an
- * omitted `editor` is a fixed 800×600 view, as before resizing existed.
+ * The plugin editor's size, in logical pixels. An omitted `editor` is a
+ * fixed 800×600 view. A resizable editor scales unless it opts into layout.
  */
 export type EditorConfig =
   | FixedEditorConfig
@@ -216,20 +217,20 @@ export function resolveEditor(
     maxHeight: editor.maxHeight ?? Infinity,
   };
   const fit = editor.fit ?? 'contain';
-  return editor.resize === 'scale'
+  return editor.resize === 'layout'
     ? {
-        ...limits,
-        resizable: true,
-        resize: 'scale',
-        fit,
-        keepAspectRatio: editor.keepAspectRatio ?? true,
-      }
-    : {
         ...limits,
         resizable: true,
         resize: 'layout',
         fit,
         keepAspectRatio: false,
+      }
+    : {
+        ...limits,
+        resizable: true,
+        resize: 'scale',
+        fit,
+        keepAspectRatio: editor.keepAspectRatio ?? true,
       };
 }
 
@@ -239,6 +240,7 @@ export function checkEditor(
   path: string,
   issues: ConfigIssue[],
 ): void {
+  const resolved = resolveEditor(editor);
   // What every other editor resolves to ('contain', no aspect ratio kept)
   // is accepted, so a resolved config validates again; the rest means
   // nothing unless the editor is resizable, or scales.
@@ -248,14 +250,11 @@ export function checkEditor(
       message: "fit: 'cover' only applies with resizable: true",
     });
   }
-  if (
-    editor.keepAspectRatio === true &&
-    !(editor.resizable === true && editor.resize === 'scale')
-  ) {
+  if (editor.keepAspectRatio === true && resolved.resize !== 'scale') {
     issues.push({
       path: `${path}.keepAspectRatio`,
       message:
-        "keepAspectRatio only applies with resizable: true and resize: 'scale'",
+        "keepAspectRatio only applies to resizable editors that scale (not resize: 'layout')",
     });
   }
   const contradicting = new Set<string>();
@@ -271,7 +270,6 @@ export function checkEditor(
     }
   }
   if (editor.resizable !== true) return;
-  const resolved = resolveEditor(editor);
   for (const [axis, key] of [
     ['Width', 'width'],
     ['Height', 'height'],

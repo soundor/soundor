@@ -294,7 +294,8 @@ mkdir -p ~/.vst3 && ln -sfn "$PWD/.soundor/dist/vst3/Acme Reverb.vst3" ~/.vst3/
   GPU composition where there is a GPU (through
   ANGLE: Vulkan, Metal, Direct3D 11), CPU otherwise, Soundor's own input (XInput 2,
   AppKit, Win32) and accessibility (AT-SPI, VoiceOver, UI Automation). It
-  resizes within the config's limits (`editor`), and follows the host's
+  scales the UI by default when resizing is enabled (`editor.resizable`);
+  use `editor.resize: 'layout'` to reflow it instead. It follows the host's
   content scale (Linux, Windows) or the screen's (macOS). On macOS and
   Windows it runs on a timer of the host's UI thread, as the Rust
   controller's scheduled work does, editor closed or not.

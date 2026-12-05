@@ -265,7 +265,12 @@ describe('defineSoundorConfig', () => {
     expect(cover.editor?.fit).toBe('cover');
     defineSoundorConfig({
       ...base,
-      editor: { resizable: true, fit: 'cover', maxWidth: 1000 },
+      editor: {
+        resizable: true,
+        resize: 'layout',
+        fit: 'cover',
+        maxWidth: 1000,
+      },
     });
     defineSoundorConfig({
       ...base,
@@ -282,15 +287,14 @@ describe('defineSoundorConfig', () => {
         ...base,
         editor: {
           resizable: true,
-          resize: 'scale',
           fit,
           keepAspectRatio: false,
         },
       });
     defineSoundorConfig({
       ...base,
-      // @ts-expect-error keepAspectRatio needs resize: 'scale'
-      editor: { resizable: true, keepAspectRatio: false },
+      // @ts-expect-error keepAspectRatio only applies to scaling editors
+      editor: { resizable: true, resize: 'layout', keepAspectRatio: false },
     });
   });
 });

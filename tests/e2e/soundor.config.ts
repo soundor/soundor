@@ -31,6 +31,7 @@ export default defineSoundorConfig({
     maxWidth: 1440,
     maxHeight: 1080,
     resizable: true,
+    resize: 'layout',
   },
   runtimes: [vst3Runtime(), webRuntime({ inputs: './web/inputs.ts' })],
   schema: {

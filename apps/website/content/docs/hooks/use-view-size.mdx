@@ -18,7 +18,7 @@ interface ViewSize {
 component when it changes: when the user resizes a
 [resizable editor](/docs/cli/config#editor), when a web host's embedding
 iframe changes size, or when the view moves to a display of another density.
-An editor with `resize: 'scale'` keeps its `width` and `height` as the user
+A resizable editor that scales (the default) keeps its `width` and `height` as the user
 resizes it; only `scale` changes, unless it covers a window of another
 shape (`fit: 'cover'`), where `width` and `height` grow and `safeArea` says
 where its configured size is.
@@ -90,7 +90,7 @@ The editor's own size, in its pixels, is
 
 ## Flexbox first
 
-Most layouts need no size at all: a view with `flex: 1` fills the editor and
+With `resize: 'layout'`, most layouts need no size at all: a view with `flex: 1` fills the editor and
 follows it as it is resized, `flexWrap: 'wrap'` reflows a row, and
 percentages scale with their parent. Use `useViewSize()` for what flexbox
 cannot say: a different arrangement past a breakpoint, a control shown only
@@ -98,14 +98,13 @@ when there is room, or a canvas's drawing buffer.
 
 ## In each runtime
 
-- **VST3:** the size of the editor, from the moment the host gives it one
-  (before that, briefly, 0×0). A resize reaches the hook on the next tick of
-  the editor's 60 Hz timer, before the frame laid out at the new size is
-  drawn. After a reload in `soundor dev`, the new runtime's hooks start at
-  the editor's current size.
-- **Web:** the size of the plugin view: the editor's size in the `demo` and
-  `dev` presentations (resizable with its handle), and the iframe's in
-  `?embed`, following the iframe as the parent page resizes it.
+- **VST3:** the view's layout size and scale (briefly 0×0 before the host
+  gives the editor a size). A change reaches the hook on the next tick of
+  the editor's 60 Hz timer, before the next frame is drawn. After a reload
+  in `soundor dev`, the new runtime's hooks start with the current geometry.
+- **Web:** the view's layout size and scale follow the editor viewport in
+  `demo` and `dev`, or the iframe in `?embed`, according to the
+  [resize mode and fit](/docs/cli/config#editor).
 - **Tests:** the editor's size from the project's config (800×600 without
   one), all of it safe; [`testView.resize()`](/docs/testing/test-view)
   changes it, the safe area included.
