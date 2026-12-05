@@ -1,6 +1,12 @@
 import { parseArgs } from 'node:util';
 
-import { RUNTIMES, type Runtime, type TestSuite } from './scaffold';
+import {
+  RUNTIMES,
+  TEST_INFO,
+  TESTS,
+  type Runtime,
+  type TestSuite,
+} from './scaffold';
 
 /**
  * The runtimes `--runtime` names, in `RUNTIMES`' order, or undefined when the
@@ -49,36 +55,96 @@ export function isInteractive(
   );
 }
 
-/** What `--tests` / `--no-tests` and `--e2e` / `--no-e2e` say, if given. */
-export type TestFlags = Partial<Record<TestSuite, boolean>>;
+/**
+ * The test choices the question and the flags offer. The end-to-end tests are
+ * one choice: the project gets those of every runtime it has.
+ */
+export const TEST_CHOICES = ['ui', 'rust', 'e2e'] as const;
+export type TestChoice = (typeof TEST_CHOICES)[number];
+
+/** How the question shows each choice, and whether it starts ticked. */
+export const TEST_CHOICE_INFO: Readonly<
+  Record<
+    TestChoice,
+    {
+      label: string;
+      /** Its description, given the project's runtimes. */
+      hint: (runtimes: readonly Runtime[]) => string;
+      /** Whether a project gets it unless asked otherwise. */
+      default: boolean;
+    }
+  >
+> = {
+  ui: {
+    label: 'UI tests',
+    hint: () => 'React components in the simulated runtime',
+    default: true,
+  },
+  rust: {
+    label: 'Rust tests',
+    hint: () => 'the processor and controller in plain Rust',
+    default: true,
+  },
+  e2e: {
+    label: 'End-to-end tests',
+    hint: (runtimes) =>
+      `the built plugin ${runtimes.map((runtime) => E2E_WHERE[runtime]).join(' and ')}`,
+    // They build the plugin first, and need a display or a browser: asked
+    // for, not given.
+    default: false,
+  },
+};
+
+const E2E_WHERE: Readonly<Record<Runtime, string>> = {
+  vst3: 'in the VST3 host',
+  web: 'in Chromium',
+};
 
 /**
- * The kinds of tests a project with these runtimes can have: end-to-end
- * tests load the VST3 plugin. Fails on `--e2e` without the VST3 runtime.
+ * What `--tests` / `--no-tests` (the UI tests), `--rust-tests` /
+ * `--no-rust-tests` (the Rust library's) and `--e2e` / `--no-e2e` (the
+ * end-to-end tests) say.
  */
-export function offeredTests(
-  runtimes: readonly Runtime[],
-  flags: TestFlags,
-): TestSuite[] {
-  if (!runtimes.includes('vst3')) {
-    if (flags.e2e === true) {
-      throw new Error(
-        '--e2e tests the VST3 plugin: add --runtime vst3, or leave --e2e out',
-      );
-    }
-    return ['ui'];
-  }
-  return ['ui', 'e2e'];
+export function testFlags(flags: {
+  tests?: boolean | undefined;
+  rustTests?: boolean | undefined;
+  e2e?: boolean | undefined;
+}): TestFlags {
+  return { ui: flags.tests, rust: flags.rustTests, e2e: flags.e2e };
+}
+
+export type TestFlags = Partial<Record<TestChoice, boolean | undefined>>;
+
+/** The choices a project gets unless asked otherwise. */
+export function defaultTests(): TestChoice[] {
+  return TEST_CHOICES.filter((choice) => TEST_CHOICE_INFO[choice].default);
 }
 
 /**
- * The tests the project gets: what the flags say, and for the others the
- * answer to the question, or all of them when nothing was asked.
+ * The choices made: what the flags say, and for the others the answer to the
+ * question, or the defaults when nothing was asked.
  */
 export function chosenTests(
-  offered: readonly TestSuite[],
   flags: TestFlags,
-  selected: readonly TestSuite[] = offered,
+  selected: readonly TestChoice[] = defaultTests(),
+): TestChoice[] {
+  return TEST_CHOICES.filter(
+    (choice) => flags[choice] ?? selected.includes(choice),
+  );
+}
+
+/**
+ * The tests a project with these runtimes gets for these choices: the
+ * end-to-end tests are those of each of its runtimes.
+ */
+export function testSuites(
+  choices: readonly TestChoice[],
+  runtimes: readonly Runtime[],
 ): TestSuite[] {
-  return offered.filter((suite) => flags[suite] ?? selected.includes(suite));
+  return TESTS.filter((suite) => {
+    const runtime = TEST_INFO[suite].runtime;
+    return runtime === undefined
+      ? choices.includes(suite as TestChoice)
+      : choices.includes('e2e') && runtimes.includes(runtime);
+  });
 }

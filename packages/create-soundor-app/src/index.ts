@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { cp, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { styleText } from 'node:util';
 
 import {
   cancel,
@@ -19,10 +20,14 @@ import { defineCommand, runMain } from 'citty';
 
 import {
   chosenTests,
+  defaultTests,
   isInteractive,
-  offeredTests,
   parseRuntimes,
-  type TestFlags,
+  TEST_CHOICE_INFO,
+  TEST_CHOICES,
+  type TestChoice,
+  testFlags,
+  testSuites,
 } from './options';
 import {
   type PackageManager,
@@ -40,8 +45,6 @@ import {
   type Runtime,
   RUNTIME_INFO,
   RUNTIMES,
-  TEST_INFO,
-  type TestSuite,
   applyTokens,
   clearDirectory,
   devScripts,
@@ -52,6 +55,15 @@ import {
 import { TEMPLATE_VERSIONS } from './versions';
 
 /** Reports a failure and exits non-zero. */
+/**
+ * An option's label with its description, dimmed, as clack shows a hint. The
+ * description is in the label because clack shows a hint only on the focused
+ * or ticked option, so an unticked one would have none in view.
+ */
+function described(label: string, description: string): string {
+  return `${label} ${styleText('dim', `(${description})`)}`;
+}
+
 function fail(message: string): never {
   cancel(message);
   process.exit(1);
@@ -83,10 +95,15 @@ const main = defineCommand({
       description:
         'Include the UI tests, in the simulated runtime (default; --no-tests leaves them out)',
     },
+    'rust-tests': {
+      type: 'boolean',
+      description:
+        "Include the Rust library's tests, in lib/tests (default; --no-rust-tests leaves them out)",
+    },
     e2e: {
       type: 'boolean',
       description:
-        'Include the VST3 end-to-end tests, with the VST3 runtime (default; --no-e2e leaves them out)',
+        'Include the end-to-end tests of every runtime chosen: VST3, web (left out by default)',
     },
     yes: {
       type: 'boolean',
@@ -167,8 +184,10 @@ const main = defineCommand({
             message: 'Runtimes',
             options: RUNTIMES.map((value) => ({
               value,
-              label: RUNTIME_INFO[value].label,
-              hint: RUNTIME_INFO[value].hint,
+              label: described(
+                RUNTIME_INFO[value].label,
+                RUNTIME_INFO[value].hint,
+              ),
             })),
             initialValues: ['vst3'],
             required: true,
@@ -179,35 +198,39 @@ const main = defineCommand({
     }
 
     // --- Tests ---
-    const testFlags: TestFlags = { ui: args.tests, e2e: args.e2e };
-    let offered: TestSuite[] = [];
-    try {
-      offered = offeredTests(runtimes, testFlags);
-    } catch (error) {
-      fail(error instanceof Error ? error.message : String(error));
-    }
-    // Asked only of a terminal, for the kinds no flag decides: a script that
-    // gives no flag gets them all.
-    const unasked = offered.filter((suite) => testFlags[suite] === undefined);
-    const tests =
+    const flags = testFlags({
+      tests: args.tests,
+      rustTests: args['rust-tests'],
+      e2e: args.e2e,
+    });
+    // Asked only of a terminal, for the choices no flag makes, the defaults
+    // ticked: a script that gives no flag gets the defaults.
+    const unasked = TEST_CHOICES.filter(
+      (choice) => flags[choice] === undefined,
+    );
+    const chosen =
       unasked.length === 0 || yes || !interactive
-        ? chosenTests(offered, testFlags)
+        ? chosenTests(flags)
         : chosenTests(
-            offered,
-            testFlags,
+            flags,
             await ask('', () =>
-              multiselect<TestSuite>({
+              multiselect<TestChoice>({
                 message: 'Include tests',
                 options: unasked.map((value) => ({
                   value,
-                  label: TEST_INFO[value].label,
-                  hint: TEST_INFO[value].hint,
+                  label: described(
+                    TEST_CHOICE_INFO[value].label,
+                    TEST_CHOICE_INFO[value].hint(runtimes),
+                  ),
                 })),
-                initialValues: unasked,
+                initialValues: defaultTests().filter((choice) =>
+                  unasked.includes(choice),
+                ),
                 required: false,
               }),
             ),
           );
+    const tests = testSuites(chosen, runtimes);
 
     // --- Package manager ---
     const pm: PackageManager =

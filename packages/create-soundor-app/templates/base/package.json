@@ -12,6 +12,7 @@
     "test:rust": "soundor gen && cargo test --manifest-path lib/Cargo.toml",
     "test:vst3": "soundor build vst3 --debug && vitest run --config vitest.vst3.config.ts",
     "test:watch": "vitest watch",
+    "test:web": "soundor build web && playwright test",
     "typecheck": "soundor gen && tsc -b"
   },
   "dependencies": {
@@ -21,6 +22,7 @@
     "react": "catalog:"
   },
   "devDependencies": {
+    "@playwright/test": "catalog:",
     "@soundor/config": "workspace:*",
     "@soundor/testing-library": "workspace:*",
     "@soundor/vitest": "workspace:*",

@@ -1,9 +1,10 @@
 {
-  // The end-to-end tests: Node, beside the VST3 host and the plugin, not in
-  // the plugin's runtime. They cannot import its components or soundor:*.
+  // The end-to-end tests and what serves them: Node, beside the VST3 host or
+  // the browser, not in the plugin's runtime. They cannot import its
+  // components or soundor:*. DOM: what the web tests run in the page.
   "compilerOptions": {
     "target": "ES2023",
-    "lib": ["ES2023"],
+    "lib": ["ES2023", "DOM"],
     "types": ["node"],
     "module": "ESNext",
     "moduleResolution": "bundler",
@@ -15,5 +16,5 @@
     "composite": true,
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.e2e.tsbuildinfo"
   },
-  "include": ["e2e", "vitest.vst3.config.ts"]
+  "include": ["e2e", "scripts", "vitest.vst3.config.ts", "playwright.config.ts"]
 }

@@ -104,7 +104,8 @@ describe('a project made from the template, unedited', () => {
 
 it.each<Choices>([
   { runtimes: ['vst3', 'web'], tests: [] },
-  { runtimes: ['vst3'], tests: ['e2e'] },
+  { runtimes: ['vst3'], tests: ['vst3'] },
+  { runtimes: ['web'], tests: ['web'] },
   { runtimes: ['web'], tests: ['ui'] },
 ])(
   'a project with $runtimes and tests $tests typechecks',
@@ -113,3 +114,10 @@ it.each<Choices>([
   },
   120_000,
 );
+
+it('a project without Rust tests still builds its library', async () => {
+  const root = await scaffold({ runtimes: ['vst3'], tests: [] });
+  expect(
+    run(root, 'cargo', ['test', '--manifest-path', 'lib/Cargo.toml']),
+  ).toMatchObject(passed);
+}, 300_000);
