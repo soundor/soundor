@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import {
+  cp,
   mkdir,
   mkdtemp,
   readdir,
@@ -102,7 +103,8 @@ import { webRuntime } from '@soundor/web-runtime';
 export default defineSoundorConfig({
   plugin: { id: 'com.soundor.packed-runtimes', name: 'Packed runtimes' },
   schema: {
-    parameters: { gain: { type: 'float32', label: 'Gain', min: 0, max: 1, default: 0.5 } },
+    // The template crate's range: its tests set the gain in decibels.
+    parameters: { gain: { type: 'float32', label: 'Gain', min: -60, max: 12, default: 0.5 } },
   },
   runtimes: [vst3Runtime(), webRuntime()],
 });
@@ -147,8 +149,30 @@ export default defineSoundorConfig({
   for (const args of [['init'], ['init', 'web'], ['init', 'vst3']]) {
     assert.match(run(soundor, args, { status: 2 }), /Unknown command/i);
   }
-  assert.ok(existsSync(resolve(temporary, 'lib/Cargo.toml')));
-  assert.ok(existsSync(resolve(temporary, 'rust-toolchain.toml')));
+  // gen writes only under .soundor/: the crate is create-soundor-app's
+  // template's, copied here as the scaffolder does.
+  assert.ok(!existsSync(resolve(temporary, 'lib')));
+  assert.ok(!existsSync(resolve(temporary, 'rust-toolchain.toml')));
+  const template = resolve(
+    repository,
+    'packages/create-soundor-app/templates/base',
+  );
+  await cp(resolve(template, 'lib'), resolve(temporary, 'lib'), {
+    recursive: true,
+  });
+  await cp(
+    resolve(template, 'rust-toolchain.toml'),
+    resolve(temporary, 'rust-toolchain.toml'),
+  );
+  await rm(resolve(temporary, 'lib/_gitignore'));
+  const cargoToml = resolve(temporary, 'lib/Cargo.toml');
+  await writeFile(
+    cargoToml,
+    (await readFile(cargoToml, 'utf8')).replaceAll(
+      '__CRATE_NAME__',
+      'packed-runtimes',
+    ),
+  );
   assert.ok(
     !existsSync(resolve(temporary, 'runtimes/web')),
     'web gen must not create a host',
@@ -170,7 +194,8 @@ export default defineSoundorConfig({
   assert.match(tested, /Running tests\/controller\.rs/);
   assert.match(tested, /Running tests\/processor\.rs/);
   assert.match(tested, /Running tests\/realtime\.rs/);
-  assert.equal(tested.match(/test result: ok\. 1 passed/g)?.length, 3);
+  assert.doesNotMatch(tested, /test result: FAILED/);
+  assert.equal(tested.match(/test result: ok\. [12] passed/g)?.length, 3);
   // The same crate for the Web runtime: the processor and controller exports,
   // with the browser adapter's service and event-loop imports.
   run('cargo', [
