@@ -58,6 +58,15 @@ export function crateName(name: string): string {
   return /^[a-z]/.test(segment) ? segment : `plugin-${segment}`;
 }
 
+/**
+ * The file name of the plugin's VST3 bundle, `<name>.vst3`, as the VST3
+ * runtime names it (`bundleName()` in `@soundor/vst3-runtime`): the end-to-end
+ * tests' `vitest.vst3.config.ts` loads it.
+ */
+export function vst3BundleName(name: string): string {
+  return name.replace(/[/\\\0]/g, '_').trim() || 'Plugin';
+}
+
 export const RUNTIMES = ['vst3', 'web'] as const;
 export type Runtime = (typeof RUNTIMES)[number];
 
@@ -99,6 +108,7 @@ export function tokenReplace(
     .replaceAll('__PROJECT_NAME__', name)
     .replaceAll('__PROJECT_ID__', projectIdSegment(name))
     .replaceAll('__CRATE_NAME__', crateName(name))
+    .replaceAll('__VST3_BUNDLE__', vst3BundleName(name))
     .replaceAll(
       '__RUNTIME_IMPORTS__;',
       runtimes
@@ -195,8 +205,12 @@ export function projectManifest(
       (runtime) => RUNTIME_INFO[runtime].package,
     ),
   );
-  // The VST3 runtime's peer: what `soundor dev vst3` runs the plugin in.
-  if (!runtimes.includes('vst3')) unused.add('@soundor/vst3-host');
+  // The VST3 runtime's peer, what `soundor dev vst3` runs the plugin in, and
+  // what the end-to-end tests run it in.
+  if (!runtimes.includes('vst3')) {
+    unused.add('@soundor/vst3-host');
+    unused.add('@soundor/vitest-e2e');
+  }
   const pkg: Manifest = { ...template, name };
   for (const field of ['dependencies', 'devDependencies'] as const) {
     const dependencies = template[field];
@@ -216,6 +230,8 @@ export function projectManifest(
       Object.assign(scripts, buildScripts(runtimes));
     } else if (script === 'dev') {
       Object.assign(scripts, devScripts(runtimes));
+    } else if (script === 'test:vst3' && !runtimes.includes('vst3')) {
+      continue;
     } else {
       scripts[script] = command;
     }
@@ -224,6 +240,25 @@ export function projectManifest(
   return pkg;
 }
 
+/** The template's files that test the VST3 plugin: its end-to-end tests. */
+export const VST3_TEST_FILES = [
+  'e2e',
+  'vitest.vst3.config.ts',
+  'tsconfig.e2e.json',
+] as const;
+
+/** The template's files that hold tokens, replaced by `tokenReplace`. */
+const TOKEN_FILES = [
+  'soundor.config.ts',
+  'lib/Cargo.toml',
+  'vitest.vst3.config.ts',
+] as const;
+
+/**
+ * Makes a copy of the template the project: its package.json for the chosen
+ * runtimes, its tokens replaced, and without the VST3 plugin's end-to-end
+ * tests when the project has no VST3 runtime.
+ */
 export async function applyTokens(
   dir: string,
   name: string,
@@ -235,7 +270,24 @@ export async function applyTokens(
   const pkg = projectManifest(template, name, runtimes, versions);
   await writeFile(pkgPath, JSON.stringify(pkg, null, 2) + '\n');
 
-  for (const rel of ['soundor.config.ts', 'lib/Cargo.toml']) {
+  if (!runtimes.includes('vst3')) {
+    await Promise.all(
+      VST3_TEST_FILES.map((rel) =>
+        rm(join(dir, rel), { recursive: true, force: true }),
+      ),
+    );
+    const solutionPath = join(dir, 'tsconfig.json');
+    const solution = JSON.parse(await readFile(solutionPath, 'utf-8')) as {
+      references: { path: string }[];
+    };
+    solution.references = solution.references.filter(
+      ({ path }) => path !== './tsconfig.e2e.json',
+    );
+    await writeFile(solutionPath, JSON.stringify(solution, null, 2) + '\n');
+  }
+
+  for (const rel of TOKEN_FILES) {
+    if (!runtimes.includes('vst3') && rel === 'vitest.vst3.config.ts') continue;
     const p = join(dir, rel);
     await writeFile(
       p,

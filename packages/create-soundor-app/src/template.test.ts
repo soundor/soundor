@@ -16,7 +16,9 @@ const template = JSON.parse(
   devDependencies: Record<string, string>;
 };
 const isSoundor = (name: string) =>
-  name === 'soundor' || name.startsWith('@soundor/');
+  name === 'soundor' ||
+  name === 'vitest-environment-soundor' ||
+  name.startsWith('@soundor/');
 
 describe('resolveDependencies', () => {
   const versions = { soundor: '1.2.3', react: '^19.0.0' };

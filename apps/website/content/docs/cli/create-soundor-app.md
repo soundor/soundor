@@ -26,6 +26,15 @@ root solution reference; built-in inputs need neither. The scaffolder installs t
 manager it was started with, pnpm or npm, the two Soundor supports. Started
 any other way, it asks which of them to use.
 
+The project's UI is in `src/`, a folder per part of it (`app/`, `controls/`,
+`ui/`), each with its tests in `__tests__/`, which `test` runs in the
+[simulated runtime](/docs/testing) (`vitest.config.ts`). With the VST3
+runtime, `e2e/vst3/` holds [end-to-end tests](/docs/testing/e2e) of the built
+plugin, its UI and its audio, which `test:vst3` builds the Debug VST3 for and
+runs in the VST3 host (`vitest.vst3.config.ts`, `tsconfig.e2e.json`);
+`@soundor/vitest-e2e` is a devDependency only then. `test:rust` runs the Rust
+library's tests.
+
 The project's `dev` script runs [`soundor dev`](/docs/cli/dev) with the first
 runtime chosen (VST3 if both are); with both, `dev:web` runs the web runtime.
 `build` builds every runtime; with both, `build:vst3` and `build:web` build

@@ -8,7 +8,10 @@
     "dev": "soundor dev vst3",
     "doctor": "soundor doctor",
     "gen": "soundor gen",
+    "test": "vitest run",
     "test:rust": "soundor gen && cargo test --manifest-path lib/Cargo.toml",
+    "test:vst3": "soundor build vst3 --debug && vitest run --config vitest.vst3.config.ts",
+    "test:watch": "vitest watch",
     "typecheck": "soundor gen && tsc -b"
   },
   "dependencies": {
@@ -19,10 +22,15 @@
   },
   "devDependencies": {
     "@soundor/config": "workspace:*",
+    "@soundor/testing-library": "workspace:*",
+    "@soundor/vitest": "workspace:*",
+    "@soundor/vitest-e2e": "workspace:*",
     "@soundor/vst3-host": "workspace:*",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "soundor": "workspace:*",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "vitest-environment-soundor": "workspace:*"
   }
 }

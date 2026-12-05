@@ -21,6 +21,7 @@ import {
   projectManifest,
   resolveProjectTarget,
   tokenReplace,
+  vst3BundleName,
   type Runtime,
 } from './scaffold';
 
@@ -56,6 +57,12 @@ describe('tokenReplace', () => {
         "import { webRuntime } from '@soundor/web-runtime';\n" +
         '  runtimes: [vst3Runtime(), webRuntime()],',
     );
+  });
+
+  it('replaces __VST3_BUNDLE__ with the name of the VST3 bundle', () => {
+    expect(
+      tokenReplace('vst3/__VST3_BUNDLE__.vst3', '@acme/My Synth', ['vst3']),
+    ).toBe('vst3/@acme_My Synth.vst3');
   });
 
   it('replaces all occurrences', () => {
@@ -123,6 +130,14 @@ describe('projectIdSegment', () => {
     expect(projectIdSegment('@acme/My Synth')).toBe('acme-my-synth');
     expect(projectIdSegment('soundor-demo')).toBe('soundor-demo');
     expect(projectIdSegment('---')).toBe('plugin');
+  });
+});
+
+describe('vst3BundleName', () => {
+  it('is the name without path separators, as the VST3 runtime names it', () => {
+    expect(vst3BundleName('My Synth')).toBe('My Synth');
+    expect(vst3BundleName('a/b\\c')).toBe('a_b_c');
+    expect(vst3BundleName('  ')).toBe('Plugin');
   });
 });
 
@@ -206,6 +221,21 @@ describe('projectManifest', () => {
     });
   });
 
+  it('tests the VST3 plugin end to end only with the VST3 runtime', () => {
+    const manifest = {
+      ...template,
+      scripts: { ...template.scripts, 'test:vst3': 'vitest run' },
+      devDependencies: { '@soundor/vitest-e2e': 'workspace:*' },
+    };
+    const pinned = { ...versions, '@soundor/vitest-e2e': '1.0.0' };
+    const vst3 = projectManifest(manifest, 'my-app', ['vst3'], pinned);
+    expect(vst3.scripts?.['test:vst3']).toBe('vitest run');
+    expect(vst3.devDependencies).toEqual({ '@soundor/vitest-e2e': '1.0.0' });
+    const web = projectManifest(manifest, 'my-app', ['web'], pinned);
+    expect(web.scripts).not.toHaveProperty('test:vst3');
+    expect(web.devDependencies).toEqual({});
+  });
+
   it('leaves the typecheck alone without the web runtime', () => {
     expect(
       projectManifest(template, 'my-app', ['vst3'], versions).scripts?.[
@@ -215,28 +245,51 @@ describe('projectManifest', () => {
   });
 });
 
-it.each<{ runtimes: Runtime[] }>([
-  { runtimes: ['web'] },
-  { runtimes: ['vst3', 'web'] },
-  { runtimes: ['vst3'] },
-])('keeps solution references valid for %j projects', async ({ runtimes }) => {
+it.each<{ runtimes: Runtime[]; e2e: boolean }>([
+  { runtimes: ['web'], e2e: false },
+  { runtimes: ['vst3', 'web'], e2e: true },
+  { runtimes: ['vst3'], e2e: true },
+])(
+  'keeps solution references valid for $runtimes projects',
+  async ({ runtimes, e2e }) => {
+    const root = await mkdtemp(join(tmpdir(), 'soundor-template-'));
+    try {
+      await cp(new URL('../templates/base/', import.meta.url), root, {
+        recursive: true,
+      });
+      await applyTokens(root, 'Test Plugin', runtimes);
+      const solution = JSON.parse(
+        await readFile(join(root, 'tsconfig.json'), 'utf8'),
+      ) as { references: { path: string }[] };
+      expect(solution.references.map(({ path }) => path)).toEqual([
+        './tsconfig.app.json',
+        './tsconfig.node.json',
+        './tsconfig.tests.json',
+        ...(e2e ? ['./tsconfig.e2e.json'] : []),
+      ]);
+      for (const { path } of solution.references)
+        expect(await readFile(join(root, path), 'utf8')).toBeTruthy();
+      const files = await readdir(root);
+      expect(files.includes('runtimes')).toBe(false);
+      expect(files.includes('tsconfig.web.json')).toBe(false);
+      for (const file of ['e2e', 'vitest.vst3.config.ts', 'tsconfig.e2e.json'])
+        expect(files.includes(file), file).toBe(e2e);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
+
+it("points the end-to-end tests at the project's Debug VST3", async () => {
   const root = await mkdtemp(join(tmpdir(), 'soundor-template-'));
   try {
     await cp(new URL('../templates/base/', import.meta.url), root, {
       recursive: true,
     });
-    await applyTokens(root, 'test-plugin', runtimes);
-    const solution = JSON.parse(
-      await readFile(join(root, 'tsconfig.json'), 'utf8'),
-    ) as { references: { path: string }[] };
-    expect(solution.references.map(({ path }) => path)).toEqual([
-      './tsconfig.app.json',
-      './tsconfig.node.json',
-    ]);
-    for (const { path } of solution.references)
-      expect(await readFile(join(root, path), 'utf8')).toBeTruthy();
-    expect((await readdir(root)).includes('runtimes')).toBe(false);
-    expect((await readdir(root)).includes('tsconfig.web.json')).toBe(false);
+    await applyTokens(root, 'Test Plugin', ['vst3']);
+    expect(
+      await readFile(join(root, 'vitest.vst3.config.ts'), 'utf8'),
+    ).toContain("vst3: '.soundor/debug/vst3/Test Plugin.vst3'");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

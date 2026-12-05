@@ -61,7 +61,7 @@ impl Processor for PluginProcessor {
 };
 
 export const ui: CodeFile = {
-  file: 'src/App.tsx',
+  file: 'src/app/app.tsx',
   lang: 'tsx',
   marks: [],
   code: `import { Pressable, Text, View } from '@soundor/react';
@@ -93,7 +93,7 @@ export function App() {
 };
 
 export const test: CodeFile = {
-  file: 'src/App.test.tsx',
+  file: 'src/app/__tests__/app.spec.tsx',
   lang: 'tsx',
   marks: [],
   code: `import {
@@ -101,7 +101,7 @@ export const test: CodeFile = {
 } from '@soundor/testing-library/react';
 import { parameters } from 'soundor:parameters';
 import { expect, test } from 'vitest';
-import { App } from './App';
+import { App } from '../app';
 
 test('resets the gain', async () => {
   const user = userEvent.setup();
@@ -117,7 +117,7 @@ test('resets the gain', async () => {
 };
 
 export const e2e: CodeFile = {
-  file: 'e2e/plugin.test.ts',
+  file: 'e2e/vst3/plugin.test.ts',
   lang: 'ts',
   marks: [],
   code: `import { launchPlugin } from '@soundor/vitest-e2e';
