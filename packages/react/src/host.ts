@@ -66,6 +66,8 @@ export type HostType = NodeHostType | VectorType;
 export const SCOPE_PROP = '__soundorFocusScope';
 export const TRANSITION_PROP = '__soundorTransition';
 export const ANIMATION_PROP = '__soundorAnimation';
+/** Marks a <Link>'s text node, which presses need: never a span of a <Text>. */
+export const LINK_PROP = '__soundorLink';
 const instancesByNode = new WeakMap<UiNode, NodeInstance>();
 
 type Props = Record<string, unknown>;
@@ -693,6 +695,11 @@ export const hostConfig = {
     if (context.insideText) {
       if (type !== HostTypes.Text)
         throw new Error(`<${hostName(type)}> cannot be inside <Text>`);
+      // A span is text only: it could not be pressed.
+      if (props[LINK_PROP] === true)
+        throw new Error(
+          '<Link> cannot be inside <Text>: put it beside the text, in a row',
+        );
       return new SpanInstance(null);
     }
     const instance = new NodeInstance(type, createNode(type), props);

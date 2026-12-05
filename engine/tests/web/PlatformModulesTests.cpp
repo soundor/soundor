@@ -7,8 +7,10 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <random>
 #include <string>
+#include <vector>
 
 using namespace soundor;
 using test::WebFixture;
@@ -351,5 +353,79 @@ TEST_SUITE("soundor:host")
                   .asString()
               == "[{\"id\":\"\",\"name\":\"\",\"version\":\"0.1.0\"},{\"sampleRate\":0,\"blockSize\":0,\"hostName\":"
                  "\"\",\"samplePrecision\":\"unknown\",\"processingMode\":\"unknown\",\"transport\":null}]");
+    }
+
+    struct FakeOpener final : platform::UrlOpener
+    {
+        void open(std::string url, Completion complete) override
+        {
+            opened.push_back(url);
+            complete(failure);
+        }
+        std::vector<std::string> opened;
+        std::optional<std::string> failure;
+    };
+
+    constexpr const char* openImports = "import { openURL } from 'soundor:host';\n";
+
+    void press(WebFixture & f)
+    {
+        f.host.surface().key(ui::KeyInput { .key = "Enter" });
+    }
+
+    TEST_CASE("openURL hands an http:, https: or mailto: URL to the opener after user input")
+    {
+        auto opener = std::make_shared<FakeOpener>();
+        auto options = withData({});
+        options.urlOpener = opener;
+        WebFixture f(options);
+        press(f);
+        CHECK(await(f, openImports, "return String(await openURL('https://soundor.dev/docs'));").asString()
+              == "undefined");
+        press(f);
+        await(f, openImports, "await openURL(new URL('HTTP://Example.com/a b'));");
+        press(f);
+        await(f, openImports, "await openURL('mailto:hello@example.com');");
+        CHECK(opener->opened
+              == std::vector<std::string> { "https://soundor.dev/docs", "http://example.com/a%20b",
+                                            "mailto:hello@example.com" });
+    }
+
+    TEST_CASE("openURL refuses other URLs, and pages the user did not ask for")
+    {
+        auto opener = std::make_shared<FakeOpener>();
+        auto options = withData({});
+        options.urlOpener = opener;
+        WebFixture f(options);
+        press(f);
+        CHECK(await(f, openImports, "await openURL('file:///etc/passwd');").asString()
+              == "rejected: TypeError: openURL(): only http:, https: and mailto: URLs can be opened, not file:");
+        CHECK(await(f, openImports, "await openURL('/docs');").asString()
+              == "rejected: TypeError: openURL(): \"/docs\" is not a valid URL");
+        CHECK(await(f, openImports, "await openURL(42);").asString()
+              == "rejected: TypeError: openURL(): expected a string or a URL, got number");
+        // Refused URLs leave the activation for a valid one; that one uses it.
+        await(f, openImports, "await openURL('https://soundor.dev');");
+        CHECK(await(f, openImports, "await openURL('https://soundor.dev');").asString()
+              == "rejected: NotAllowedError: openURL(): only in response to user input (a press, a key or an "
+                 "accessibility action)");
+        CHECK(opener->opened == std::vector<std::string> { "https://soundor.dev/" });
+    }
+
+    TEST_CASE("openURL rejects with the system's reason, and without an opener")
+    {
+        auto opener = std::make_shared<FakeOpener>();
+        opener->failure = "the system found no application to open it";
+        auto options = withData({});
+        options.urlOpener = opener;
+        WebFixture f(options);
+        press(f);
+        CHECK(await(f, openImports, "await openURL('https://soundor.dev');").asString()
+              == "rejected: Error: openURL(): the system found no application to open it");
+
+        WebFixture none;
+        press(none);
+        CHECK(await(none, openImports, "await openURL('https://soundor.dev');").asString()
+              == "rejected: NotSupportedError: openURL(): this runtime cannot open URLs");
     }
 }

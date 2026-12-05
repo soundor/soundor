@@ -1,4 +1,5 @@
 import { createElement, useContext, type ReactNode, type Ref } from 'react';
+import { openURL } from 'soundor:host';
 import {
   type FocusEvent,
   type InputEvent,
@@ -13,10 +14,13 @@ import {
   type Asset,
 } from 'soundor:ui';
 
-import { type AccessibilityProps } from './accessibility';
+import {
+  type AccessibilityActionEvent,
+  type AccessibilityProps,
+} from './accessibility';
 import { ScopeContext } from './focus';
 import { TRANSITION_PROP, ANIMATION_PROP } from './host';
-import { HostTypes, SCOPE_PROP } from './host';
+import { HostTypes, LINK_PROP, SCOPE_PROP } from './host';
 import {
   usePressable,
   type PressableOptions,
@@ -323,6 +327,115 @@ export function Pressable({
       accessible,
       accessibilityRole,
       style: typeof style === 'function' ? style(state) : style,
+    },
+    typeof children === 'function' ? children(state) : children,
+  );
+}
+
+export interface LinkProps
+  extends
+    Omit<TextProps, 'style' | 'children'>,
+    Omit<PressableOptions, 'onPress' | 'onLongPress' | 'delayLongPress'> {
+  /**
+   * The page it opens, outside the plugin: an absolute `http:`, `https:` or
+   * `mailto:` URL, with `openURL()` from `soundor:host`.
+   */
+  href: string;
+  /**
+   * Called on a press, as the page opens. For a press that decides whether
+   * to open it, use a `Pressable` that calls `openURL()` itself.
+   */
+  onPress?: (
+    event: PointerEvent | KeyboardEvent | AccessibilityActionEvent,
+  ) => void;
+  /**
+   * Called when the page could not be opened (an invalid `href`, or the
+   * system could not), with the error `openURL()` rejected with. Reported
+   * as an uncaught error by default.
+   */
+  onOpenError?: (error: unknown) => void;
+  /** Takes focus when pressed or tabbed to; true unless disabled. */
+  focusable?: boolean;
+  /**
+   * Whether Tab and Shift+Tab stop at it; true by default, as for a `View`.
+   */
+  tabStop?: boolean;
+  /**
+   * A style, or a function of its state: pressed, hovered, focused,
+   * focusVisible. The pointer is a hand (`cursor: 'pointer'`) unless the
+   * style says otherwise.
+   */
+  style?: StyleProp | ((state: PressableState) => StyleProp);
+  /**
+   * Its text: strings, numbers and nested `<Text>`, or a function of its
+   * state.
+   */
+  children?: ReactNode | ((state: PressableState) => ReactNode);
+}
+
+const POINTER = { cursor: 'pointer' } as const;
+
+/** Reports an error as uncaught, as the runtimes report one from a listener. */
+function report(error: unknown): void {
+  if (typeof reportError === 'function') reportError(error);
+  else console.error(error);
+}
+
+/**
+ * Text that opens a web page in the user's browser when pressed: a click,
+ * Enter or Space while focused, or assistive technology's 'activate'.
+ * `style` and `children` may depend on its state, as Pressable's.
+ *
+ *   <Link href="https://soundor.dev">soundor.dev</Link>
+ *
+ * A text node of its own, beside other text rather than inside a `<Text>`.
+ * To assistive technology it is a link, labelled by its text.
+ */
+export function Link({
+  href,
+  onPress,
+  onOpenError,
+  onPressIn,
+  onPressOut,
+  onHoverIn,
+  onHoverOut,
+  disabled,
+  style,
+  children,
+  ref,
+  focusable,
+  accessible = true,
+  accessibilityRole = 'link',
+  accessibilityState,
+  accessibilityActions,
+  ...props
+}: LinkProps) {
+  const { pressableProps, ...state } = usePressable({
+    onPress: (event) => {
+      // Before the handler, which might throw: the press asked for the page.
+      openURL(href).catch(onOpenError ?? report);
+      onPress?.(event);
+    },
+    onPressIn,
+    onPressOut,
+    onHoverIn,
+    onHoverOut,
+    disabled,
+    accessibilityState,
+    accessibilityActions,
+    ref,
+  });
+  const own = typeof style === 'function' ? style(state) : style;
+  return createElement(
+    HostTypes.Text,
+    {
+      ...useHostProps(props),
+      [LINK_PROP]: true,
+      ...pressableProps,
+      ...(focusable !== undefined && !disabled && { focusable }),
+      accessible,
+      accessibilityRole,
+      style: own === undefined ? POINTER : [POINTER, own],
     },
     typeof children === 'function' ? children(state) : children,
   );

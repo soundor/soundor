@@ -91,6 +91,30 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::platform
     // with "aborted". Destroying the client completes what is left that way.
     [[nodiscard]] std::shared_ptr<HttpClient> systemHttpClient();
 
+    // ── Opening URLs (backs soundor:host's openURL()) ────────────────────────
+
+    class UrlOpener
+    {
+    public:
+        // Nothing once the system took the URL, else why it did not.
+        using Completion = std::function<void(std::optional<std::string> error)>;
+
+        virtual ~UrlOpener() = default;
+
+        // Hands `url` (an http:, https: or mailto: URL, already checked) to
+        // the system, which opens it outside the plugin: in the user's
+        // default browser, or mail client. Does not block the calling (UI)
+        // thread; calls `complete` exactly once, from any thread.
+        virtual void open(std::string url, Completion complete) = 0;
+    };
+
+    // The system's: NSWorkspace on macOS, ShellExecuteW on Windows, and on
+    // Linux GIO's default handler for the scheme (the XDG desktop portal's
+    // OpenURI inside a sandbox). Each call runs on a background thread of the
+    // module's, one at a time, and refuses any scheme but http:, https: and
+    // mailto:. On other systems every URL fails, saying so.
+    [[nodiscard]] std::shared_ptr<UrlOpener> systemUrlOpener();
+
     // ── Host information (backs soundor:host) ────────────────────────────────
 
     struct HostEnvironment

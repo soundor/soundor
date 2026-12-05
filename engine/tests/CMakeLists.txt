@@ -114,6 +114,7 @@ if(SOUNDOR_JS_SOURCE)
     native/RustControllerTests.cpp
     parameters/ParametersTests.cpp
     platform/HttpClientTests.cpp
+    platform/UrlOpenerTests.cpp
     history/HistoryTests.cpp
     render/CompositorTests.cpp
     render/AnimationFrameTests.cpp

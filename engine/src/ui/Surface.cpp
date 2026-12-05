@@ -1881,6 +1881,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::ui
                                                            input.position.y - known->second.last.position.y };
         PointerState& state = pointers[input.pointerId];
         state.last = input;
+        if (input.phase == PointerInput::Phase::Down || input.phase == PointerInput::Phase::Up)
+            activate();
         // A locked pointer stays where its lock began; only movement changes.
         PointerInput routed = input;
         if (lock && lock->pointerId == input.pointerId)
@@ -2245,14 +2247,18 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::ui
     bool Surface::key(const KeyInput& input)
     {
         constexpr Modifiers shortcut = Modifier::Control | Modifier::Alt | Modifier::Meta;
+        const bool modifier = input.key == "Shift" || input.key == "Control" || input.key == "Alt"
+                              || input.key == "Meta" || input.key == "AltGraph" || input.key == "CapsLock";
         // Using the keyboard shows focus, as browsers do: not a shortcut,
         // nor a modifier pressed on its own.
-        if (input.down && (input.modifiers & shortcut) == 0 && input.key != "Shift" && input.key != "Control"
-            && input.key != "Alt" && input.key != "Meta" && input.key != "AltGraph" && input.key != "CapsLock")
+        if (input.down && (input.modifiers & shortcut) == 0 && ! modifier)
         {
             keyboardModality = true;
             showFocus();
         }
+        // A key activates the view as in browsers: not Escape, nor a modifier.
+        if (input.down && ! modifier && input.key != "Escape")
+            activate();
         Event event;
         event.type = input.down ? Event::Type::KeyDown : Event::Type::KeyUp;
         const NodeId target = focused();
@@ -2326,6 +2332,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::ui
             return false;
         // Assistive technology moves focus as the keyboard does: shown.
         keyboardModality = true;
+        if (action != "focus" && action != "blur")
+            activate();
         Event event;
         event.type = Event::Type::AccessibilityAction;
         event.target = target;
@@ -2340,6 +2348,18 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::ui
             return false;
         anchoredRequest(menu ? Event::Type::ContextMenu : Event::Type::LongPress, target);
         return true;
+    }
+
+    bool Surface::hasUserActivation() const noexcept
+    {
+        return activated && std::chrono::steady_clock::now() - *activated <= userActivationDuration;
+    }
+
+    bool Surface::consumeUserActivation() noexcept
+    {
+        const bool active = hasUserActivation();
+        activated.reset();
+        return active;
     }
 
     NodeId Surface::focused() noexcept

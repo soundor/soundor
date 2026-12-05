@@ -256,6 +256,8 @@ namespace soundor::vst3
         options.hostInfo = std::make_shared<HostInfo>(owner);
         // fetch(): the system's HTTP stack.
         options.http = platform::systemHttpClient();
+        // openURL(): the system's default browser.
+        options.urlOpener = platform::systemUrlOpener();
         options.dataDirectory = dataDirectory(definition.id);
         options.parameters = uiParameters;
         Controller* target = &owner;

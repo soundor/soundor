@@ -1,0 +1,51 @@
+---
+title: Link
+description: Text that opens a web page in the user's browser when pressed.
+---
+
+`Link` is text that opens a page outside the plugin when pressed: a click,
+Enter or Space while it has focus, or a screen reader's "activate". It opens
+`href` with [`openURL()`](/docs/api/host#openurl): in the system's default
+browser in the VST3 runtime (the mail client for `mailto:`), in a new tab in
+the web runtime.
+
+<Snippet name="link" height={160} />
+
+```tsx
+import { Link } from '@soundor/react';
+
+<Link href="https://soundor.dev">soundor.dev</Link>;
+```
+
+- **`href`** is an absolute `http:`, `https:` or `mailto:` URL. Another
+  scheme (`file:`, a custom one) or a relative URL does not open: the error
+  goes to `onOpenError`, or is reported as uncaught without one.
+- **A text node of its own:** its children are text (strings, numbers,
+  nested `<Text>`), styled as a `Text` is. It cannot be inside a `<Text>`,
+  whose nested text is not pressed on its own: put it beside the text, in a
+  `View` with `flexDirection: 'row'` (and a `gap` for the space between).
+- **State:** its `style` and `children` may be functions of its state
+  (pressed, hovered, focused, focusVisible), as
+  [`Pressable`](/docs/primitives/pressable)'s. The pointer over it is a hand
+  (`cursor: 'pointer'`) unless its style gives another.
+- **Focus:** it is focusable unless `disabled`, and Tab reaches it unless
+  it has `tabStop={false}`. Draw a focus ring from `focusVisible`.
+- **`onPress`** is called on each press, as the page opens. For a press
+  that decides whether to open a page, use a `Pressable` whose `onPress`
+  calls `openURL()`.
+- **To assistive technology** it is a link, labelled by its text, which
+  offers `activate`: AT-SPI's link role, UI Automation's Hyperlink control
+  type, `AXLink` on macOS, `role="link"` on the web.
+- **In tests** nothing opens: [`testHost.openedURLs()`](/docs/testing/test-host)
+  lists what a press opened.
+
+## Props
+
+<auto-type-table
+  path="packages/react/src/components.tsx"
+  name="LinkOwnProps"
+  type="Omit<LinkProps, keyof EventProps | keyof AccessibilityProps>"
+/>
+
+`Link` also takes the [event props](/docs/primitives/events) and the
+[accessibility props](/docs/primitives/accessibility).

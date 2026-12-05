@@ -82,6 +82,16 @@ declare module 'soundor:host' {
   export function subscribeHostState(
     listener: (state: HostSnapshot) => void,
   ): () => void;
+  /**
+   * Opens `url` outside the plugin: in the user's default browser, or mail
+   * client for `mailto:`. Only an absolute `http:`, `https:` or `mailto:`
+   * URL, and only in response to user input (a press, a key or an
+   * accessibility action in the last 5 seconds, which it consumes). Resolves
+   * once the system took the URL; rejects with a `TypeError` for another
+   * URL, a `NotAllowedError` without user input, a `NotSupportedError` where
+   * the runtime cannot open URLs, and an `Error` when the system could not.
+   */
+  export function openURL(url: string | URL): Promise<void>;
 }
 
 declare module 'soundor:storage' {

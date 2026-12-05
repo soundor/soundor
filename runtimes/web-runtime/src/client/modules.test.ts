@@ -6,6 +6,7 @@ import {
   plugin,
   getHostState as snapshot,
   subscribeHostState as subscribe,
+  openURL,
 } from 'soundor:host';
 import { parameters } from 'soundor:parameters';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
@@ -72,9 +73,48 @@ describe('soundor:host', () => {
     expect(Object.keys(hostModule).sort()).toEqual([
       'environment',
       'getHostState',
+      'openURL',
       'plugin',
       'subscribeHostState',
     ]);
+  });
+
+  it('opens http:, https: and mailto: URLs in a new tab, after user input', async () => {
+    const open = vi.fn<typeof window.open>(() => null);
+    const activation = { isActive: true };
+    vi.stubGlobal('open', open);
+    vi.stubGlobal('navigator', { ...navigator, userActivation: activation });
+    try {
+      await openURL('https://soundor.dev/docs');
+      await openURL(new URL('HTTP://Example.com/a b'));
+      await openURL('mailto:hello@example.com');
+      expect(open.mock.calls).toEqual([
+        ['https://soundor.dev/docs', '_blank', 'noopener,noreferrer'],
+        ['http://example.com/a%20b', '_blank', 'noopener,noreferrer'],
+        ['mailto:hello@example.com', '_blank', 'noopener,noreferrer'],
+      ]);
+
+      await expect(openURL('file:///etc/passwd')).rejects.toThrow(
+        new TypeError(
+          'openURL(): only http:, https: and mailto: URLs can be opened, not file:',
+        ),
+      );
+      await expect(openURL('/docs')).rejects.toThrow(
+        new TypeError('openURL(): "/docs" is not a valid URL'),
+      );
+      await expect(openURL(42 as unknown as string)).rejects.toThrow(
+        new TypeError('openURL(): expected a string or a URL, got number'),
+      );
+      activation.isActive = false;
+      await expect(openURL('https://soundor.dev')).rejects.toMatchObject({
+        name: 'NotAllowedError',
+        message:
+          'openURL(): only in response to user input (a press, a key or an accessibility action)',
+      });
+      expect(open).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

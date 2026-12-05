@@ -10,6 +10,7 @@
     "image",
     "svg",
     "pressable",
+    "link",
     "text-input",
     "canvas",
     "animated-view",

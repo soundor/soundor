@@ -35,6 +35,11 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::web
         std::string pluginName;
         std::string pluginVersion = "0.1.0";
         platform::HostEnvironment environment;
+        // Backs soundor:host's openURL(); without it, openURL() rejects.
+        std::shared_ptr<platform::UrlOpener> urlOpener;
+        // Consumes the view's user activation (ui::Surface's): whether input
+        // the user just gave allows openURL(). Without it, nothing does.
+        std::function<bool()> consumeUserActivation;
     };
 
     struct State;

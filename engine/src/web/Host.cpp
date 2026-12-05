@@ -1,8 +1,13 @@
 // soundor:host: host and transport snapshots from the backend's HostInfo,
-// re-read every tick and delivered to subscribers when they change.
+// re-read every tick and delivered to subscribers when they change, and
+// openURL(), through the backend's UrlOpener.
 
 #include "modules/Embedded.h"
+#include "platform/UrlOpener.h"
 #include "web/Functions.h"
+
+#include <optional>
+#include <string>
 
 namespace soundor::inline SOUNDOR_ABI_NAMESPACE::web
 {
@@ -93,6 +98,50 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::web
             return jsi::Value::undefined();
         }
 
+        // openURL(url) → a promise: hands `url` (checked by host.js: http:,
+        // https: or mailto:) to the backend's UrlOpener, if input the user
+        // just gave activated the view, and settles once the system took it.
+        jsi::Value openURL(ContextState& context, const jsi::Value&, const jsi::Value* args, std::size_t count)
+        {
+            auto& state = requireState(context);
+            if (count < 1 || ! args[0].isString())
+                bind::throwInternalError(context, "openURL() misused");
+            std::string url = bind::toString(context, args[0]);
+            std::uint64_t id = 0;
+            jsi::Value promise = state.beginOperation(context, "openURL", id);
+            if (state.services.urlOpener == nullptr)
+            {
+                state.reject(id, "DOMException:NotSupportedError", "openURL(): this runtime cannot open URLs");
+                return promise;
+            }
+            if (! platform::isOpenableUrl(url))
+            {
+                state.reject(id, "TypeError", "openURL(): only http:, https: and mailto: URLs can be opened");
+                return promise;
+            }
+            if (! state.services.consumeUserActivation || ! state.services.consumeUserActivation())
+            {
+                state.reject(id, "DOMException:NotAllowedError",
+                             "openURL(): only in response to user input (a press, a key or an accessibility action)");
+                return promise;
+            }
+            // The completion may run on any thread: it carries only the id
+            // and the plain C++ result to the UI thread.
+            auto complete = [completions = state.completions, id](std::optional<std::string> error)
+            {
+                completions->post(
+                    [id, error = std::move(error)](State& ui, ContextState&)
+                    {
+                        if (error)
+                            ui.reject(id, "Error", "openURL(): " + *error);
+                        else
+                            ui.resolve(id, [](ContextState&) { return jsi::Value::undefined(); });
+                    });
+            };
+            state.services.urlOpener->open(std::move(url), std::move(complete));
+            return promise;
+        }
+
         const PublicModule modules[] = {
             { "soundor:fs", &embedded::fsModule },
             { "soundor:host", &embedded::hostModule },
@@ -105,6 +154,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::web
         return {
             { "hostSnapshot", hostSnapshot, 0 },
             { "setHostListener", setHostListener, 1 },
+            { "openURL", openURL, 1 },
         };
     }
 

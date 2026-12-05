@@ -52,6 +52,7 @@ set(SOUNDOR_RUNTIME_SOURCES
   src/platform/Http.cpp
   src/platform/Resources.cpp
   src/platform/ModuleResources.cpp
+  src/platform/UrlOpener.cpp
   src/platform/WorkerThread.cpp
   src/processor/RustController.cpp
   src/processor/RustProcessor.cpp
@@ -80,7 +81,8 @@ list(APPEND SOUNDOR_RUNTIME_SOURCES ${SOUNDOR_CORE_SOURCES})
 if(APPLE)
   enable_language(OBJCXX)
   list(APPEND SOUNDOR_RUNTIME_SOURCES src/a11y/apple/AppleShared.mm src/platform/apple/RuntimeClass.mm
-       src/platform/apple/UrlSessionHttpClient.mm src/platform/apple/Clipboard.mm)
+       src/platform/apple/UrlSessionHttpClient.mm src/platform/apple/Clipboard.mm
+       src/platform/apple/OpenUrl.mm)
   if(IOS)
     list(APPEND SOUNDOR_RUNTIME_SOURCES src/a11y/apple/IosPlatform.mm)
   else()
@@ -89,7 +91,8 @@ if(APPLE)
 endif()
 if(WIN32)
   list(APPEND SOUNDOR_RUNTIME_SOURCES src/a11y/windows/Uia.cpp src/input/windows/WindowsInput.cpp src/input/windows/Translation.cpp
-       src/platform/windows/WinHttpClient.cpp src/platform/windows/Clipboard.cpp)
+       src/platform/windows/WinHttpClient.cpp src/platform/windows/Clipboard.cpp
+       src/platform/windows/OpenUrl.cpp)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   list(APPEND SOUNDOR_RUNTIME_SOURCES src/a11y/linux/AtSpi.cpp src/a11y/linux/Mapping.cpp src/a11y/linux/Platform.cpp)
@@ -113,7 +116,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     message(FATAL_ERROR "Soundor's Linux clipboard needs the XCB headers (libxcb1-dev on Debian and Ubuntu, libxcb-devel on Fedora).")
   endif()
   list(APPEND SOUNDOR_RUNTIME_SOURCES src/input/linux/Keys.cpp src/input/linux/Scroll.cpp src/input/linux/X11Input.cpp
-       src/platform/linux/CurlHttpClient.cpp src/platform/linux/Clipboard.cpp)
+       src/platform/linux/CurlHttpClient.cpp src/platform/linux/Clipboard.cpp
+       src/platform/linux/OpenUrl.cpp)
 endif()
 # The GPU: ANGLE's devices and contexts, the GPU compositor and where it
 # presents (see SoundorAngle.cmake).
