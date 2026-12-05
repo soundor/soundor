@@ -1,5 +1,13 @@
 # @soundor/vst3-host
 
+## 0.3.2
+
+### Patch Changes
+
+- [#475](https://github.com/soundor/soundor/pull/475) [`f555ebc`](https://github.com/soundor/soundor/commit/f555ebc7305db294e7aabf2311a945fe032b44dd) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Preparing the host sends a request to the npm registry (the version's metadata, its tarball) again, up to three times in all, when it fails on the network, each time on a new connection: Node's `fetch` reuses kept-alive connections, and a server that closed one while it was idle fails the next request on it at once. Any response (an HTTP error included), an integrity failure and the timeout are still final, and a failure is still never taken for "not published".
+- Updated dependencies []:
+  - @soundor/core@0.22.2
+
 ## 0.3.1
 
 ### Patch Changes
