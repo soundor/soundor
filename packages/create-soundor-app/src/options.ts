@@ -56,49 +56,95 @@ export function isInteractive(
 }
 
 /**
+ * The test choices the question and the flags offer. The end-to-end tests are
+ * one choice: the project gets those of every runtime it has.
+ */
+export const TEST_CHOICES = ['ui', 'rust', 'e2e'] as const;
+export type TestChoice = (typeof TEST_CHOICES)[number];
+
+/** How the question shows each choice, and whether it starts ticked. */
+export const TEST_CHOICE_INFO: Readonly<
+  Record<
+    TestChoice,
+    {
+      label: string;
+      /** Its description, given the project's runtimes. */
+      hint: (runtimes: readonly Runtime[]) => string;
+      /** Whether a project gets it unless asked otherwise. */
+      default: boolean;
+    }
+  >
+> = {
+  ui: {
+    label: 'UI tests',
+    hint: () => 'React components in the simulated runtime',
+    default: true,
+  },
+  rust: {
+    label: 'Rust tests',
+    hint: () => 'the processor and controller in plain Rust',
+    default: true,
+  },
+  e2e: {
+    label: 'End-to-end tests',
+    hint: (runtimes) =>
+      `the built plugin ${runtimes.map((runtime) => E2E_WHERE[runtime]).join(' and ')}`,
+    // They build the plugin first, and need a display or a browser: asked
+    // for, not given.
+    default: false,
+  },
+};
+
+const E2E_WHERE: Readonly<Record<Runtime, string>> = {
+  vst3: 'in the VST3 host',
+  web: 'in Chromium',
+};
+
+/**
  * What `--tests` / `--no-tests` (the UI tests), `--rust-tests` /
  * `--no-rust-tests` (the Rust library's) and `--e2e` / `--no-e2e` (the
- * end-to-end tests of every runtime chosen) say, for each kind of tests.
+ * end-to-end tests) say.
  */
 export function testFlags(flags: {
   tests?: boolean | undefined;
   rustTests?: boolean | undefined;
   e2e?: boolean | undefined;
 }): TestFlags {
-  return {
-    ui: flags.tests,
-    rust: flags.rustTests,
-    vst3: flags.e2e,
-    web: flags.e2e,
-  };
+  return { ui: flags.tests, rust: flags.rustTests, e2e: flags.e2e };
 }
 
-export type TestFlags = Partial<Record<TestSuite, boolean | undefined>>;
+export type TestFlags = Partial<Record<TestChoice, boolean | undefined>>;
 
-/**
- * The kinds of tests a project with these runtimes can have: its UI's, and
- * the end-to-end tests of each runtime.
- */
-export function offeredTests(runtimes: readonly Runtime[]): TestSuite[] {
-  return TESTS.filter((suite) => {
-    const runtime = TEST_INFO[suite].runtime;
-    return runtime === undefined || runtimes.includes(runtime);
-  });
-}
-
-/** Of `offered`, the kinds a project gets unless asked otherwise. */
-export function defaultTests(offered: readonly TestSuite[]): TestSuite[] {
-  return offered.filter((suite) => TEST_INFO[suite].default);
+/** The choices a project gets unless asked otherwise. */
+export function defaultTests(): TestChoice[] {
+  return TEST_CHOICES.filter((choice) => TEST_CHOICE_INFO[choice].default);
 }
 
 /**
- * The tests the project gets: what the flags say, and for the others the
- * answer to the question, or the defaults when nothing was asked.
+ * The choices made: what the flags say, and for the others the answer to the
+ * question, or the defaults when nothing was asked.
  */
 export function chosenTests(
-  offered: readonly TestSuite[],
   flags: TestFlags,
-  selected: readonly TestSuite[] = defaultTests(offered),
+  selected: readonly TestChoice[] = defaultTests(),
+): TestChoice[] {
+  return TEST_CHOICES.filter(
+    (choice) => flags[choice] ?? selected.includes(choice),
+  );
+}
+
+/**
+ * The tests a project with these runtimes gets for these choices: the
+ * end-to-end tests are those of each of its runtimes.
+ */
+export function testSuites(
+  choices: readonly TestChoice[],
+  runtimes: readonly Runtime[],
 ): TestSuite[] {
-  return offered.filter((suite) => flags[suite] ?? selected.includes(suite));
+  return TESTS.filter((suite) => {
+    const runtime = TEST_INFO[suite].runtime;
+    return runtime === undefined
+      ? choices.includes(suite as TestChoice)
+      : choices.includes('e2e') && runtimes.includes(runtime);
+  });
 }

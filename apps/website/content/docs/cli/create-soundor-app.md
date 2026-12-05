@@ -17,9 +17,9 @@ npm create soundor-app my-plugin
 
 The scaffolder asks which runtimes the plugin targets: the VST3 runtime (the
 default), the web runtime, or both. Then it asks which tests to include: the
-UI tests and the Rust library's tests, ticked, and the end-to-end tests of
-each runtime chosen (VST3, web), not ticked: they build the plugin before
-they run, and need a display or a browser. The generated project includes a Soundor
+UI tests and the Rust library's tests, ticked, and the end-to-end tests, not
+ticked: one choice for the end-to-end tests of every runtime chosen (VST3,
+web), which build the plugin before they run and need a display or a browser. The generated project includes a Soundor
 config (plugin identity, parameters, the chosen runtimes), its
 dependencies, and the Rust processor and controller crate in `lib/`, which
 `soundor gen` then gives its SDK. VST3 and Web hosts are managed by their installed packages

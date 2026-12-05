@@ -198,15 +198,11 @@ export function buildScripts(
 export const TESTS = ['ui', 'rust', 'vst3', 'web'] as const;
 export type TestSuite = (typeof TESTS)[number];
 
-/** What each kind of tests adds to the project, and how the prompt shows it. */
+/** What each kind of tests adds to the project. */
 export const TEST_INFO: Readonly<
   Record<
     TestSuite,
     {
-      label: string;
-      hint: string;
-      /** Whether a project gets it unless asked otherwise. */
-      default: boolean;
       /** The runtime whose build it tests, if it tests one. */
       runtime?: Runtime;
       /** Its files and folders, from the project root; some are shared. */
@@ -219,9 +215,6 @@ export const TEST_INFO: Readonly<
   >
 > = {
   ui: {
-    label: 'UI tests',
-    default: true,
-    hint: 'React components in the simulated runtime: pnpm test',
     // And every `__tests__` folder in src/.
     files: ['vitest.config.ts', 'tsconfig.tests.json'],
     tsconfig: 'tsconfig.tests.json',
@@ -234,18 +227,11 @@ export const TEST_INFO: Readonly<
     ],
   },
   rust: {
-    label: 'Rust tests',
-    default: true,
-    hint: 'the processor and controller in plain Rust: pnpm test:rust',
     files: ['lib/tests'],
     scripts: ['test:rust'],
     packages: [],
   },
   vst3: {
-    label: 'VST3 end-to-end tests',
-    // They build the plugin first, and need a display: asked for, not given.
-    default: false,
-    hint: 'the built plugin in the VST3 host: pnpm test:vst3',
     runtime: 'vst3',
     files: ['e2e/vst3', 'vitest.vst3.config.ts', 'tsconfig.e2e.json'],
     tsconfig: 'tsconfig.e2e.json',
@@ -253,10 +239,6 @@ export const TEST_INFO: Readonly<
     packages: ['@soundor/vitest-e2e', 'vitest'],
   },
   web: {
-    label: 'Web end-to-end tests',
-    // They build the plugin first, and need Chromium installed.
-    default: false,
-    hint: 'the web build in Chromium, with Playwright: pnpm test:web',
     runtime: 'web',
     files: [
       'e2e/web',

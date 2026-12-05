@@ -4,9 +4,10 @@ import {
   chosenTests,
   defaultTests,
   isInteractive,
-  offeredTests,
   parseRuntimes,
+  TEST_CHOICE_INFO,
   testFlags,
+  testSuites,
 } from './options';
 
 describe('parseRuntimes', () => {
@@ -52,73 +53,84 @@ describe('isInteractive', () => {
 });
 
 describe('testFlags', () => {
-  it('decides each kind with its flag, and every end-to-end kind with --e2e', () => {
+  it('decides each choice with its flag', () => {
     expect(testFlags({})).toEqual({
       ui: undefined,
       rust: undefined,
-      vst3: undefined,
-      web: undefined,
+      e2e: undefined,
     });
     expect(testFlags({ tests: false, rustTests: true, e2e: true })).toEqual({
       ui: false,
       rust: true,
-      vst3: true,
-      web: true,
+      e2e: true,
     });
-  });
-});
-
-describe('offeredTests', () => {
-  it("offers each runtime's end-to-end tests with that runtime", () => {
-    expect(offeredTests(['vst3'])).toEqual(['ui', 'rust', 'vst3']);
-    expect(offeredTests(['web'])).toEqual(['ui', 'rust', 'web']);
-    expect(offeredTests(['vst3', 'web'])).toEqual([
-      'ui',
-      'rust',
-      'vst3',
-      'web',
-    ]);
   });
 });
 
 describe('defaultTests', () => {
   it('are the UI and Rust tests, not the end-to-end ones', () => {
-    expect(defaultTests(['ui', 'rust', 'vst3', 'web'])).toEqual(['ui', 'rust']);
-    expect(defaultTests(['vst3'])).toEqual([]);
+    expect(defaultTests()).toEqual(['ui', 'rust']);
   });
 });
 
 describe('chosenTests', () => {
-  const offered = ['ui', 'rust', 'vst3', 'web'] as const;
-
-  it('includes the UI and Rust tests without flags or a question', () => {
-    expect(chosenTests(offered, {})).toEqual(['ui', 'rust']);
+  it('chooses the UI and Rust tests without flags or a question', () => {
+    expect(chosenTests({})).toEqual(['ui', 'rust']);
   });
 
-  it('includes the end-to-end tests with --e2e', () => {
-    expect(chosenTests(offered, testFlags({ e2e: true }))).toEqual([
+  it('chooses the end-to-end tests with --e2e', () => {
+    expect(chosenTests(testFlags({ e2e: true }))).toEqual([
       'ui',
       'rust',
+      'e2e',
+    ]);
+  });
+
+  it('leaves out what a --no- flag does', () => {
+    expect(chosenTests(testFlags({ tests: false }))).toEqual(['rust']);
+    expect(chosenTests(testFlags({ rustTests: false }))).toEqual(['ui']);
+    expect(chosenTests(testFlags({ tests: false, rustTests: false }))).toEqual(
+      [],
+    );
+  });
+
+  it('takes the answer for what no flag decides', () => {
+    expect(chosenTests({}, ['e2e'])).toEqual(['e2e']);
+    expect(chosenTests({ ui: true }, [])).toEqual(['ui']);
+    expect(chosenTests(testFlags({ e2e: false }), ['ui', 'rust'])).toEqual([
+      'ui',
+      'rust',
+    ]);
+  });
+});
+
+describe('testSuites', () => {
+  it('gives the end-to-end tests of every runtime chosen', () => {
+    expect(testSuites(['ui', 'rust', 'e2e'], ['vst3'])).toEqual([
+      'ui',
+      'rust',
+      'vst3',
+    ]);
+    expect(testSuites(['e2e'], ['web'])).toEqual(['web']);
+    expect(testSuites(['ui', 'e2e'], ['vst3', 'web'])).toEqual([
+      'ui',
       'vst3',
       'web',
     ]);
   });
 
-  it('leaves out what a --no- flag does', () => {
-    expect(chosenTests(offered, testFlags({ tests: false }))).toEqual(['rust']);
-    expect(chosenTests(offered, testFlags({ rustTests: false }))).toEqual([
-      'ui',
-    ]);
-    expect(
-      chosenTests(offered, testFlags({ tests: false, rustTests: false })),
-    ).toEqual([]);
+  it('gives no end-to-end tests unless chosen', () => {
+    expect(testSuites(['ui', 'rust'], ['vst3', 'web'])).toEqual(['ui', 'rust']);
   });
+});
 
-  it('takes the answer for what no flag decides', () => {
-    expect(chosenTests(offered, {}, ['web'])).toEqual(['web']);
-    expect(chosenTests(offered, { ui: true }, [])).toEqual(['ui']);
-    expect(
-      chosenTests(offered, testFlags({ e2e: false }), ['ui', 'rust']),
-    ).toEqual(['ui', 'rust']);
+describe('TEST_CHOICE_INFO', () => {
+  it("describes the end-to-end tests by the project's runtimes", () => {
+    expect(TEST_CHOICE_INFO.e2e.hint(['vst3'])).toBe(
+      'the built plugin in the VST3 host',
+    );
+    expect(TEST_CHOICE_INFO.e2e.hint(['vst3', 'web'])).toBe(
+      'the built plugin in the VST3 host and in Chromium',
+    );
   });
 });

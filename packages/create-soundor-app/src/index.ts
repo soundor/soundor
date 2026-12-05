@@ -21,9 +21,12 @@ import {
   chosenTests,
   defaultTests,
   isInteractive,
-  offeredTests,
   parseRuntimes,
+  TEST_CHOICE_INFO,
+  TEST_CHOICES,
+  type TestChoice,
   testFlags,
+  testSuites,
 } from './options';
 import {
   type PackageManager,
@@ -41,8 +44,6 @@ import {
   type Runtime,
   RUNTIME_INFO,
   RUNTIMES,
-  TEST_INFO,
-  type TestSuite,
   applyTokens,
   clearDirectory,
   devScripts,
@@ -190,29 +191,32 @@ const main = defineCommand({
       rustTests: args['rust-tests'],
       e2e: args.e2e,
     });
-    const offered = offeredTests(runtimes);
-    // Asked only of a terminal, for the kinds no flag decides, the defaults
+    // Asked only of a terminal, for the choices no flag makes, the defaults
     // ticked: a script that gives no flag gets the defaults.
-    const unasked = offered.filter((suite) => flags[suite] === undefined);
-    const tests =
+    const unasked = TEST_CHOICES.filter(
+      (choice) => flags[choice] === undefined,
+    );
+    const chosen =
       unasked.length === 0 || yes || !interactive
-        ? chosenTests(offered, flags)
+        ? chosenTests(flags)
         : chosenTests(
-            offered,
             flags,
             await ask('', () =>
-              multiselect<TestSuite>({
+              multiselect<TestChoice>({
                 message: 'Include tests',
                 options: unasked.map((value) => ({
                   value,
-                  label: TEST_INFO[value].label,
-                  hint: TEST_INFO[value].hint,
+                  label: TEST_CHOICE_INFO[value].label,
+                  hint: TEST_CHOICE_INFO[value].hint(runtimes),
                 })),
-                initialValues: defaultTests(unasked),
+                initialValues: defaultTests().filter((choice) =>
+                  unasked.includes(choice),
+                ),
                 required: false,
               }),
             ),
           );
+    const tests = testSuites(chosen, runtimes);
 
     // --- Package manager ---
     const pm: PackageManager =
