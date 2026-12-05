@@ -22,7 +22,7 @@ import {
   isInteractive,
   offeredTests,
   parseRuntimes,
-  type TestFlags,
+  testFlags,
 } from './options';
 import {
   type PackageManager,
@@ -86,7 +86,7 @@ const main = defineCommand({
     e2e: {
       type: 'boolean',
       description:
-        'Include the VST3 end-to-end tests, with the VST3 runtime (default; --no-e2e leaves them out)',
+        'Include the end-to-end tests of every runtime chosen: VST3, web (default; --no-e2e leaves them out)',
     },
     yes: {
       type: 'boolean',
@@ -179,22 +179,17 @@ const main = defineCommand({
     }
 
     // --- Tests ---
-    const testFlags: TestFlags = { ui: args.tests, e2e: args.e2e };
-    let offered: TestSuite[] = [];
-    try {
-      offered = offeredTests(runtimes, testFlags);
-    } catch (error) {
-      fail(error instanceof Error ? error.message : String(error));
-    }
+    const flags = testFlags({ tests: args.tests, e2e: args.e2e });
+    const offered = offeredTests(runtimes);
     // Asked only of a terminal, for the kinds no flag decides: a script that
     // gives no flag gets them all.
-    const unasked = offered.filter((suite) => testFlags[suite] === undefined);
+    const unasked = offered.filter((suite) => flags[suite] === undefined);
     const tests =
       unasked.length === 0 || yes || !interactive
-        ? chosenTests(offered, testFlags)
+        ? chosenTests(offered, flags)
         : chosenTests(
             offered,
-            testFlags,
+            flags,
             await ask('', () =>
               multiselect<TestSuite>({
                 message: 'Include tests',

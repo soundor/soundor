@@ -17,8 +17,8 @@ npm create soundor-app my-plugin
 
 The scaffolder asks which runtimes the plugin targets: the VST3 runtime (the
 default), the web runtime, or both. Then it asks which tests to include, all
-of them ticked: the UI tests and, with the VST3 runtime, the VST3 end-to-end
-tests. The generated project includes a Soundor
+of them ticked: the UI tests, and the end-to-end tests of each runtime chosen
+(VST3, web). The generated project includes a Soundor
 config (plugin identity, parameters, the chosen runtimes), its
 dependencies, and the Rust processor and controller crate in `lib/`, which
 `soundor gen` then gives its SDK. VST3 and Web hosts are managed by their installed packages
@@ -33,9 +33,13 @@ The project's UI is in `src/`, a folder per part of it (`app/`, `controls/`,
 [simulated runtime](/docs/testing) (`vitest.config.ts`). With the VST3
 runtime, `e2e/vst3/` holds [end-to-end tests](/docs/testing/e2e) of the built
 plugin, its UI and its audio, which `test:vst3` builds the Debug VST3 for and
-runs in the VST3 host (`vitest.vst3.config.ts`, `tsconfig.e2e.json`);
-`@soundor/vitest-e2e` is a devDependency only then. `test:rust` runs the Rust
-library's tests. Tests left out take their files, scripts and packages with
+runs in the VST3 host (`vitest.vst3.config.ts`); `@soundor/vitest-e2e` is a
+devDependency only then. With the web runtime, `e2e/web/` holds Playwright
+tests of the web build in Chromium, its UI and what it plays, which `test:web`
+builds it for and serves with `scripts/serve.ts` (`playwright.config.ts`;
+install the browser once with `pnpm exec playwright install chromium`). Both
+kinds of end-to-end tests share `tsconfig.e2e.json`. `test:rust` runs the
+Rust library's tests. Tests left out take their files, scripts and packages with
 them, and Vitest too when none are left; the Rust library's tests are always
 included.
 
@@ -56,7 +60,7 @@ scripts, Docker builds or a coding agent.
 | `<name>`                | The project's directory and package name; `.` scaffolds into the current directory.                                                                                          |
 | `--runtime <vst3\|web>` | The runtimes. Repeat it (`--runtime vst3 --runtime web`) or separate them with commas (`--runtime vst3,web`).                                                                |
 | `--tests`, `--no-tests` | Includes or leaves out the UI tests.                                                                                                                                         |
-| `--e2e`, `--no-e2e`     | Includes or leaves out the VST3 end-to-end tests. `--e2e` needs the VST3 runtime.                                                                                            |
+| `--e2e`, `--no-e2e`     | Includes or leaves out the end-to-end tests of every runtime chosen: the VST3 plugin's in the VST3 host, the web build's in Chromium.                                        |
 | `--pm <pnpm\|npm>`      | The package manager, instead of the one the scaffolder was started with.                                                                                                     |
 | `-y`, `--yes`           | Uses the defaults for whatever no flag gives: VST3, then the package manager it was started with (npm when that is neither), and clears a non-empty current directory (`.`). |
 

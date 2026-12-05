@@ -104,7 +104,8 @@ describe('a project made from the template, unedited', () => {
 
 it.each<Choices>([
   { runtimes: ['vst3', 'web'], tests: [] },
-  { runtimes: ['vst3'], tests: ['e2e'] },
+  { runtimes: ['vst3'], tests: ['vst3'] },
+  { runtimes: ['web'], tests: ['web'] },
   { runtimes: ['web'], tests: ['ui'] },
 ])(
   'a project with $runtimes and tests $tests typechecks',

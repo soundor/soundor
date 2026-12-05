@@ -191,8 +191,11 @@ export function buildScripts(
   };
 }
 
-/** The kinds of tests a project can come with, besides its Rust library's. */
-export const TESTS = ['ui', 'e2e'] as const;
+/**
+ * The kinds of tests a project can come with, besides its Rust library's: its
+ * UI's, and the end-to-end tests of each runtime's build.
+ */
+export const TESTS = ['ui', 'vst3', 'web'] as const;
 export type TestSuite = (typeof TESTS)[number];
 
 /** What each kind of tests adds to the project, and how the prompt shows it. */
@@ -202,7 +205,9 @@ export const TEST_INFO: Readonly<
     {
       label: string;
       hint: string;
-      /** Its files and folders, from the project root. */
+      /** The runtime whose build it tests, if it tests one. */
+      runtime?: Runtime;
+      /** Its files and folders, from the project root; some are shared. */
       files: readonly string[];
       /** Its TypeScript project, which the root solution references. */
       tsconfig: string;
@@ -221,16 +226,32 @@ export const TEST_INFO: Readonly<
     packages: [
       '@soundor/testing-library',
       '@soundor/vitest',
+      'vitest',
       'vitest-environment-soundor',
     ],
   },
-  e2e: {
+  vst3: {
     label: 'VST3 end-to-end tests',
     hint: 'the built plugin in the VST3 host: pnpm test:vst3',
-    files: ['e2e', 'vitest.vst3.config.ts', 'tsconfig.e2e.json'],
+    runtime: 'vst3',
+    files: ['e2e/vst3', 'vitest.vst3.config.ts', 'tsconfig.e2e.json'],
     tsconfig: 'tsconfig.e2e.json',
     scripts: ['test:vst3'],
-    packages: ['@soundor/vitest-e2e'],
+    packages: ['@soundor/vitest-e2e', 'vitest'],
+  },
+  web: {
+    label: 'Web end-to-end tests',
+    hint: 'the web build in Chromium, with Playwright: pnpm test:web',
+    runtime: 'web',
+    files: [
+      'e2e/web',
+      'playwright.config.ts',
+      'scripts/serve.ts',
+      'tsconfig.e2e.json',
+    ],
+    tsconfig: 'tsconfig.e2e.json',
+    scripts: ['test:web'],
+    packages: ['@playwright/test'],
   },
 };
 
@@ -242,13 +263,39 @@ export interface Choices {
 
 /**
  * The tests the project gets: the chosen ones that it can run. End-to-end
- * tests load the VST3 plugin, so a project without the VST3 runtime has none.
+ * tests test a runtime's build, so a project without that runtime has none.
  */
 export function projectTests({ runtimes, tests }: Choices): TestSuite[] {
-  return TESTS.filter(
-    (suite) =>
-      tests.includes(suite) && (suite !== 'e2e' || runtimes.includes('vst3')),
+  return TESTS.filter((suite) => {
+    const runtime = TEST_INFO[suite].runtime;
+    return (
+      tests.includes(suite) &&
+      (runtime === undefined || runtimes.includes(runtime))
+    );
+  });
+}
+
+/**
+ * What the tests a project does not get take with them: of their files,
+ * scripts, packages and TypeScript projects, those no test it gets shares.
+ */
+function leftOut(tests: readonly TestSuite[]) {
+  const kept = tests.map((suite) => TEST_INFO[suite]);
+  const removed = TESTS.filter((suite) => !tests.includes(suite)).map(
+    (suite) => TEST_INFO[suite],
   );
+  const unshared = <T>(pick: (info: (typeof kept)[number]) => readonly T[]) => {
+    const keep = new Set(kept.flatMap(pick));
+    return [...new Set(removed.flatMap(pick))].filter(
+      (item) => !keep.has(item),
+    );
+  };
+  return {
+    files: unshared((info) => info.files),
+    scripts: unshared((info) => info.scripts),
+    packages: unshared((info) => info.packages),
+    tsconfigs: unshared((info) => [info.tsconfig]),
+  };
 }
 
 /**
@@ -271,12 +318,9 @@ export function projectManifest(
   );
   // The VST3 runtime's peer: what `soundor dev vst3` runs the plugin in.
   if (!runtimes.includes('vst3')) unused.add('@soundor/vst3-host');
-  const unusedScripts = new Set<string>();
-  for (const suite of TESTS.filter((suite) => !tests.includes(suite))) {
-    for (const dep of TEST_INFO[suite].packages) unused.add(dep);
-    for (const script of TEST_INFO[suite].scripts) unusedScripts.add(script);
-  }
-  if (tests.length === 0) unused.add('vitest');
+  const removed = leftOut(tests);
+  for (const dep of removed.packages) unused.add(dep);
+  const unusedScripts = new Set(removed.scripts);
   const pkg: Manifest = { ...template, name };
   for (const field of ['dependencies', 'devDependencies'] as const) {
     const dependencies = template[field];
@@ -328,30 +372,35 @@ export async function applyTokens(
   await writeFile(pkgPath, JSON.stringify(pkg, null, 2) + '\n');
 
   const tests = projectTests(choices);
-  const removed = TESTS.filter((suite) => !tests.includes(suite));
-  if (removed.length > 0) {
-    const files = removed.flatMap((suite) => TEST_INFO[suite].files);
-    if (removed.includes('ui')) {
-      const entries = await readdir(join(dir, 'src'), {
-        recursive: true,
-        withFileTypes: true,
-      });
-      for (const entry of entries) {
-        if (entry.isDirectory() && entry.name === '__tests__') {
-          files.push(relative(dir, join(entry.parentPath, entry.name)));
-        }
+  const removed = leftOut(tests);
+  const files = [...removed.files];
+  if (!tests.includes('ui')) {
+    const entries = await readdir(join(dir, 'src'), {
+      recursive: true,
+      withFileTypes: true,
+    });
+    for (const entry of entries) {
+      if (entry.isDirectory() && entry.name === '__tests__') {
+        files.push(relative(dir, join(entry.parentPath, entry.name)));
       }
     }
-    await Promise.all(
-      files.map((rel) => rm(join(dir, rel), { recursive: true, force: true })),
-    );
+  }
+  await Promise.all(
+    files.map((rel) => rm(join(dir, rel), { recursive: true, force: true })),
+  );
+  // The folders the end-to-end tests share, when nothing is left in them.
+  for (const folder of ['e2e', 'scripts']) {
+    const path = join(dir, folder);
+    if (existsSync(path) && (await readdir(path)).length === 0) {
+      await rm(path, { recursive: true });
+    }
+  }
+  if (removed.tsconfigs.length > 0) {
     const solutionPath = join(dir, 'tsconfig.json');
     const solution = JSON.parse(await readFile(solutionPath, 'utf-8')) as {
       references: { path: string }[];
     };
-    const references = new Set(
-      removed.map((suite) => `./${TEST_INFO[suite].tsconfig}`),
-    );
+    const references = new Set(removed.tsconfigs.map((path) => `./${path}`));
     solution.references = solution.references.filter(
       ({ path }) => !references.has(path),
     );

@@ -27,6 +27,7 @@
     "citty": "catalog:"
   },
   "devDependencies": {
+    "@playwright/test": "catalog:",
     "@soundor/config": "workspace:*",
     "@soundor/core": "workspace:*",
     "@soundor/react": "workspace:*",

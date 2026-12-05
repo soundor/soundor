@@ -74,8 +74,11 @@ my-plugin/
   src/ui/theme.ts            colors and the focus ring, shared by the UI
   src/**/__tests__/          the UI's tests, in the simulated runtime
   e2e/vst3/                  end-to-end tests of the built VST3 plugin
+  e2e/web/                   end-to-end tests of the web build, in Chromium
   vitest.config.ts           Vitest for the UI's tests (pnpm test)
-  vitest.vst3.config.ts      Vitest for the end-to-end tests (pnpm test:vst3)
+  vitest.vst3.config.ts      Vitest for the VST3 end-to-end tests (pnpm test:vst3)
+  playwright.config.ts       Playwright for the web end-to-end tests (pnpm test:web)
+  scripts/serve.ts           serves the web build to the web tests
   rust-toolchain.toml        Rust stable, generated once
   lib/Cargo.toml             your Rust crate and dependencies
   lib/Cargo.lock             locked Rust dependency versions
@@ -99,8 +102,8 @@ containing both the processor and controller. The `native` API
 between the UI and its host, including in a browser. Soundor owns
 `.soundor/`, which is disposable build output: `gen` rewrites the derived
 files there and never touches yours. The template's `lib/` is a starter crate:
-a gain processor, an empty controller and their tests. A project with only
-the web runtime has no `e2e/` or `vitest.vst3.config.ts`. See [Project lifecycle](/docs/project-lifecycle).
+a gain processor, an empty controller and their tests. Each runtime's
+end-to-end tests come with that runtime only. See [Project lifecycle](/docs/project-lifecycle).
 
 If you create the project from scratch or upgrade an existing project, use
 the [UI TypeScript setup](/docs/cli/ui-bundle#typescript), including
@@ -220,6 +223,7 @@ The project comes with tests at three levels, each with its script:
 ```sh
 pnpm test        # the UI's tests: React components in the simulated runtime
 pnpm test:vst3   # end-to-end: builds the Debug VST3, tests its UI and audio in the VST3 host
+pnpm test:web    # end-to-end: builds the web version, tests its UI and audio in Chromium
 pnpm test:rust   # the Rust library's tests: the processor in plain Rust
 pnpm typecheck
 pnpm build
@@ -231,7 +235,11 @@ its queries and user events. `pnpm test:vst3` builds the plugin and runs
 `e2e/vst3/` in the [VST3 host](/docs/testing/vst3-host): the tests drag the
 real slider and measure the real audio. Tests with the editor open need a
 display: on Linux without one, run `xvfb-run -a pnpm test:vst3`. See
-[End-to-end tests](/docs/testing/e2e).
+[End-to-end tests](/docs/testing/e2e). `pnpm test:web` builds the web version
+and runs `e2e/web/` with [Playwright](https://playwright.dev) in headless
+Chromium: the tests drag the slider with the browser's input and measure
+what the processor, compiled to WebAssembly, plays. Install the browser once
+with `pnpm exec playwright install chromium`.
 
 `pnpm build` builds every configured runtime; with several, `pnpm build:vst3`
 and `pnpm build:web` build one. The VST3 bundle is under

@@ -240,8 +240,10 @@ describe('projectManifest', () => {
         test: 'vitest run',
         'test:watch': 'vitest watch',
         'test:vst3': 'vitest run --config vitest.vst3.config.ts',
+        'test:web': 'playwright test',
       },
       devDependencies: {
+        '@playwright/test': 'catalog:',
         '@soundor/testing-library': 'workspace:*',
         '@soundor/vitest': 'workspace:*',
         '@soundor/vitest-e2e': 'workspace:*',
@@ -251,6 +253,7 @@ describe('projectManifest', () => {
     };
     const pinned = {
       ...versions,
+      '@playwright/test': '1.0.0',
       '@soundor/testing-library': '1.0.0',
       '@soundor/vitest': '1.0.0',
       '@soundor/vitest-e2e': '1.0.0',
@@ -273,13 +276,17 @@ describe('projectManifest', () => {
     };
 
     it('keeps the scripts and packages of the chosen tests', () => {
-      expect(project(['vst3'], ['ui', 'e2e'])).toEqual({
-        scripts: ['test', 'test:watch', 'test:vst3'],
+      expect(project(['vst3', 'web'], ['ui', 'vst3', 'web'])).toEqual({
+        scripts: ['test', 'test:watch', 'test:vst3', 'test:web'],
         devDependencies: Object.keys(manifest.devDependencies),
       });
-      expect(project(['vst3'], ['e2e'])).toEqual({
+      expect(project(['vst3'], ['vst3'])).toEqual({
         scripts: ['test:vst3'],
         devDependencies: ['@soundor/vitest-e2e', 'vitest'],
+      });
+      expect(project(['web'], ['web'])).toEqual({
+        scripts: ['test:web'],
+        devDependencies: ['@playwright/test'],
       });
       expect(project(['vst3'], ['ui'])).toEqual({
         scripts: ['test', 'test:watch'],
@@ -292,15 +299,20 @@ describe('projectManifest', () => {
       });
     });
 
-    it('leaves Vitest out of a project without tests', () => {
+    it('leaves Vitest out of a project without tests that use it', () => {
       expect(project(['vst3', 'web'], [])).toEqual({
         scripts: [],
         devDependencies: [],
       });
     });
 
-    it('tests the VST3 plugin end to end only with the VST3 runtime', () => {
-      expect(project(['web'], ['ui', 'e2e'])).toEqual(project(['web'], ['ui']));
+    it("tests a runtime's build end to end only with that runtime", () => {
+      expect(project(['web'], ['ui', 'vst3'])).toEqual(
+        project(['web'], ['ui']),
+      );
+      expect(project(['vst3'], ['ui', 'web'])).toEqual(
+        project(['vst3'], ['ui']),
+      );
     });
   });
 
@@ -314,16 +326,18 @@ describe('projectManifest', () => {
 });
 
 describe.each<{ runtimes: Runtime[]; tests: TestSuite[] }>([
-  { runtimes: ['web'], tests: ['ui', 'e2e'] },
-  { runtimes: ['vst3', 'web'], tests: ['ui', 'e2e'] },
-  { runtimes: ['vst3'], tests: ['ui', 'e2e'] },
-  { runtimes: ['vst3'], tests: ['ui'] },
-  { runtimes: ['vst3'], tests: ['e2e'] },
+  { runtimes: ['web'], tests: ['ui', 'vst3', 'web'] },
+  { runtimes: ['vst3', 'web'], tests: ['ui', 'vst3', 'web'] },
+  { runtimes: ['vst3'], tests: ['ui', 'vst3', 'web'] },
+  { runtimes: ['vst3', 'web'], tests: ['ui'] },
+  { runtimes: ['vst3', 'web'], tests: ['vst3'] },
+  { runtimes: ['vst3', 'web'], tests: ['web'] },
   { runtimes: ['vst3', 'web'], tests: [] },
 ])('a project with $runtimes and tests $tests', (choices) => {
   const ui = choices.tests.includes('ui');
-  const e2e =
-    choices.tests.includes('e2e') && choices.runtimes.includes('vst3');
+  const vst3 =
+    choices.tests.includes('vst3') && choices.runtimes.includes('vst3');
+  const web = choices.tests.includes('web') && choices.runtimes.includes('web');
 
   it('has the files of its tests only, and valid solution references', async () => {
     const root = await mkdtemp(join(tmpdir(), 'soundor-template-'));
@@ -339,20 +353,30 @@ describe.each<{ runtimes: Runtime[]; tests: TestSuite[] }>([
         './tsconfig.app.json',
         './tsconfig.node.json',
         ...(ui ? ['./tsconfig.tests.json'] : []),
-        ...(e2e ? ['./tsconfig.e2e.json'] : []),
+        ...(vst3 || web ? ['./tsconfig.e2e.json'] : []),
       ]);
       for (const { path } of solution.references)
         expect(await readFile(join(root, path), 'utf8')).toBeTruthy();
-      const files = await readdir(root);
+      const files = await readdir(root, { recursive: true });
       expect(files.includes('runtimes')).toBe(false);
       expect(files.includes('tsconfig.web.json')).toBe(false);
-      for (const file of ['vitest.config.ts', 'tsconfig.tests.json'])
-        expect(files.includes(file), file).toBe(ui);
-      for (const file of ['e2e', 'vitest.vst3.config.ts', 'tsconfig.e2e.json'])
-        expect(files.includes(file), file).toBe(e2e);
-      const tests = (
-        await readdir(join(root, 'src'), { recursive: true })
-      ).filter((path) => path.includes('__tests__'));
+      const expected = {
+        'vitest.config.ts': ui,
+        'tsconfig.tests.json': ui,
+        'e2e/vst3': vst3,
+        'vitest.vst3.config.ts': vst3,
+        'e2e/web': web,
+        'playwright.config.ts': web,
+        'scripts/serve.ts': web,
+        scripts: web,
+        e2e: vst3 || web,
+        'tsconfig.e2e.json': vst3 || web,
+      };
+      for (const [file, present] of Object.entries(expected))
+        expect(files.includes(file), file).toBe(present);
+      const tests = files.filter(
+        (path) => path.startsWith('src') && path.includes('__tests__'),
+      );
       expect(tests.length > 0).toBe(ui);
     } finally {
       await rm(root, { recursive: true, force: true });

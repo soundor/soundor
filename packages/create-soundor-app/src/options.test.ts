@@ -5,6 +5,7 @@ import {
   isInteractive,
   offeredTests,
   parseRuntimes,
+  testFlags,
 } from './options';
 
 describe('parseRuntimes', () => {
@@ -49,36 +50,49 @@ describe('isInteractive', () => {
   });
 });
 
-describe('offeredTests', () => {
-  it('offers end-to-end tests only with the VST3 runtime', () => {
-    expect(offeredTests(['vst3'], {})).toEqual(['ui', 'e2e']);
-    expect(offeredTests(['vst3', 'web'], {})).toEqual(['ui', 'e2e']);
-    expect(offeredTests(['web'], {})).toEqual(['ui']);
-    expect(offeredTests(['web'], { e2e: false })).toEqual(['ui']);
+describe('testFlags', () => {
+  it('decides the UI tests with --tests, and every end-to-end kind with --e2e', () => {
+    expect(testFlags({})).toEqual({
+      ui: undefined,
+      vst3: undefined,
+      web: undefined,
+    });
+    expect(testFlags({ tests: false, e2e: true })).toEqual({
+      ui: false,
+      vst3: true,
+      web: true,
+    });
   });
+});
 
-  it('rejects --e2e without the VST3 runtime', () => {
-    expect(() => offeredTests(['web'], { e2e: true })).toThrow(
-      '--e2e tests the VST3 plugin: add --runtime vst3, or leave --e2e out',
-    );
+describe('offeredTests', () => {
+  it("offers each runtime's end-to-end tests with that runtime", () => {
+    expect(offeredTests(['vst3'])).toEqual(['ui', 'vst3']);
+    expect(offeredTests(['web'])).toEqual(['ui', 'web']);
+    expect(offeredTests(['vst3', 'web'])).toEqual(['ui', 'vst3', 'web']);
   });
 });
 
 describe('chosenTests', () => {
-  const offered = ['ui', 'e2e'] as const;
+  const offered = ['ui', 'vst3', 'web'] as const;
 
   it('includes every kind without flags or a question', () => {
-    expect(chosenTests(offered, {})).toEqual(['ui', 'e2e']);
+    expect(chosenTests(offered, {})).toEqual(['ui', 'vst3', 'web']);
   });
 
   it('leaves out what a --no- flag does', () => {
-    expect(chosenTests(offered, { ui: false })).toEqual(['e2e']);
-    expect(chosenTests(offered, { ui: false, e2e: false })).toEqual([]);
+    expect(chosenTests(offered, testFlags({ tests: false }))).toEqual([
+      'vst3',
+      'web',
+    ]);
+    expect(chosenTests(offered, testFlags({ e2e: false }))).toEqual(['ui']);
   });
 
   it('takes the answer for what no flag decides', () => {
-    expect(chosenTests(offered, {}, [])).toEqual([]);
+    expect(chosenTests(offered, {}, ['web'])).toEqual(['web']);
     expect(chosenTests(offered, { ui: true }, [])).toEqual(['ui']);
-    expect(chosenTests(offered, { e2e: false }, ['ui'])).toEqual(['ui']);
+    expect(chosenTests(offered, testFlags({ e2e: false }), ['ui'])).toEqual([
+      'ui',
+    ]);
   });
 });

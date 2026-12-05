@@ -1,6 +1,12 @@
 import { parseArgs } from 'node:util';
 
-import { RUNTIMES, type Runtime, type TestSuite } from './scaffold';
+import {
+  RUNTIMES,
+  TEST_INFO,
+  TESTS,
+  type Runtime,
+  type TestSuite,
+} from './scaffold';
 
 /**
  * The runtimes `--runtime` names, in `RUNTIMES`' order, or undefined when the
@@ -49,26 +55,28 @@ export function isInteractive(
   );
 }
 
-/** What `--tests` / `--no-tests` and `--e2e` / `--no-e2e` say, if given. */
-export type TestFlags = Partial<Record<TestSuite, boolean>>;
+/**
+ * What `--tests` / `--no-tests` (the UI tests) and `--e2e` / `--no-e2e` (the
+ * end-to-end tests of every runtime chosen) say, for each kind of tests.
+ */
+export function testFlags(flags: {
+  tests?: boolean | undefined;
+  e2e?: boolean | undefined;
+}): TestFlags {
+  return { ui: flags.tests, vst3: flags.e2e, web: flags.e2e };
+}
+
+export type TestFlags = Partial<Record<TestSuite, boolean | undefined>>;
 
 /**
- * The kinds of tests a project with these runtimes can have: end-to-end
- * tests load the VST3 plugin. Fails on `--e2e` without the VST3 runtime.
+ * The kinds of tests a project with these runtimes can have: its UI's, and
+ * the end-to-end tests of each runtime.
  */
-export function offeredTests(
-  runtimes: readonly Runtime[],
-  flags: TestFlags,
-): TestSuite[] {
-  if (!runtimes.includes('vst3')) {
-    if (flags.e2e === true) {
-      throw new Error(
-        '--e2e tests the VST3 plugin: add --runtime vst3, or leave --e2e out',
-      );
-    }
-    return ['ui'];
-  }
-  return ['ui', 'e2e'];
+export function offeredTests(runtimes: readonly Runtime[]): TestSuite[] {
+  return TESTS.filter((suite) => {
+    const runtime = TEST_INFO[suite].runtime;
+    return runtime === undefined || runtimes.includes(runtime);
+  });
 }
 
 /**
