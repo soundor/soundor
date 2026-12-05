@@ -1,7 +1,8 @@
 import { Link, Text, View } from '@soundor/react';
 
 // A Link opens its page outside the plugin: the system's browser in a DAW,
-// a new tab here. Tab to it, then Enter or Space.
+// a new tab here (a mailto: URL opens the mail client). Tab to it, then
+// Enter or Space.
 export default function Links() {
   return (
     <View style={{ alignItems: 'center', gap: 12 }}>
@@ -19,8 +20,11 @@ export default function Links() {
           soundor.dev
         </Link>
       </View>
-      <Link href="mailto:hello@example.com" style={{ color: '#8b8f98' }}>
-        Write to us
+      <Link
+        href="https://github.com/soundor/soundor"
+        style={{ color: '#8b8f98' }}
+      >
+        Source on GitHub
       </Link>
     </View>
   );
