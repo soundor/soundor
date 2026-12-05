@@ -1,5 +1,18 @@
 # @soundor/vitest
 
+## 0.23.0
+
+### Minor Changes
+
+- [#483](https://github.com/soundor/soundor/pull/483) [`ccbe0b1`](https://github.com/soundor/soundor/commit/ccbe0b1432846f9a63b76ebcc6f763539c7cf53a) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Add `openURL(url)` to `soundor:host`, which opens an `http:`, `https:` or `mailto:` URL outside the plugin in response to user input, and the `Link` primitive to `@soundor/react`: `<Link href="https://soundor.dev">soundor.dev</Link>`. In tests nothing opens: `testHost.openedURLs()` lists what was.
+
+### Patch Changes
+
+- Updated dependencies [[`ccbe0b1`](https://github.com/soundor/soundor/commit/ccbe0b1432846f9a63b76ebcc6f763539c7cf53a), [`bc48208`](https://github.com/soundor/soundor/commit/bc48208b9bdca92391d5a6d77345a08980f846f3)]:
+  - @soundor/test-runtime@0.23.0
+  - @soundor/config@0.23.0
+  - @soundor/core@0.23.0
+
 ## 0.22.2
 
 ### Patch Changes

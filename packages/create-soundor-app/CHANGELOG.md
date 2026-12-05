@@ -1,5 +1,23 @@
 # create-soundor-app
 
+## 0.23.0
+
+### Minor Changes
+
+- [#484](https://github.com/soundor/soundor/pull/484) [`27c772d`](https://github.com/soundor/soundor/commit/27c772d712bcc89224c3c48b4a0b3154f37a9c62) Thanks [@dm-balakin](https://github.com/dm-balakin)! - The starter UI's "Learn more at soundor.dev" is a `Link`: pressing soundor.dev opens it in the browser (a new tab in the web runtime).
+
+- [#477](https://github.com/soundor/soundor/pull/477) [`4733da3`](https://github.com/soundor/soundor/commit/4733da3690e1330c5d5fbf29ca86e963adaf16eb) Thanks [@dm-balakin](https://github.com/dm-balakin)! - The template now includes the Rust crate: `lib/` (a gain processor in decibels, an empty controller, and their tests) and `rust-toolchain.toml`, with the Cargo package named after the project and the library named `plugin` (`use plugin::PluginProcessor;` in its tests). Before, `soundor gen` wrote them, and when the newest `soundor` could not be installed (unpublished yet, or too new for a `minimumReleaseAge` policy), an older one could scaffold a processor that applied the template's decibel `gain` as a linear factor: silence at the default 0 dB. New projects no longer fall back to a `soundor` older than 0.22.1, nor a web runtime older than 0.13.0, the first with the parameter methods the template's UI calls.
+
+- [#480](https://github.com/soundor/soundor/pull/480) [`d388ca1`](https://github.com/soundor/soundor/commit/d388ca18ddf0288a25157f65c0a312ce30301c12) Thanks [@dm-balakin](https://github.com/dm-balakin)! - A new starter UI: Soundor's mark, whose bars follow the gain, and a gain card. Drag its slider, scroll on it, or use the arrow keys (Shift for larger steps) with it focused; it is an adjustable control for screen readers, and Reset sets the default. The slider and the button show a focus ring when the keyboard focused them. Hints point to `src/app/app.tsx` and `lib/src/processor.rs`.
+
+- [#485](https://github.com/soundor/soundor/pull/485) [`a15e444`](https://github.com/soundor/soundor/commit/a15e444f8804f8a920ed17a6e464a3df30dd5362) Thanks [@dm-balakin](https://github.com/dm-balakin)! - New projects are laid out like Soundor's own plugins, with tests at every level. The UI is a folder per part (`src/app/`, `src/controls/`, `src/ui/`), its entry is `src/main.tsx`, and each part's tests are in `__tests__/`. `pnpm test` runs those tests in the simulated runtime. With the VST3 runtime, `e2e/vst3/` holds end-to-end tests of the built plugin, its UI and its audio, which `pnpm test:vst3` builds the Debug VST3 for and runs in the VST3 host. The scaffolder asks which tests to include, all of them by default, and `--tests` / `--no-tests` and `--e2e` / `--no-e2e` answer without asking.
+
+- [#486](https://github.com/soundor/soundor/pull/486) [`215ece5`](https://github.com/soundor/soundor/commit/215ece579d968fd2270306225d8fe182cd54b087) Thanks [@dm-balakin](https://github.com/dm-balakin)! - New projects with the web runtime get end-to-end tests of their web build: `e2e/web/` holds Playwright tests that drag the slider with the browser's input and measure what the processor, compiled to WebAssembly, plays in Chromium. `pnpm test:web` builds the web version and runs them, serving it with `scripts/serve.ts`. The scaffolder's question has one choice for the end-to-end tests, as `--e2e` / `--no-e2e` are: the project gets those of every runtime chosen, so `--e2e` no longer requires the VST3 runtime.
+
+  The Rust library's tests (`lib/tests/`, `pnpm test:rust`) are a kind of tests too: the scaffolder offers them with the others, and `--rust-tests` / `--no-rust-tests` answer without asking.
+
+  End-to-end tests are now left out by default: they build the plugin before they run, and need a display or a browser. The scaffolder's question has only the UI and Rust tests ticked, and without a question a project gets those two; `--e2e` adds the end-to-end tests.
+
 ## 0.22.2
 
 No changes in this release.

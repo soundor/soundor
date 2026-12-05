@@ -1,5 +1,21 @@
 # @soundor/web-runtime
 
+## 0.20.0
+
+### Minor Changes
+
+- [#482](https://github.com/soundor/soundor/pull/482) [`bc48208`](https://github.com/soundor/soundor/commit/bc48208b9bdca92391d5a6d77345a08980f846f3) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Editors with `resizable: true` now scale the UI by default, keeping the opening layout and asking the host to preserve its aspect ratio. To keep the previous reflow behavior, set `editor: { resizable: true, resize: 'layout' }`. Editors are still fixed-size unless they opt into resizing.
+
+- [#483](https://github.com/soundor/soundor/pull/483) [`ccbe0b1`](https://github.com/soundor/soundor/commit/ccbe0b1432846f9a63b76ebcc6f763539c7cf53a) Thanks [@dm-balakin](https://github.com/dm-balakin)! - `openURL()` and `Link` open a new tab, while the page has user activation, with the VST3 runtime's checks and errors.
+
+### Patch Changes
+
+- [#477](https://github.com/soundor/soundor/pull/477) [`4733da3`](https://github.com/soundor/soundor/commit/4733da3690e1330c5d5fbf29ca86e963adaf16eb) Thanks [@dm-balakin](https://github.com/dm-balakin)! - A project without a Rust library (`lib/Cargo.toml`) is told to start from create-soundor-app or see the Rust processor guide, rather than to run `soundor gen`, which no longer creates one.
+- Updated dependencies [[`ccbe0b1`](https://github.com/soundor/soundor/commit/ccbe0b1432846f9a63b76ebcc6f763539c7cf53a), [`4733da3`](https://github.com/soundor/soundor/commit/4733da3690e1330c5d5fbf29ca86e963adaf16eb)]:
+  - @soundor/engine@0.14.0
+  - soundor@0.23.0
+  - @soundor/runtime-sdk@0.23.0
+
 ## 0.19.3
 
 ### Patch Changes

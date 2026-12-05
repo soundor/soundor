@@ -1,5 +1,11 @@
 # @soundor/engine
 
+## 0.14.0
+
+### Minor Changes
+
+- [#483](https://github.com/soundor/soundor/pull/483) [`ccbe0b1`](https://github.com/soundor/soundor/commit/ccbe0b1432846f9a63b76ebcc6f763539c7cf53a) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Add `soundor:host`'s `openURL()`, through a new `platform::UrlOpener` service (`platform::systemUrlOpener()`: NSWorkspace, ShellExecuteW, GIO and the XDG desktop portal), and user activation in `ui::Surface`: input the user gave allows one page for 5 seconds.
+
 ## 0.13.2
 
 ### Patch Changes
