@@ -83,6 +83,11 @@ const main = defineCommand({
       description:
         'Include the UI tests, in the simulated runtime (default; --no-tests leaves them out)',
     },
+    'rust-tests': {
+      type: 'boolean',
+      description:
+        "Include the Rust library's tests, in lib/tests (default; --no-rust-tests leaves them out)",
+    },
     e2e: {
       type: 'boolean',
       description:
@@ -179,7 +184,11 @@ const main = defineCommand({
     }
 
     // --- Tests ---
-    const flags = testFlags({ tests: args.tests, e2e: args.e2e });
+    const flags = testFlags({
+      tests: args.tests,
+      rustTests: args['rust-tests'],
+      e2e: args.e2e,
+    });
     const offered = offeredTests(runtimes);
     // Asked only of a terminal, for the kinds no flag decides: a script that
     // gives no flag gets them all.

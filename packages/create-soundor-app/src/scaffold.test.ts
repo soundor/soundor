@@ -238,6 +238,7 @@ describe('projectManifest', () => {
       scripts: {
         ...template.scripts,
         test: 'vitest run',
+        'test:rust': 'cargo test',
         'test:watch': 'vitest watch',
         'test:vst3': 'vitest run --config vitest.vst3.config.ts',
         'test:web': 'playwright test',
@@ -276,9 +277,13 @@ describe('projectManifest', () => {
     };
 
     it('keeps the scripts and packages of the chosen tests', () => {
-      expect(project(['vst3', 'web'], ['ui', 'vst3', 'web'])).toEqual({
-        scripts: ['test', 'test:watch', 'test:vst3', 'test:web'],
+      expect(project(['vst3', 'web'], ['ui', 'rust', 'vst3', 'web'])).toEqual({
+        scripts: ['test', 'test:rust', 'test:watch', 'test:vst3', 'test:web'],
         devDependencies: Object.keys(manifest.devDependencies),
+      });
+      expect(project(['vst3'], ['rust'])).toEqual({
+        scripts: ['test:rust'],
+        devDependencies: [],
       });
       expect(project(['vst3'], ['vst3'])).toEqual({
         scripts: ['test:vst3'],
@@ -326,15 +331,17 @@ describe('projectManifest', () => {
 });
 
 describe.each<{ runtimes: Runtime[]; tests: TestSuite[] }>([
-  { runtimes: ['web'], tests: ['ui', 'vst3', 'web'] },
-  { runtimes: ['vst3', 'web'], tests: ['ui', 'vst3', 'web'] },
-  { runtimes: ['vst3'], tests: ['ui', 'vst3', 'web'] },
+  { runtimes: ['web'], tests: ['ui', 'rust', 'vst3', 'web'] },
+  { runtimes: ['vst3', 'web'], tests: ['ui', 'rust', 'vst3', 'web'] },
+  { runtimes: ['vst3'], tests: ['ui', 'rust', 'vst3', 'web'] },
+  { runtimes: ['vst3', 'web'], tests: ['rust'] },
   { runtimes: ['vst3', 'web'], tests: ['ui'] },
   { runtimes: ['vst3', 'web'], tests: ['vst3'] },
   { runtimes: ['vst3', 'web'], tests: ['web'] },
   { runtimes: ['vst3', 'web'], tests: [] },
 ])('a project with $runtimes and tests $tests', (choices) => {
   const ui = choices.tests.includes('ui');
+  const rust = choices.tests.includes('rust');
   const vst3 =
     choices.tests.includes('vst3') && choices.runtimes.includes('vst3');
   const web = choices.tests.includes('web') && choices.runtimes.includes('web');
@@ -363,6 +370,8 @@ describe.each<{ runtimes: Runtime[]; tests: TestSuite[] }>([
       const expected = {
         'vitest.config.ts': ui,
         'tsconfig.tests.json': ui,
+        'lib/tests': rust,
+        'lib/src': true,
         'e2e/vst3': vst3,
         'vitest.vst3.config.ts': vst3,
         'e2e/web': web,

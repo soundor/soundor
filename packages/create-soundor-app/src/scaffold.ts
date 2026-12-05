@@ -192,10 +192,10 @@ export function buildScripts(
 }
 
 /**
- * The kinds of tests a project can come with, besides its Rust library's: its
- * UI's, and the end-to-end tests of each runtime's build.
+ * The kinds of tests a project can come with: its UI's, its Rust library's,
+ * and the end-to-end tests of each runtime's build.
  */
-export const TESTS = ['ui', 'vst3', 'web'] as const;
+export const TESTS = ['ui', 'rust', 'vst3', 'web'] as const;
 export type TestSuite = (typeof TESTS)[number];
 
 /** What each kind of tests adds to the project, and how the prompt shows it. */
@@ -210,7 +210,7 @@ export const TEST_INFO: Readonly<
       /** Its files and folders, from the project root; some are shared. */
       files: readonly string[];
       /** Its TypeScript project, which the root solution references. */
-      tsconfig: string;
+      tsconfig?: string;
       scripts: readonly string[];
       packages: readonly string[];
     }
@@ -229,6 +229,13 @@ export const TEST_INFO: Readonly<
       'vitest',
       'vitest-environment-soundor',
     ],
+  },
+  rust: {
+    label: 'Rust tests',
+    hint: 'the processor and controller in plain Rust: pnpm test:rust',
+    files: ['lib/tests'],
+    scripts: ['test:rust'],
+    packages: [],
   },
   vst3: {
     label: 'VST3 end-to-end tests',
@@ -294,7 +301,7 @@ function leftOut(tests: readonly TestSuite[]) {
     files: unshared((info) => info.files),
     scripts: unshared((info) => info.scripts),
     packages: unshared((info) => info.packages),
-    tsconfigs: unshared((info) => [info.tsconfig]),
+    tsconfigs: unshared((info) => (info.tsconfig ? [info.tsconfig] : [])),
   };
 }
 

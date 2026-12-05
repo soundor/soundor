@@ -56,14 +56,21 @@ export function isInteractive(
 }
 
 /**
- * What `--tests` / `--no-tests` (the UI tests) and `--e2e` / `--no-e2e` (the
+ * What `--tests` / `--no-tests` (the UI tests), `--rust-tests` /
+ * `--no-rust-tests` (the Rust library's) and `--e2e` / `--no-e2e` (the
  * end-to-end tests of every runtime chosen) say, for each kind of tests.
  */
 export function testFlags(flags: {
   tests?: boolean | undefined;
+  rustTests?: boolean | undefined;
   e2e?: boolean | undefined;
 }): TestFlags {
-  return { ui: flags.tests, vst3: flags.e2e, web: flags.e2e };
+  return {
+    ui: flags.tests,
+    rust: flags.rustTests,
+    vst3: flags.e2e,
+    web: flags.e2e,
+  };
 }
 
 export type TestFlags = Partial<Record<TestSuite, boolean | undefined>>;

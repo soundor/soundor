@@ -114,3 +114,10 @@ it.each<Choices>([
   },
   120_000,
 );
+
+it('a project without Rust tests still builds its library', async () => {
+  const root = await scaffold({ runtimes: ['vst3'], tests: [] });
+  expect(
+    run(root, 'cargo', ['test', '--manifest-path', 'lib/Cargo.toml']),
+  ).toMatchObject(passed);
+}, 300_000);

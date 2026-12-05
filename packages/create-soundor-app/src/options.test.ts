@@ -51,14 +51,16 @@ describe('isInteractive', () => {
 });
 
 describe('testFlags', () => {
-  it('decides the UI tests with --tests, and every end-to-end kind with --e2e', () => {
+  it('decides each kind with its flag, and every end-to-end kind with --e2e', () => {
     expect(testFlags({})).toEqual({
       ui: undefined,
+      rust: undefined,
       vst3: undefined,
       web: undefined,
     });
-    expect(testFlags({ tests: false, e2e: true })).toEqual({
+    expect(testFlags({ tests: false, rustTests: true, e2e: true })).toEqual({
       ui: false,
+      rust: true,
       vst3: true,
       web: true,
     });
@@ -67,32 +69,46 @@ describe('testFlags', () => {
 
 describe('offeredTests', () => {
   it("offers each runtime's end-to-end tests with that runtime", () => {
-    expect(offeredTests(['vst3'])).toEqual(['ui', 'vst3']);
-    expect(offeredTests(['web'])).toEqual(['ui', 'web']);
-    expect(offeredTests(['vst3', 'web'])).toEqual(['ui', 'vst3', 'web']);
+    expect(offeredTests(['vst3'])).toEqual(['ui', 'rust', 'vst3']);
+    expect(offeredTests(['web'])).toEqual(['ui', 'rust', 'web']);
+    expect(offeredTests(['vst3', 'web'])).toEqual([
+      'ui',
+      'rust',
+      'vst3',
+      'web',
+    ]);
   });
 });
 
 describe('chosenTests', () => {
-  const offered = ['ui', 'vst3', 'web'] as const;
+  const offered = ['ui', 'rust', 'vst3', 'web'] as const;
 
   it('includes every kind without flags or a question', () => {
-    expect(chosenTests(offered, {})).toEqual(['ui', 'vst3', 'web']);
+    expect(chosenTests(offered, {})).toEqual(['ui', 'rust', 'vst3', 'web']);
   });
 
   it('leaves out what a --no- flag does', () => {
     expect(chosenTests(offered, testFlags({ tests: false }))).toEqual([
+      'rust',
       'vst3',
       'web',
     ]);
-    expect(chosenTests(offered, testFlags({ e2e: false }))).toEqual(['ui']);
+    expect(chosenTests(offered, testFlags({ rustTests: false }))).toEqual([
+      'ui',
+      'vst3',
+      'web',
+    ]);
+    expect(chosenTests(offered, testFlags({ e2e: false }))).toEqual([
+      'ui',
+      'rust',
+    ]);
   });
 
   it('takes the answer for what no flag decides', () => {
     expect(chosenTests(offered, {}, ['web'])).toEqual(['web']);
     expect(chosenTests(offered, { ui: true }, [])).toEqual(['ui']);
-    expect(chosenTests(offered, testFlags({ e2e: false }), ['ui'])).toEqual([
-      'ui',
-    ]);
+    expect(
+      chosenTests(offered, testFlags({ e2e: false }), ['ui', 'rust']),
+    ).toEqual(['ui', 'rust']);
   });
 });
