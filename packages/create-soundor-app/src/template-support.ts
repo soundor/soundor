@@ -7,10 +7,14 @@
 export const TEMPLATE_RELEASE_GROUPS: readonly ReleaseGroup[] = [
   {
     packages: ['soundor', '@soundor/config', '@soundor/react'],
-    minimum: '0.15.0',
+    // The template's lib/ builds against the SDK of the soundor installed:
+    // raise this when it needs a newer one.
+    minimum: '0.22.1',
   },
   { packages: ['@soundor/vst3-runtime'], minimum: '0.0.0' },
-  { packages: ['@soundor/web-runtime'], minimum: '0.11.0' },
+  // The UI drags the parameter's normalized position (`toNormalized`,
+  // `fromNormalized`) and shows `format`'s text.
+  { packages: ['@soundor/web-runtime'], minimum: '0.13.0' },
   { packages: ['@soundor/vst3-host'], minimum: '0.0.0' },
 ];
 
