@@ -185,7 +185,7 @@ async function engineMetadata(artifact: NativeEngineArtifact): Promise<{
 }
 
 const NO_LIBRARY =
-  "The project has no Rust library (lib/Cargo.toml), which holds the plugin's processor and controller. Run `soundor gen` to create missing Rust starter files.";
+  "The project has no Rust library (lib/Cargo.toml), which holds the plugin's processor and controller. New projects get one from create-soundor-app; see https://soundor.dev/docs/rust-processor to write one.";
 
 /** The engine and the adapter a build of `variant` links. */
 async function linkedParts(

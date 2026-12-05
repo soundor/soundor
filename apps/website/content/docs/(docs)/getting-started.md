@@ -40,8 +40,9 @@ then `npm run doctor` and `npm run dev`. The version is the current
 release; naming it keeps the scaffolder, and so the new project, on the version
 these docs describe.
 
-The scaffolder prompts for the runtime and package manager, copies the template,
-installs dependencies, and runs `soundor gen` to create the Rust crate. Both
+The scaffolder prompts for the runtime and package manager, copies the
+template (the UI, the config and the Rust crate), installs dependencies, and
+runs `soundor gen`, which writes the crate's SDK into `.soundor/`. Both
 VST3 and Web manage their hosts inside their packages; neither needs runtime
 initialization or a `runtimes/` directory. Choose VST3 (the default), web,
 or both. VST3 projects include the Soundor VST3 host: `pnpm dev` opens the
@@ -86,8 +87,9 @@ You own `src/`, `lib/`, the toolchain file and the config.
 containing both the processor and controller. The `native` API
 (`native.methods`, `native.events`, and `soundor:native`) describes communication
 between the UI and its host, including in a browser. Soundor owns
-`.soundor/`, which is disposable build output. `gen` creates a Rust starter crate
-when its manifest is absent, leaves existing crates untouched, and rewrites the derived files in `.soundor/`. See [Project lifecycle](/docs/project-lifecycle).
+`.soundor/`, which is disposable build output: `gen` rewrites the derived
+files there and never touches yours. The template's `lib/` is a starter crate:
+a gain processor, an empty controller and their tests. See [Project lifecycle](/docs/project-lifecycle).
 
 If you create the project from scratch or upgrade an existing project, use
 the [UI TypeScript setup](/docs/cli/ui-bundle#typescript), including

@@ -135,7 +135,7 @@ export default defineSoundorConfig({
   run(soundor, ['gen', '--check']);
 
   // The Rust SDK comes in the packed CLI, its sources and not its fixture
-  // contract, and Cargo builds and tests a scaffolded crate against it.
+  // contract, and Cargo builds and tests a crate against it.
   const sdk = resolve(temporary, 'node_modules/soundor/rust/soundor');
   assert.ok(existsSync(resolve(sdk, 'Cargo.toml')));
   assert.ok(existsSync(resolve(sdk, 'src/lib.rs')));
@@ -147,8 +147,68 @@ export default defineSoundorConfig({
   for (const args of [['init'], ['init', 'web'], ['init', 'vst3']]) {
     assert.match(run(soundor, args, { status: 2 }), /Unknown command/i);
   }
-  assert.ok(existsSync(resolve(temporary, 'lib/Cargo.toml')));
-  assert.ok(existsSync(resolve(temporary, 'rust-toolchain.toml')));
+  // gen writes only under .soundor/: a project brings its own crate.
+  assert.ok(!existsSync(resolve(temporary, 'lib')));
+  assert.ok(!existsSync(resolve(temporary, 'rust-toolchain.toml')));
+  // A minimal one: a linear gain and an empty controller, and a test through
+  // the SDK's testing module.
+  for (const [path, contents] of Object.entries({
+    'lib/Cargo.toml': `[package]
+name = "packed-runtimes"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "plugin"
+
+[dependencies]
+soundor = { path = "../.soundor/generated/rust/soundor" }
+
+[workspace]
+`,
+    'lib/src/lib.rs': `use soundor::prelude::*;
+
+#[derive(Default)]
+pub struct PluginProcessor;
+
+impl Processor for PluginProcessor {
+    fn prepare(&mut self, _ctx: &PrepareContext) {}
+
+    fn process(&mut self, ctx: &mut ProcessContext) {
+        let gain = ctx.params.gain;
+        for channel in ctx.audio.channels() {
+            for sample in channel {
+                *sample *= gain;
+            }
+        }
+    }
+}
+
+pub struct PluginController;
+
+impl Controller for PluginController {
+    type Local = ();
+    type Shared = ();
+}
+
+soundor::export!(PluginProcessor, PluginController);
+`,
+    'lib/tests/processor.rs': `use plugin::PluginProcessor;
+use soundor::testing::TestProcessor;
+
+#[test]
+fn applies_the_gain() {
+    let mut processor = TestProcessor::<PluginProcessor>::new()
+        .parameter("gain", 0.5)
+        .build();
+    let output = processor.process(&[vec![1.0, -0.5]]);
+    assert_eq!(output[0], [0.5, -0.25]);
+}
+`,
+  })) {
+    await mkdir(dirname(resolve(temporary, path)), { recursive: true });
+    await writeFile(resolve(temporary, path), contents);
+  }
   assert.ok(
     !existsSync(resolve(temporary, 'runtimes/web')),
     'web gen must not create a host',
@@ -165,12 +225,8 @@ export default defineSoundorConfig({
   assert.ok(existsSync(resolve(vst3Crate, 'Cargo.toml')));
   assert.ok(existsSync(resolve(vst3Crate, 'src')));
   run('cargo', ['fmt', '--check', '--manifest-path', 'lib/Cargo.toml']);
-  // Its tests: the controller, the processor, and allocation-free processing.
   const tested = run('cargo', ['test', '--manifest-path', 'lib/Cargo.toml']);
-  assert.match(tested, /Running tests\/controller\.rs/);
-  assert.match(tested, /Running tests\/processor\.rs/);
-  assert.match(tested, /Running tests\/realtime\.rs/);
-  assert.equal(tested.match(/test result: ok\. 1 passed/g)?.length, 3);
+  assert.match(tested, /test applies_the_gain \.\.\. ok/);
   // The same crate for the Web runtime: the processor and controller exports,
   // with the browser adapter's service and event-loop imports.
   run('cargo', [
@@ -220,7 +276,7 @@ export default defineSoundorConfig({
     },
   });
   const controller = exports.soundor_web_controller_create();
-  assert.ok(controller, 'the scaffold controller must initialize');
+  assert.ok(controller, 'the controller must initialize');
   exports.soundor_web_controller_destroy(controller);
 
   // The managed host from a packed package: a real Rust controller/processor,

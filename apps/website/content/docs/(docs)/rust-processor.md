@@ -9,8 +9,10 @@ host integration; the Web runtime supplies Web Audio routing and an AudioWorklet
 
 ## Files and tools
 
-`soundor gen` creates `lib/Cargo.toml`, `lib/src/processor.rs`, processor tests,
-and `rust-toolchain.toml` once. The toolchain file requests `stable`. Install
+A new project comes with `lib/Cargo.toml`, `lib/src/processor.rs`, processor
+tests, and `rust-toolchain.toml`, from the
+[create-soundor-app](/docs/cli/create-soundor-app) template; `soundor gen`
+never writes them. The toolchain file requests `stable`. Install
 Rust with Cargo before running the CLI; for the Web runtime also install
 `rustup target add wasm32-unknown-unknown`. `soundor doctor` checks these
 requirements and never installs them. Native plugin builds additionally need
@@ -65,10 +67,9 @@ impl Processor for PluginProcessor {
 ```
 
 This deliberately has no smoothing, and treats `gain` as a linear factor. The
-gain scaffold created by `gen` keeps the previous gain and ramps to the next
-value over a block to avoid clicks; when the parameter's `unit` is `'dB'`, as
-in a new project, it converts the decibels to a linear gain
-(`10^(dB / 20)`) and ramps that. Smoothing belongs to the processor,
+processor in a new project's `lib/` keeps the previous gain and ramps to the
+next value over a block to avoid clicks; its `gain` is in decibels, which it
+converts to a linear gain (`10^(dB / 20)`) before ramping. Smoothing belongs to the processor,
 independently of parameter mapping.
 
 `Processor` requires `Default + Send + 'static`. Its only methods are
@@ -241,7 +242,9 @@ not provide a hard real-time guarantee even when Rust processing allocates nothi
 
 ## Migrating an existing project
 
-1. Run `soundor gen` to create the Rust crate and toolchain file, then edit the processor.
+1. Copy `lib/` and `rust-toolchain.toml` from a new project
+   (`npm create soundor-app`), rename the package in `lib/Cargo.toml`, run
+   `soundor gen` for its SDK, then edit the processor.
 2. Port plugin DSP from C++ and Web `audio.ts` to `Processor` in
    `lib/src/processor.rs`. Move reusable allocations to `prepare`.
 3. Move custom Web input sources into a browser module and migrate to the

@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import {
   mkdir,
@@ -25,7 +24,6 @@ import {
   type SpawnCargo,
 } from './cargo';
 import { renderPluginRs, rustField } from './codegen';
-import { crateName, libraryScaffoldFiles } from './scaffold';
 import { rustSdk, rustSdkFiles, sdkSourceDir } from './sdk';
 
 const FIXTURE = resolve(__dirname, '../../rust/fixture/soundor.config.ts');
@@ -126,158 +124,6 @@ describe('the SDK a project gets', () => {
     expect(pkg.files).toEqual(
       expect.arrayContaining(['rust/soundor/Cargo.toml', 'rust/soundor/src']),
     );
-  });
-});
-
-describe('the Rust library scaffold', () => {
-  it('is a crate that depends on the generated SDK', async () => {
-    const config = await parseConfig({ path: FIXTURE });
-    const files = libraryScaffoldFiles(config);
-    expect(files.map((file) => file.path)).toEqual([
-      'rust-toolchain.toml',
-      'lib/Cargo.toml',
-      'lib/.gitignore',
-      'lib/src/lib.rs',
-      // The fixture declares native methods: a controller for them.
-      'lib/src/controller.rs',
-      'lib/src/processor.rs',
-      'lib/tests/controller.rs',
-      'lib/tests/processor.rs',
-      'lib/tests/realtime.rs',
-    ]);
-    const manifest = files[1]!.contents;
-    expect(manifest).toContain('name = "sdk-fixture"');
-    expect(manifest).toContain(
-      'soundor = { path = "../.soundor/generated/rust/soundor" }',
-    );
-    expect(files[0]!.contents).toContain('channel = "stable"');
-    expect(files[3]!.contents).toContain(
-      'soundor::export!(PluginProcessor, PluginController);',
-    );
-    expect(files[5]!.contents).toContain('impl Processor for PluginProcessor');
-    expect(files[5]!.contents).toContain('ctx.params.gain');
-    const controller = files[4]!.contents;
-    expect(controller).toContain('impl NativeMethods for PluginController');
-    expect(controller).toContain(
-      '    fn increment(_ctx: &mut TaskContext<Self>) -> i32 {',
-    );
-    expect(controller).toContain(
-      '    async fn load_table(_ctx: AsyncTaskContext<Self>, _length: u32) -> Result<Vec<f32>, Error> {',
-    );
-    expect(controller).toContain(
-      '    fn reset(_ctx: &mut TaskContext<Self>) {\n        // TODO: implement it.\n    }',
-    );
-    expect(files[6]!.contents).toContain('TestController::<PluginController>');
-    expect(files[7]!.contents).toContain('use sdk_fixture::PluginProcessor;');
-    expect(files[8]!.contents).toContain(
-      'static ALLOCATOR: CountingAllocator = CountingAllocator;',
-    );
-    expect(files[8]!.contents).toContain('use sdk_fixture::PluginProcessor;');
-  });
-
-  it('requires a controller without methods and uses the blanket NativeMethods implementation', async () => {
-    const config = await parseConfig({ path: FIXTURE });
-    const files = libraryScaffoldFiles({
-      ...config,
-      native: { ...config.native, methods: {} },
-    });
-    expect(files.map((file) => file.path)).toContain('lib/src/controller.rs');
-    expect(files[3]!.contents).toContain(
-      'soundor::export!(PluginProcessor, PluginController);',
-    );
-    expect(files[4]!.contents).not.toContain('impl NativeMethods');
-  });
-
-  it('compiles unedited scaffolds with and without methods, and a gain in decibels, for native and WASM', async () => {
-    const fixture = await parseConfig({ path: FIXTURE });
-    // create-soundor-app's gain: in decibels, which the processor converts.
-    const decibels = await parseConfig({
-      path: join(
-        await project(`export default {
-          plugin: { id: 'dev.soundor.decibels', name: 'Decibels' },
-          runtimes: [],
-          schema: {
-            parameters: {
-              gain: { type: 'float32', label: 'Gain', min: -60, max: 12, default: 0, step: 0.1, unit: 'dB' },
-            },
-          },
-        };`),
-        'soundor.config.ts',
-      ),
-    });
-    expect(libraryScaffoldFiles(decibels)[5]!.contents).toContain(
-      'linear(ctx.params.gain)',
-    );
-    for (const config of [
-      fixture,
-      { ...fixture, native: { ...fixture.native, methods: {} } },
-      decibels,
-    ]) {
-      const root = await mkdtemp(
-        join(tmpdir(), 'soundor-controller-scaffold-'),
-      );
-      temporary.push(root);
-      const files = [
-        ...libraryScaffoldFiles(config),
-        ...rustSdkFiles(config).map((file) => ({
-          ...file,
-          path: `.soundor/generated/${file.path}`,
-        })),
-      ];
-      for (const file of files) {
-        const target = join(root, file.path);
-        await mkdir(join(target, '..'), { recursive: true });
-        await writeFile(target, file.contents);
-      }
-      for (const args of [
-        ['fmt', '--check', '--manifest-path', 'lib/Cargo.toml'],
-        ['test', '--manifest-path', 'lib/Cargo.toml'],
-      ]) {
-        const result = spawnSync('cargo', args, {
-          cwd: root,
-          encoding: 'utf8',
-        });
-        expect({
-          status: result.status,
-          error: result.error?.message,
-          stderr: result.stderr,
-        }).toMatchObject({ status: 0, error: undefined });
-      }
-      const ctx = libraryBuildContext(root, createConsoleLogger('test'))!;
-      expect(ctx.manifest).toBe(join(root, 'lib/Cargo.toml'));
-      const native = await ctx.build({
-        crateType: 'staticlib',
-        profile: 'debug',
-      });
-      const wasm = await ctx.build({
-        crateType: 'cdylib',
-        profile: 'release',
-        target: 'wasm32-unknown-unknown',
-      });
-      expect((await stat(native.path)).size).toBeGreaterThan(0);
-      expect(native.path).toContain(join('.soundor', 'cache', 'lib', 'target'));
-      expect(wasm.target).toBe('wasm32-unknown-unknown');
-      expect(wasm.path).toContain(join('wasm32-unknown-unknown', 'release'));
-      const compiled = await WebAssembly.compile(
-        new Uint8Array(await readFile(wasm.path)),
-      );
-      const exports = WebAssembly.Module.exports(compiled).map(
-        (entry) => entry.name,
-      );
-      expect(exports).toEqual(
-        expect.arrayContaining([
-          'soundor_processor_create',
-          'soundor_web_controller_create',
-        ]),
-      );
-    }
-  }, 120_000);
-
-  it('derives a crate name from any plugin name', () => {
-    expect(crateName('Soundor Basic')).toBe('soundor-basic');
-    expect(crateName('OrbitDelay')).toBe('orbit-delay');
-    expect(crateName('3 Band')).toBe('plugin-3-band');
-    expect(crateName('---')).toBe('plugin');
   });
 });
 
@@ -429,6 +275,91 @@ describe('Cargo', () => {
       }),
     ).rejects.toThrow(/failed to compile for wasm32-unknown-unknown/);
   });
+
+  it('builds a real crate natively and for WASM, with the exports runtimes call', async () => {
+    const root = await project(`export default {
+      plugin: { id: 'dev.soundor.build', name: 'Build' },
+      runtimes: [],
+      schema: {
+        parameters: { gain: { type: 'float32', label: 'Gain', min: 0, max: 1, default: 1 } },
+      },
+    };`);
+    const config = await parseConfig({
+      path: join(root, 'soundor.config.ts'),
+    });
+    const files = [
+      ...rustSdkFiles(config).map((file) => ({
+        ...file,
+        path: `.soundor/generated/${file.path}`,
+      })),
+      {
+        path: 'lib/Cargo.toml',
+        contents: `[package]
+name = "build-test"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+soundor = { path = "../.soundor/generated/rust/soundor" }
+
+[workspace]
+`,
+      },
+      {
+        path: 'lib/src/lib.rs',
+        contents: `use soundor::prelude::*;
+
+#[derive(Default)]
+pub struct PluginProcessor;
+
+impl Processor for PluginProcessor {
+    fn prepare(&mut self, _ctx: &PrepareContext) {}
+    fn process(&mut self, _ctx: &mut ProcessContext) {}
+}
+
+pub struct PluginController;
+
+impl Controller for PluginController {
+    type Local = ();
+    type Shared = ();
+}
+
+soundor::export!(PluginProcessor, PluginController);
+`,
+      },
+    ];
+    for (const file of files) {
+      const target = join(root, file.path);
+      await mkdir(join(target, '..'), { recursive: true });
+      await writeFile(target, file.contents);
+    }
+    const ctx = libraryBuildContext(root, createConsoleLogger('test'))!;
+    expect(ctx.manifest).toBe(join(root, 'lib/Cargo.toml'));
+    const native = await ctx.build({
+      crateType: 'staticlib',
+      profile: 'debug',
+    });
+    const wasm = await ctx.build({
+      crateType: 'cdylib',
+      profile: 'release',
+      target: 'wasm32-unknown-unknown',
+    });
+    expect((await stat(native.path)).size).toBeGreaterThan(0);
+    expect(native.path).toContain(join('.soundor', 'cache', 'lib', 'target'));
+    expect(wasm.target).toBe('wasm32-unknown-unknown');
+    expect(wasm.path).toContain(join('wasm32-unknown-unknown', 'release'));
+    const compiled = await WebAssembly.compile(
+      new Uint8Array(await readFile(wasm.path)),
+    );
+    expect(
+      WebAssembly.Module.exports(compiled).map((entry) => entry.name),
+    ).toEqual(
+      expect.arrayContaining([
+        'soundor_processor_create',
+        'soundor_web_controller_create',
+      ]),
+    );
+  }, 120_000);
 
   it('is given to runtimes only for a project with a crate', async () => {
     const root = await project('export default {};');

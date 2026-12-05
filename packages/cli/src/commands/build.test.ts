@@ -85,13 +85,9 @@ describe('runBuild', () => {
   it.each([false, true])(
     'rejects obsolete Rust layouts before building (ambiguous=%s)',
     async (ambiguous) => {
-      await writeConfig(root, ['alpha', 'beta']);
+      await writeConfig(root, ['alpha', 'beta'], { lib: ambiguous });
       await mkdir(join(root, 'native'));
       await writeFile(join(root, 'native/Cargo.toml'), '# legacy');
-      if (ambiguous) {
-        await mkdir(join(root, 'lib'));
-        await writeFile(join(root, 'lib/Cargo.toml'), '# current');
-      }
       await expect(runBuild({ cwd: root })).rejects.toThrow(
         ambiguous ? /Both lib\/Cargo.toml/ : /rename native\/ to lib\//,
       );
@@ -291,8 +287,13 @@ declare global {
 async function writeConfig(
   root: string,
   runtimeIds: readonly string[],
-  options: { fail?: string; devtools?: boolean } = {},
+  options: { fail?: string; devtools?: boolean; lib?: boolean } = {},
 ): Promise<void> {
+  // The project's Rust crate: the runtimes here only read its path.
+  if (options.lib !== false) {
+    await mkdir(join(root, 'lib'), { recursive: true });
+    await writeFile(join(root, 'lib/Cargo.toml'), '# test crate');
+  }
   await writeFile(
     join(root, 'soundor.config.ts'),
     `import { defineSoundorConfig } from '@soundor/config';

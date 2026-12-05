@@ -36,11 +36,14 @@ useful for refreshing types in an editor.
 | `.soundor/dist/<id>/` | Build tools         | Runtime build trees and output                                                             |
 | `.soundor/dev/`       | Development session | Build logs and session files                                                               |
 
-`gen` creates a Rust starter crate when `lib/Cargo.toml` is absent,
-preserving existing files. Existing crates keep their sources, tests and layout. It
-regenerates the derived contract under `.soundor/`. `gen --check` only
-compares that derived output and never creates starter files. Framework changes belong in the runtime package or generated code,
-so existing projects can receive them without overwriting custom code.
+`gen` writes only under `.soundor/`: it regenerates the derived contract
+there and never creates or changes `lib/`, `src/` or other files you own. A
+new project's Rust crate comes from the
+[create-soundor-app](/docs/cli/create-soundor-app) template; a project without
+`lib/Cargo.toml` fails to build until it has one. `gen --check` only compares
+the derived output. Framework changes belong in the runtime package or
+generated code, so existing projects can receive them without overwriting
+custom code.
 
 ## Configuration and generated types
 

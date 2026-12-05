@@ -313,7 +313,7 @@ export const WASM_TARGET = 'wasm32-unknown-unknown';
 async function buildLibrary(ctx: Ctx): Promise<string> {
   if (ctx.lib === undefined)
     throw new EnvError(
-      "The project has no Rust library (lib/Cargo.toml), which holds the plugin's processor and controller. Run `soundor gen` to create missing Rust starter files.",
+      "The project has no Rust library (lib/Cargo.toml), which holds the plugin's processor and controller. New projects get one from create-soundor-app; see https://soundor.dev/docs/rust-processor to write one.",
     );
   ctx.logger.info('Compiling the Rust library (lib/) to WebAssembly');
   const library = await ctx.lib.build({

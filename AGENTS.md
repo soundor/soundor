@@ -409,8 +409,12 @@ swizzle (see `contribute/apple-accessibility.md`).
 
 ### Source and generated file ownership
 
-`gen` creates the shared Rust starter crate when `lib/Cargo.toml` is absent and never overwrites existing
-user files. Both first-party hosts are package-managed; no runtime host
+`gen` writes only under `.soundor/`, never a user's files: the Rust starter
+crate (`lib/`, `rust-toolchain.toml`) is part of create-soundor-app's
+template (`templates/base/`), and a project without `lib/Cargo.toml` fails to
+build. The template's crate builds against the SDK of the `soundor` it
+installs: a template change that needs a newer SDK or config raises
+`TEMPLATE_RELEASE_GROUPS`' minimum (`src/template-support.ts`). Both first-party hosts are package-managed; no runtime host
 directories or initialization hooks are needed. `gen` regenerates
 `.soundor/generated/` deterministically; `soundor gen --check` is read-only
 and checks derived output only. Shared plugin code belongs in the generated

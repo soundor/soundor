@@ -48,6 +48,16 @@ export function projectIdSegment(name: string): string {
   return segment.length > 0 ? segment : 'plugin';
 }
 
+/**
+ * A Cargo package name derived from the project name, for the template's
+ * `lib/Cargo.toml`: `@acme/My Synth` → `acme-my-synth`, `3 Band` →
+ * `plugin-3-band` (a name starts with a letter).
+ */
+export function crateName(name: string): string {
+  const segment = projectIdSegment(name);
+  return /^[a-z]/.test(segment) ? segment : `plugin-${segment}`;
+}
+
 export const RUNTIMES = ['vst3', 'web'] as const;
 export type Runtime = (typeof RUNTIMES)[number];
 
@@ -88,6 +98,7 @@ export function tokenReplace(
   return content
     .replaceAll('__PROJECT_NAME__', name)
     .replaceAll('__PROJECT_ID__', projectIdSegment(name))
+    .replaceAll('__CRATE_NAME__', crateName(name))
     .replaceAll(
       '__RUNTIME_IMPORTS__;',
       runtimes
@@ -224,7 +235,7 @@ export async function applyTokens(
   const pkg = projectManifest(template, name, runtimes, versions);
   await writeFile(pkgPath, JSON.stringify(pkg, null, 2) + '\n');
 
-  for (const rel of ['soundor.config.ts']) {
+  for (const rel of ['soundor.config.ts', 'lib/Cargo.toml']) {
     const p = join(dir, rel);
     await writeFile(
       p,

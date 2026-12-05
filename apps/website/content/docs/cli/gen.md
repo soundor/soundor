@@ -38,13 +38,13 @@ in `.soundor/generated/`:
 - **A typecheck script** runs it first:
   `"typecheck": "soundor gen && tsc -b"`.
 
-## Rust starter files
+## Your files
 
-`gen` also creates a Rust starter crate under `lib/` and a
-`rust-toolchain.toml` file when `lib/Cargo.toml` is absent. Existing files
-are preserved. If the manifest already exists, generation leaves the crate
-and its layout untouched, including missing or intentionally removed tests. Development and builds run generation automatically;
-new projects need no separate initialization command or runtime host directory.
+`gen` writes only under `.soundor/`. It never creates or changes `lib/`,
+`rust-toolchain.toml`, `src/` or the config: a new project gets its Rust crate
+from the [create-soundor-app](/docs/cli/create-soundor-app) template, and the
+crate depends on the SDK `gen` writes to `.soundor/generated/rust/soundor`.
+Development and builds run generation automatically; new projects need no
+separate initialization command or runtime host directory.
 
-`gen --check` compares only the derived output under `.soundor/` and never
-creates or updates user-owned starter files.
+`gen --check` compares only the derived output under `.soundor/`.

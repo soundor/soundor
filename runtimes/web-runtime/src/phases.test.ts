@@ -574,6 +574,8 @@ describe('the Rust library', () => {
     const ctx = makeCtx(root, { lib: null });
     await expect(
       webBuild(testConfig, ctx, { build: vi.fn<() => void>() as never }),
-    ).rejects.toThrow(/no Rust library \(lib\/Cargo.toml\)[\s\S]*soundor gen/);
+    ).rejects.toThrow(
+      /no Rust library \(lib\/Cargo.toml\)[\s\S]*create-soundor-app/,
+    );
   });
 });
