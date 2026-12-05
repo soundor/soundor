@@ -101,6 +101,15 @@ const E2E_WHERE: Readonly<Record<Runtime, string>> = {
 };
 
 /**
+ * The line under the tests question when it offers the end-to-end tests:
+ * the question shows an unticked option's description only while it is
+ * focused, and this says why they start unticked.
+ */
+export function testsDescription(runtimes: readonly Runtime[]): string {
+  return `End-to-end tests build the plugin first, then test it ${runtimes.map((runtime) => E2E_WHERE[runtime]).join(' and ')}.`;
+}
+
+/**
  * What `--tests` / `--no-tests` (the UI tests), `--rust-tests` /
  * `--no-rust-tests` (the Rust library's) and `--e2e` / `--no-e2e` (the
  * end-to-end tests) say.

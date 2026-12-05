@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { cp, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { styleText } from 'node:util';
 
 import {
   cancel,
@@ -26,6 +27,7 @@ import {
   TEST_CHOICES,
   type TestChoice,
   testFlags,
+  testsDescription,
   testSuites,
 } from './options';
 import {
@@ -203,7 +205,9 @@ const main = defineCommand({
             flags,
             await ask('', () =>
               multiselect<TestChoice>({
-                message: 'Include tests',
+                message: unasked.includes('e2e')
+                  ? `Include tests\n${styleText('dim', testsDescription(runtimes))}`
+                  : 'Include tests',
                 options: unasked.map((value) => ({
                   value,
                   label: TEST_CHOICE_INFO[value].label,

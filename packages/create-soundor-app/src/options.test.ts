@@ -7,6 +7,7 @@ import {
   parseRuntimes,
   TEST_CHOICE_INFO,
   testFlags,
+  testsDescription,
   testSuites,
 } from './options';
 
@@ -132,5 +133,14 @@ describe('TEST_CHOICE_INFO', () => {
     expect(TEST_CHOICE_INFO.e2e.hint(['vst3', 'web'])).toBe(
       'the built plugin in the VST3 host and in Chromium',
     );
+  });
+});
+
+describe('testsDescription', () => {
+  it("says where the end-to-end tests of the project's runtimes run", () => {
+    expect(testsDescription(['vst3', 'web'])).toBe(
+      'End-to-end tests build the plugin first, then test it in the VST3 host and in Chromium.',
+    );
+    expect(testsDescription(['web'])).toMatch(/then test it in Chromium\.$/);
   });
 });
