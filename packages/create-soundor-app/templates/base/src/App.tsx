@@ -4,6 +4,7 @@
 // Edit it and save: `soundor dev` reloads the view with your changes.
 
 import {
+  Link,
   Pressable,
   StyleSheet,
   Text,
@@ -29,7 +30,19 @@ export function App() {
         <Hint parts={['Edit', 'src/App.tsx', 'and save to see your changes']} />
         <Hint parts={['The sound is processed in', 'lib/src/processor.rs']} />
       </View>
-      <Text style={styles.footer}>Learn more at soundor.dev</Text>
+      <View style={styles.footer}>
+        <Text style={styles.footerText}>Learn more at</Text>
+        <Link
+          href="https://soundor.dev"
+          style={({ hovered, focusVisible }) => [
+            styles.footerLink,
+            hovered && styles.footerLinkHovered,
+            focusVisible && styles.focusRing,
+          ]}
+        >
+          soundor.dev
+        </Link>
+      </View>
     </View>
   );
 }
@@ -292,5 +305,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#1f2330',
   },
   codeText: { color: '#f2f4f7', fontSize: 13 },
-  footer: { color: '#5d6375', fontSize: 12, marginTop: 16 },
+  footer: { flexDirection: 'row', gap: 4, marginTop: 16 },
+  footerText: { color: '#5d6375', fontSize: 12 },
+  footerLink: { color: '#8b90a0', fontSize: 12, borderRadius: 2 },
+  footerLinkHovered: { color: ACCENT },
 });
