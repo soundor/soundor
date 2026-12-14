@@ -9,11 +9,12 @@ import * as React from 'react';
 
 import { Analytics } from '@/components/analytics';
 import SearchDialog from '@/components/search';
+import { pageUrl } from '@/lib/page-url';
 
 import appCss from '@/styles/app.css?url';
 
 export const Route = createRootRoute({
-  head: () => ({
+  head: ({ matches }) => ({
     meta: [
       {
         charSet: 'utf-8',
@@ -35,6 +36,14 @@ export const Route = createRootRoute({
       { name: 'twitter:card', content: 'summary_large_image' },
     ],
     links: [
+      ...matches
+        .slice(1)
+        .slice(-1)
+        .flatMap((page) =>
+          page.status === 'success'
+            ? [{ rel: 'canonical', href: pageUrl(page.pathname) }]
+            : [],
+        ),
       { rel: 'sitemap', type: 'application/xml', href: '/sitemap.xml' },
       { rel: 'icon', href: '/icon.svg', type: 'image/svg+xml' },
       { rel: 'icon', href: '/favicon.ico', sizes: '48x48' },

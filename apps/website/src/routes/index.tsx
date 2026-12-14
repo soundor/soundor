@@ -111,7 +111,7 @@ function Home() {
         <div className="mx-auto max-w-6xl px-6">
           <section className="flex flex-col items-center pt-20 pb-14 text-center sm:pt-28">
             <Link
-              to="/changelog/$"
+              to="/changelog/$/"
               params={{ _splat: '' }}
               className="mb-6 inline-flex items-center gap-2 rounded-full border bg-fd-card/80 px-3 py-1 text-xs text-fd-muted-foreground backdrop-blur transition-colors hover:text-fd-foreground"
             >
@@ -133,7 +133,7 @@ function Home() {
                   variant: 'primary',
                   className: 'gap-1.5 px-4 py-2.5',
                 })}
-                to="/docs/$"
+                to="/docs/$/"
                 params={{ _splat: 'getting-started' }}
               >
                 Get started
@@ -144,7 +144,7 @@ function Home() {
                   variant: 'outline',
                   className: 'gap-1.5 px-4 py-2.5',
                 })}
-                to="/plugins"
+                to="/plugins/"
               >
                 Explore plugins
                 <AudioLines aria-hidden className="size-4" />
@@ -157,7 +157,7 @@ function Home() {
             <a
               aria-labelledby="try-soundor-skills"
               className="group flex flex-col gap-4 rounded-xl border bg-fd-card px-5 py-5 transition-colors hover:border-fd-primary/50 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-fd-primary sm:px-6 md:flex-row md:items-center md:justify-between md:gap-8"
-              href="https://skills.soundor.dev/docs"
+              href="https://skills.soundor.dev/docs/"
             >
               <div className="flex items-start gap-4 md:items-center">
                 <span className="grid size-10 shrink-0 place-items-center rounded-lg border bg-fd-background text-fd-primary">
@@ -203,13 +203,13 @@ function Home() {
               <Card
                 icon={<AppWindow />}
                 title="VST3, in your DAW"
-                href="/docs/vst3-runtime"
+                href="/docs/vst3-runtime/"
                 description="A VST3 bundle for Linux, macOS and Windows. The interface runs in an embedded engine and draws on the GPU; there is no browser inside the plugin."
               />
               <Card
                 icon={<Globe />}
                 title="Web, in the browser"
-                href="/docs/web-runtime"
+                href="/docs/web-runtime/"
                 description="A static site with the same interface on the page and the Rust compiled to WebAssembly, playing through Web Audio."
               />
             </Cards>
@@ -288,7 +288,7 @@ function Home() {
                   elements. See the{' '}
                   <a
                     className="text-fd-primary hover:underline"
-                    href="/docs/react"
+                    href="/docs/react/"
                   >
                     React UI guide
                   </a>
@@ -306,7 +306,7 @@ function Home() {
                   connection in the{' '}
                   <a
                     className="text-fd-primary hover:underline"
-                    href="/docs/rust-processor"
+                    href="/docs/rust-processor/"
                   >
                     Rust processor guide
                   </a>
@@ -363,7 +363,7 @@ function Home() {
                 variant: 'primary',
                 className: 'mt-6 gap-1.5 px-4 py-2.5',
               })}
-              to="/docs/$"
+              to="/docs/$/"
               params={{ _splat: 'getting-started' }}
             >
               Follow the guide

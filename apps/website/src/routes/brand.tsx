@@ -38,7 +38,7 @@ const projects = [
     license: 'MIT',
     notice: {
       text: 'The engine’s dependencies keep their own licenses',
-      href: '/docs/engine#licenses-and-attribution',
+      href: '/docs/engine/#licenses-and-attribution',
     },
   },
   {
@@ -392,7 +392,7 @@ function Brand() {
         Not sure whether something fits, or want to do something these
         guidelines advise against, such as a partnership or an official
         integration? <a href={issues}>Open an issue on GitHub</a> and ask. For
-        privacy matters, see the <Link to="/privacy">Privacy Policy</Link>.
+        privacy matters, see the <Link to="/privacy/">Privacy Policy</Link>.
       </p>
     </LegalPage>
   );

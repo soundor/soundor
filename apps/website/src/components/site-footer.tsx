@@ -30,10 +30,10 @@ function Legal() {
         .
       </p>
       <nav aria-label="Legal" className="flex flex-wrap gap-x-4 gap-y-1">
-        <Link className={link} to="/privacy">
+        <Link className={link} to="/privacy/">
           Privacy
         </Link>
-        <Link className={link} to="/brand">
+        <Link className={link} to="/brand/">
           Brand
         </Link>
       </nav>
@@ -49,13 +49,13 @@ export function SiteFooter({ children }: { children?: ReactNode }) {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           {children}
           <nav aria-label="Footer" className="flex flex-wrap gap-x-5 gap-y-2">
-            <Link className={link} to="/docs/$" params={{ _splat: '' }}>
+            <Link className={link} to="/docs/$/" params={{ _splat: '' }}>
               Docs
             </Link>
-            <Link className={link} to="/changelog/$" params={{ _splat: '' }}>
+            <Link className={link} to="/changelog/$/" params={{ _splat: '' }}>
               Changelog
             </Link>
-            <Link className={link} to="/plugins">
+            <Link className={link} to="/plugins/">
               Plugins
             </Link>
             <a className={link} href={repository.url}>

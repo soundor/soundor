@@ -84,7 +84,7 @@ export function workflowSteps(
     {
       title: 'Create a project',
       link: {
-        href: '/docs/cli/create-soundor-app',
+        href: '/docs/cli/create-soundor-app/',
         text: 'create-soundor-app',
       },
       body: (
@@ -114,7 +114,7 @@ export function workflowSteps(
     },
     {
       title: 'Describe the plugin',
-      link: { href: '/docs/parameters', text: 'Parameters' },
+      link: { href: '/docs/parameters/', text: 'Parameters' },
       body: (
         <p>
           <code>soundor.config.ts</code> names the plugin, its parameters and
@@ -141,7 +141,7 @@ export function workflowSteps(
     },
     {
       title: 'Write the sound',
-      link: { href: '/docs/rust-processor', text: 'Rust processor' },
+      link: { href: '/docs/rust-processor/', text: 'Rust processor' },
       body: (
         <p>
           The processor is Rust and runs on the audio thread. The VST3 plugin
@@ -158,7 +158,7 @@ export function workflowSteps(
     },
     {
       title: 'Draw the interface',
-      link: { href: '/docs/react', text: 'React API' },
+      link: { href: '/docs/react/', text: 'React API' },
       body: (
         <p>
           React components and hooks, laid out with flexbox and drawn by
@@ -175,7 +175,7 @@ export function workflowSteps(
     },
     {
       title: 'Run it and look inside',
-      link: { href: '/docs/cli/devtools', text: 'DevTools' },
+      link: { href: '/docs/cli/devtools/', text: 'DevTools' },
       body: (
         <>
           <p>
@@ -212,7 +212,7 @@ export function workflowSteps(
     },
     {
       title: 'Test it the way it is used',
-      link: { href: '/docs/testing', text: 'Testing' },
+      link: { href: '/docs/testing/', text: 'Testing' },
       body: (
         <p>
           Tests run in Node with Vitest, against a simulated runtime: no DAW and
@@ -229,7 +229,7 @@ export function workflowSteps(
     },
     {
       title: 'Test the real plugin',
-      link: { href: '/docs/testing/e2e', text: 'End-to-end tests' },
+      link: { href: '/docs/testing/e2e/', text: 'End-to-end tests' },
       body: (
         <p>
           End-to-end tests load the built <code>.vst3</code> in the VST3 host
@@ -251,7 +251,7 @@ export function workflowSteps(
     },
     {
       title: 'Build both',
-      link: { href: '/docs/cli/build', text: 'soundor build' },
+      link: { href: '/docs/cli/build/', text: 'soundor build' },
       body: (
         <p>
           One command makes the release VST3 bundle in{' '}

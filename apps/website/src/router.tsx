@@ -7,6 +7,7 @@ import { routeTree } from './routeTree.gen';
 export function getRouter() {
   return createTanStackRouter({
     routeTree,
+    trailingSlash: 'always',
     defaultPreload: 'intent',
     scrollRestoration: true,
     defaultNotFoundComponent: NotFound,

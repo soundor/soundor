@@ -125,7 +125,7 @@ function Plugins() {
                 variant: 'primary',
                 className: 'gap-1.5 px-4 py-2.5',
               })}
-              to="/docs/$"
+              to="/docs/$/"
               params={{ _splat: 'getting-started' }}
             >
               Get started
@@ -136,7 +136,7 @@ function Plugins() {
                 variant: 'outline',
                 className: 'px-4 py-2.5',
               })}
-              to="/docs/$"
+              to="/docs/$/"
               params={{ _splat: '' }}
             >
               Read the docs
