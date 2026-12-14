@@ -3,7 +3,7 @@ import { Check, Download, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { LegalPage } from '@/components/legal-page';
-import { repository } from '@/lib/shared';
+import { blogUrl, repository } from '@/lib/shared';
 
 import iconOnDark from '../../../../assets/brand/soundor-icon-on-dark.svg?url';
 import icon from '../../../../assets/brand/soundor-icon.svg?url';
@@ -65,6 +65,17 @@ const projects = [
     site: 'https://skills.soundor.dev/',
     repo: 'https://github.com/soundor/skills',
     license: 'MIT',
+  },
+  {
+    name: 'Soundor Blog',
+    what: 'Articles on audio plugin development, DSP and audio engineering',
+    site: blogUrl,
+    repo: 'https://github.com/soundor/blog',
+    license: 'MIT (site code and code examples)',
+    notice: {
+      text: 'Article text and original illustrations: CC BY-NC-ND 4.0',
+      href: 'https://github.com/soundor/blog/blob/main/LICENSING.md',
+    },
   },
   {
     name: 'Soundor Orbit',
@@ -352,7 +363,11 @@ function Brand() {
         </a>{' '}
         on GitHub. Soundor Components, Soundor Icons, Soundor Skills, Soundor
         Orbit and Soundor Prism keep their own logos in the same folder of their
-        repositories.
+        repositories. The{' '}
+        <a href="https://github.com/soundor/blog/tree/main/assets/brand">
+          Soundor Blog brand assets
+        </a>{' '}
+        are available in the blog repository under their own notice.
       </p>
       <h3 id="colors">Colours</h3>
       <ul className="not-prose flex flex-wrap gap-3 p-0">

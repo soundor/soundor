@@ -3,6 +3,7 @@ import { siteValues } from './site-values';
 
 export const appName = 'Soundor';
 export const docsRoute = '/docs';
+export const blogUrl = 'https://blog.soundor.dev/';
 
 /** The docs' sources, for "Edit on GitHub" links. */
 export const repository = {
