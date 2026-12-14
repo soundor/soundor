@@ -124,9 +124,13 @@ test('unknown Soundor modules fail clearly', async () => {
   if (typeof plugin.resolveId !== 'function')
     throw new Error('Expected resolver');
   const resolveId = plugin.resolveId;
+  const options = {
+    isEntry: false,
+    attributes: {},
+    importerRawId: undefined,
+    importerAttributes: {},
+  };
   expect(() =>
-    resolveId.call({} as never, 'soundor:unknown', undefined, {
-      isEntry: false,
-    }),
+    resolveId.call({} as never, 'soundor:unknown', undefined, options),
   ).toThrow('Unsupported Soundor test module');
 });
