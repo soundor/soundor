@@ -56,7 +56,7 @@ const projects = [
     license: 'MIT',
     notice: {
       text: 'The icons keep their upstream licenses',
-      href: 'https://icons.soundor.dev/docs/licensing',
+      href: 'https://icons.soundor.dev/docs/licensing/',
     },
   },
   {
