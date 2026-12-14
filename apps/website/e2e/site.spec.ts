@@ -22,7 +22,7 @@ test('the home page leads into the docs', async ({ page }) => {
     'Audio plugins with a React UI',
   );
   await page.getByRole('link', { name: 'Get started' }).click();
-  await expect(page).toHaveURL(/\/docs\/getting-started$/);
+  await expect(page).toHaveURL(/\/docs\/getting-started\/$/);
   // A placeholder, filled in from the repository.
   await expect(
     page.getByText(/create soundor-app@\d+\.\d+\.\d+/).first(),
@@ -294,7 +294,7 @@ test('the tabs lead to Docs and API', async ({ page }) => {
   await page.goto('/docs');
   await page.getByRole('button', { name: /^Docs/ }).first().click();
   await page.getByRole('link', { name: /^API/ }).click();
-  await expect(page).toHaveURL(/\/docs\/api$/);
+  await expect(page).toHaveURL(/\/docs\/api\/$/);
   await page.getByRole('link', { name: 'soundor:fs' }).first().click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'soundor:fs',

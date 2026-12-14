@@ -1,8 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 
+import { pageUrl } from '../lib/page-url';
 import { source } from '../lib/source';
-
-const origin = 'https://soundor.dev';
 
 function sitemap(): string {
   const paths = [
@@ -13,8 +12,7 @@ function sitemap(): string {
     ...source.getPages().map((page) => page.url),
   ];
   const entries = paths.map((path) => {
-    // GitHub Pages serves prerendered pages from directory indexes.
-    const url = new URL(`${path.replace(/\/$/, '')}/`, origin).href;
+    const url = pageUrl(path);
     return `  <url><loc>${url.replaceAll('&', '&amp;')}</loc></url>`;
   });
   return [

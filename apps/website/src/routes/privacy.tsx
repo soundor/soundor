@@ -375,7 +375,7 @@ function Privacy() {
       </p>
       <p>
         For how the Soundor name and logos may be used, see the{' '}
-        <Link to="/brand">Brand Guidelines</Link>.
+        <Link to="/brand/">Brand Guidelines</Link>.
       </p>
     </LegalPage>
   );
