@@ -36,11 +36,11 @@ test('the homepage fits a phone and its menu reaches the docs', async ({
     .locator('header')
     .getByRole('link', { name: 'Docs', exact: true })
     .click();
-  await expect(page).toHaveURL(/\/docs$/);
+  await expect(page).toHaveURL(/\/docs\/$/);
 });
 
 test('the homepage links to the plugins page', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('link', { name: 'Explore plugins' }).click();
-  await expect(page).toHaveURL(/\/plugins\/?$/);
+  await expect(page).toHaveURL(/\/plugins\/$/);
 });
