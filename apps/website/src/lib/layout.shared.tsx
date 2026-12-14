@@ -1,7 +1,7 @@
 import type { BaseLayoutProps } from 'fumadocs-ui/layouts/shared';
 import { ExternalLink } from 'lucide-react';
 
-import { appName, repository } from './shared';
+import { appName, blogUrl, repository } from './shared';
 
 /** The other Soundor sites. The sidebar marks external links itself. */
 export const siteLinks = [
@@ -12,6 +12,7 @@ export const siteLinks = [
   },
   { text: 'Icons', url: 'https://icons.soundor.dev/', external: true },
   { text: 'Skills', url: 'https://skills.soundor.dev/', external: true },
+  { text: 'Blog', url: blogUrl, external: true },
 ] as const;
 
 /** A link to another Soundor site, marked as leaving this one. */

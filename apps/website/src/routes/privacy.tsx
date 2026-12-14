@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 
 import { LegalPage } from '@/components/legal-page';
+import { blogUrl } from '@/lib/shared';
 
 /** The address for every privacy question and request. */
 const contact = 'privacy@balakin.io';
@@ -37,6 +38,7 @@ function Privacy() {
       lead={
         <p>
           Effective <time dateTime="2026-11-28">November 28, 2026</time>
+          {' · '}Updated <time dateTime="2026-12-14">December 14, 2026</time>
         </p>
       }
     >
@@ -62,6 +64,9 @@ function Privacy() {
         </li>
         <li>
           <a href="https://skills.soundor.dev/">skills.soundor.dev</a>
+        </li>
+        <li>
+          <a href={blogUrl}>blog.soundor.dev</a>
         </li>
         <li>
           <a href="https://orbit.soundor.dev/">orbit.soundor.dev</a>
@@ -164,7 +169,8 @@ function Privacy() {
         We also count clicks on GitHub links and downloads, and clicks to copy
         installation commands. Umami receives the link destination without its
         query string or fragment, or the package manager name for a copy click.
-        We do not send the command or read your clipboard.
+        We do not send the command or read your clipboard. The Soundor Blog
+        counts page views and GitHub link clicks only.
       </p>
       <p>
         Umami sets no cookies and stores nothing in your browser. According to

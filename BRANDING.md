@@ -12,6 +12,12 @@ These guidelines do not change that license or anything it permits. You can use
 the software commercially, build proprietary or open-source plugins with it,
 and modify and distribute it under its terms.
 
+The [Soundor Blog](https://blog.soundor.dev/) is an official Soundor site with
+its own [licensing terms](https://github.com/soundor/blog/blob/main/LICENSING.md):
+the site code and code examples are MIT, and article text and original
+illustrations are CC BY-NC-ND 4.0. Its logos have a separate
+[brand notice](https://github.com/soundor/blog/blob/main/assets/brand/LICENSE.md).
+
 ## Referring to Soundor
 
 You are welcome to:

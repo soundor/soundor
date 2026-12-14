@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 
-import { repository } from '@/lib/shared';
+import { blogUrl, repository } from '@/lib/shared';
 
 /** The year the copyright starts, as in the repository's LICENSE. */
 const firstYear = 2025;
@@ -69,6 +69,9 @@ export function SiteFooter({ children }: { children?: ReactNode }) {
             </a>
             <a className={link} href="https://skills.soundor.dev/">
               Skills
+            </a>
+            <a className={link} href={blogUrl}>
+              Blog
             </a>
           </nav>
         </div>
