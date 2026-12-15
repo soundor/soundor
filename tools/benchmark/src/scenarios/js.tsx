@@ -21,7 +21,7 @@ import {
 } from './types';
 
 /** Consumed by every frame, so no loop can be folded away. */
-let sink = 0;
+let _sink = 0;
 
 /** Deterministic randomness: a linear congruential generator over 24 bits. */
 function lcg(seed: number): () => number {
@@ -117,7 +117,7 @@ function dispatchFrame(): FrameFunction {
     for (let i = 0; i < 55_000; i++) {
       acc += Math.sin(i * 1e-4) * Math.cos(i * 2e-4);
     }
-    sink += acc;
+    _sink += acc;
   };
 }
 
@@ -137,7 +137,7 @@ function allocSmallFrame(): FrameFunction {
     }
     let sum = 0;
     for (let i = 0; i < 80_000; i += 5) sum += batch[i]!.a + batch[i]!.c;
-    sink += sum;
+    _sink += sum;
   };
 }
 
@@ -197,7 +197,7 @@ function propsFrame(): FrameFunction {
       o.f = i + 5;
       sum += o.f!;
     }
-    sink += sum;
+    _sink += sum;
   };
 }
 
@@ -238,7 +238,7 @@ function callsFrame(): FrameFunction {
         sum += 1;
       }
     }
-    sink += sum;
+    _sink += sum;
   };
 }
 
@@ -288,7 +288,7 @@ function stringsFrame(): FrameFunction {
         asciiText.slice(0, 4_000).replace(/a/g, 'å').length;
       sum += unicodeText.slice(0, 4_000).split('é').length;
     }
-    sink += sum;
+    _sink += sum;
   };
 }
 
@@ -307,9 +307,9 @@ function asyncFrame(): FrameFunction {
     for (let i = 0; i < 2_500; i++) {
       const p = Promise.resolve(i);
       p.then((v) => {
-        sink += v;
+        _sink += v;
       }).then(() => {
-        sink += 1;
+        _sink += 1;
       });
       void awaited(i);
     }
@@ -333,7 +333,7 @@ function allocLargeFrame(): FrameFunction {
     sum += list[59_999]!;
     const text = 'x'.repeat(500_000) + `y${sum}`;
     sum += text.length;
-    sink += sum;
+    _sink += sum;
   };
 }
 
@@ -379,7 +379,7 @@ function retainedFrame(): FrameFunction {
       graph.set(id, { id, edges: [id % 8_000, (id + 1) % 8_000], payload });
       added.push(id);
     }
-    sink += sum;
+    _sink += sum;
   };
 }
 
@@ -398,7 +398,7 @@ function arraysFrame(): FrameFunction {
     sum += copy[6_000]!;
     sum += base.filter((v) => v > 0.5).length;
     sum += base.map((v) => v * 2).reduce((a, b) => a + b, 0);
-    sink += sum;
+    _sink += sum;
   };
 }
 
@@ -459,7 +459,7 @@ function jsonFrame(): FrameFunction {
   return () => {
     const text = JSON.stringify(config);
     const parsed = JSON.parse(text) as Config;
-    sink += parsed.name.length + text.length + parsed.tracks.length;
+    _sink += parsed.name.length + text.length + parsed.tracks.length;
   };
 }
 
@@ -478,7 +478,7 @@ function errorsFrame(): FrameFunction {
         sum += (e as Error).stack!.length;
       }
     }
-    sink += sum;
+    _sink += sum;
   };
 }
 
@@ -504,7 +504,7 @@ function collectionsFrame(): FrameFunction {
     for (let i = 0; i < 32_000; i++) {
       if (set.has(i % 30_000)) sum += 1;
     }
-    sink += sum;
+    _sink += sum;
   };
 }
 
@@ -541,7 +541,7 @@ function regexFrame(): FrameFunction {
     for (let i = 0; i < 4_000; i++) {
       sum += texts[i % texts.length]!.replace(/--/g, '—').length;
     }
-    sink += sum;
+    _sink += sum;
   };
 }
 
@@ -582,7 +582,7 @@ function classesFrame(): FrameFunction {
       if (p instanceof Point) sum += p.x;
     }
     sum += Point.origin().magnitude;
-    sink += sum;
+    _sink += sum;
   };
 }
 
@@ -606,7 +606,7 @@ function generatorsFrame(): FrameFunction {
     for (let i = 0; i < 18; i++) {
       for (const value of pipeline(chunk)) sum += value;
     }
-    sink += sum;
+    _sink += sum;
   };
 }
 
@@ -629,7 +629,7 @@ function keysFrame(): FrameFunction {
         if (key.length > 3) sum += 1;
       }
     }
-    sink += sum;
+    _sink += sum;
   };
 }
 
