@@ -2050,7 +2050,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::ui
         const float extent = vertical ? content.height : content.width;
         const Rect clientBox = node.contentBox();
         const float client = vertical ? clientBox.height : clientBox.width;
-        if (! (vertical ? node.nodeStyle.scrollsY() : node.nodeStyle.scrollsX()) || extent <= client + 0.5f
+        if (! (vertical ? node.nodeStyle.scrollsY() : node.nodeStyle.scrollsX()) || ! overflows(extent, client)
             || room <= 0)
             return {};
         const float length = std::min(room, std::max(scrollbar::minLength, room * client / extent));

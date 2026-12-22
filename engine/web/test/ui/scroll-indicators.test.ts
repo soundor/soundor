@@ -16,7 +16,7 @@ const BOX = {
   borderTop: 0,
 };
 
-function setup(scale = 1, box = BOX) {
+function setup(scale = 1, box = BOX, pixelScale = () => 1) {
   const element = document.createElement('div');
   document.body.append(element);
   Object.defineProperties(element, {
@@ -34,7 +34,12 @@ function setup(scale = 1, box = BOX) {
       width: 100 * scale,
       height: 100 * scale,
     }) as DOMRect;
-  const indicators = new ScrollIndicators(element);
+  const indicators = new ScrollIndicators(
+    element,
+    undefined,
+    undefined,
+    pixelScale,
+  );
   indicators.place(box);
   const [vertical, horizontal] = element.querySelectorAll<HTMLElement>(
     '.sd-scroll-indicator',
@@ -222,6 +227,26 @@ describe('scroll indicators', () => {
     expect(element.scrollLeft).toBe(190);
     pointer(horizontalTrack, 'pointermove', 10 + 70, 20 + 95);
     expect(element.scrollLeft).toBe(230);
+  });
+
+  it("shows no bar for a device pixel over, at the view's scale", () => {
+    let scale = 1;
+    const { indicators, vertical } = setup(1, BOX, () => scale);
+    const shows = (contentHeight: number, at: number) => {
+      scale = at;
+      indicators.place({ ...BOX, contentHeight });
+      return vertical.style.display !== 'none';
+    };
+    // Rounding's: one device pixel, whatever float error adds.
+    for (const at of [0.75, 1, 1.25, 1.33, 1.5, 2, 3]) {
+      expect(shows(100 + 1 / at + 1e-4, at)).toBe(false);
+      expect(shows(100 + 2 / at, at)).toBe(true);
+    }
+    // Placed again when only the scale changed.
+    expect(shows(100.75, 1)).toBe(false);
+    scale = 2;
+    indicators.place();
+    expect(vertical.style.display).toBe('block');
   });
 
   it('counts the distance on screen under a transformed ancestor', () => {
