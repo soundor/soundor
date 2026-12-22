@@ -30,7 +30,8 @@
     "lucide-react": "catalog:",
     "mermaid": "catalog:",
     "react": "catalog:",
-    "react-dom": "catalog:"
+    "react-dom": "catalog:",
+    "shiki": "catalog:"
   },
   "devDependencies": {
     "@playwright/test": "catalog:",

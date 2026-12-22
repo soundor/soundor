@@ -23,7 +23,7 @@ import { docs, source } from '@/lib/source';
 
 export async function loadDocumentation(slugs: string[]) {
   const data = await serverLoader({ data: slugs });
-  await docs.getPage(data.path)?.preload();
+  await docs.client().getPage(data.path)?.preload();
   return data;
 }
 
@@ -79,8 +79,20 @@ function PageFooterWithLegal(props: ComponentProps<typeof PageFooter>) {
   );
 }
 
-function Content({ path, markdownUrl }: { path: string; markdownUrl: string }) {
-  const page = docs.getPage(path);
+function Content({
+  path,
+  title,
+  description,
+  markdownUrl,
+}: {
+  path: string;
+  title: string;
+  description: string;
+  markdownUrl: string;
+}) {
+  // The browser has only the compiled content of pages (fumadocs-mdx 16):
+  // the title and description come from the server, with the loader's data.
+  const page = docs.client().getPage(path);
   if (!page) throw new Error(`unknown page: ${path}`);
 
   const { toc } = use(page.load());
@@ -89,15 +101,15 @@ function Content({ path, markdownUrl }: { path: string; markdownUrl: string }) {
   return (
     <DocsPage toc={toc} slots={{ footer: PageFooterWithLegal }}>
       <DocsTitle>
-        {page.title.endsWith(' ⚠') ? (
+        {title.endsWith(' ⚠') ? (
           <>
-            {page.title.slice(0, -2)} <BreakingChangeIcon />
+            {title.slice(0, -2)} <BreakingChangeIcon />
           </>
         ) : (
-          page.title
+          title
         )}
       </DocsTitle>
-      <DocsDescription>{page.description}</DocsDescription>
+      <DocsDescription>{description}</DocsDescription>
       <div className="flex flex-row gap-2 items-center border-b -mt-4 pb-6">
         <MarkdownCopyButton markdownUrl={markdownUrl} />
         <ViewOptionsPopover
@@ -117,14 +129,20 @@ export function DocumentationPage({
 }: {
   data: Awaited<ReturnType<typeof loadDocumentation>>;
 }) {
-  const { path, pageTree, markdownUrl } = useFumadocsLoader(data);
+  const { path, title, description, pageTree, markdownUrl } =
+    useFumadocsLoader(data);
 
   return (
     // The sidebar's tab switcher already has Docs and Changelog; only the links
     // to the other Soundor sites are added to it.
     <DocsLayout {...baseOptions()} links={[...siteLinks]} tree={pageTree}>
       <Suspense>
-        <Content path={path} markdownUrl={markdownUrl} />
+        <Content
+          path={path}
+          title={title}
+          description={description}
+          markdownUrl={markdownUrl}
+        />
       </Suspense>
     </DocsLayout>
   );
