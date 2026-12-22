@@ -120,7 +120,8 @@ build's UI directory and log file.
   config's limits and asked of the host (`resizeView()`), and the run loop
   (the engine's Editor's 60 Hz frame and, on Linux, the input's
   descriptor). It gives the runtime `platform::systemHttpClient()` for
-  `fetch()` and `platform::systemUrlOpener()` for `openURL()`. The window per platform:
+  `fetch()`, `platform::systemUrlOpener()` for `openURL()` and
+  `platform::systemFileDialogs()` for `saveFile()`. The window per platform:
   - **Linux** (`X11EmbedWindowID`): an X11 child window on a connection of
     its own; CPU frames with `XPutImage`. Xlib is loaded with `dlopen`, as
     the engine does, and its headers stay in `X11.cpp`.

@@ -58,6 +58,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE
                          std::move(options.pluginVersion),
                          std::move(options.environment),
                          std::move(options.urlOpener),
+                         std::move(options.fileDialogs),
                          // The surface outlives the context.
                          [surface = uiSurface.get()] { return surface->consumeUserActivation(); },
                      });
@@ -162,6 +163,11 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE
         const bool handled = semantics->perform(request);
         jsRuntime->runPendingJobs();
         return handled;
+    }
+
+    void RuntimeHost::answerFileWindow(platform::FileDialogs::Choice answer)
+    {
+        web::answerFileWindow(*jsContext, std::move(answer));
     }
 
     double RuntimeHost::seconds() const

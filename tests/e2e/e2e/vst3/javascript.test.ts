@@ -1,8 +1,12 @@
 // The UI's JavaScript runtime: the language and the Web globals, checked
 // inside it (src/web-apis/checks.ts), then fetch() through the system's HTTP
-// client and soundor:storage, which outlive an instance.
+// client, soundor:storage, which outlives an instance, and the files the user
+// saves.
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { launchPlugin } from '@soundor/vitest-e2e';
 import { afterEach, expect, test } from 'vitest';
@@ -79,4 +83,31 @@ test('a value stored by one instance is there for the next', async () => {
   await expect(second.getByDebugId('storage.value')).toHaveText(
     `Stored: ${value}`,
   );
+});
+
+test('saveFile() writes where the user says, or tells they cancelled or it failed', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'soundor-e2e-'));
+  closers.push(() => rm(folder, { recursive: true }));
+  const plugin = await launchPlugin();
+  const save = plugin.getByRole('button', { name: 'Save file' });
+  const result = plugin.getByDebugId('save.result');
+
+  await plugin.answerFileWindow(join(folder, 'mine ✓.txt'));
+  await save.click();
+  await expect(result).toHaveText('Saved: mine ✓.txt');
+  expect(await readFile(join(folder, 'mine ✓.txt'), 'utf8')).toBe(
+    'Saved by soundor-e2e ✓',
+  );
+
+  await plugin.answerFileWindow(null);
+  await save.click();
+  await expect(result).toHaveText('Saved: cancelled');
+
+  await plugin.answerFileWindow({ error: 'no window today' });
+  await save.click();
+  await expect(result).toHaveText('Saved: OperationError');
+
+  await plugin.answerFileWindow(join(folder, 'missing', 'x.txt'));
+  await save.click();
+  await expect(result).toHaveText('Saved: NotFoundError');
 });

@@ -1,5 +1,5 @@
 // soundor:host (the host's state and this plugin's identity), soundor:storage
-// and soundor:fs (data private to the plugin).
+// and soundor:fs (data private to the plugin, and files the user chooses).
 
 declare module 'soundor:host' {
   /** The runtime and native binary's environment; browser detection is best effort. */
@@ -141,4 +141,27 @@ declare module 'soundor:fs' {
   ): Promise<void>;
   export function stat(path: string): Promise<FileStat | null>;
   export function exists(path: string): Promise<boolean>;
+
+  export interface SaveFileOptions {
+    /** The file name the window starts with; the user may change it. */
+    readonly name: string;
+    /** What the file is to hold: text as UTF-8, or bytes. */
+    readonly data: string | ArrayBuffer | ArrayBufferView;
+  }
+
+  /** A file the user saved. Where it is stays between them and the system. */
+  export interface SavedFile {
+    /** Its name, as the user left it. */
+    readonly name: string;
+  }
+
+  /**
+   * Asks the user where to save a file, in the system's window, and writes
+   * `data` there. Resolves to the file's name once it is written, or to null
+   * when the user cancelled. In a browser the file is downloaded instead,
+   * under the suggested name. Only in response to user input: it rejects
+   * with a NotAllowedError otherwise, and with an InvalidStateError while
+   * another file window is open.
+   */
+  export function saveFile(options: SaveFileOptions): Promise<SavedFile | null>;
 }

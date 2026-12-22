@@ -3,6 +3,7 @@ import { StyleSheet } from '@soundor/react';
 import { Panel } from '../ui/panel';
 import { ChecksStatus } from './checks-status';
 import { FetchForm } from './fetch-form';
+import { SaveForm } from './save-form';
 import { StorageForm } from './storage-form';
 
 export function WebApisPanel() {
@@ -11,6 +12,7 @@ export function WebApisPanel() {
       <ChecksStatus />
       <FetchForm />
       <StorageForm />
+      <SaveForm />
     </Panel>
   );
 }

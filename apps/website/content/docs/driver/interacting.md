@@ -106,6 +106,26 @@ take a `clickCount` (1 by default): which press of a series it is.
 `hitTest(x, y)` says what is at a point without sending input: the deepest
 node there and its ancestors.
 
+## File windows
+
+The system's file windows are not the plugin's, so no input reaches them.
+`answerFileWindow()` answers the next one the plugin asks for
+([`saveFile()`](/docs/api/fs#savefile)) in the user's place, and none shows.
+Call it before the input that opens the window:
+
+```ts
+await driver.answerFileWindow('/tmp/Warm.json'); // saves there
+await driver.getByRole('button', { name: 'Export' }).click();
+
+await driver.answerFileWindow(null); // the user cancels
+await driver.answerFileWindow({ error: 'no window' }); // the window fails
+```
+
+The plugin really writes the file. A relative path is resolved from the
+script's working directory. Several answers are used in order; a reload
+forgets those left. The plugin `launch()` and `launchPlugin()` give has the
+same method.
+
 ## The synthetic pointer
 
 ## Other clients
@@ -138,5 +158,5 @@ The engine compiles input automation with DevTools only, in Debug builds as
 made by `soundor dev` or `soundor build vst3 --debug`. Release builds exclude
 it. Clients sign in to the loopback session with its browser key, and the
 runtime receives commands through its authenticated bridge. Any client signed
-in to the session can send input. Targets advertise it as the `input`
+in to the session can send input, and say where a file the plugin saves goes. Targets advertise it as the `input`
 capability, separate from inspection.

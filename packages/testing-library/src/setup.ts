@@ -4,6 +4,8 @@ import {
   type EditorSize,
   type HostSnapshot,
   type RestoreReport,
+  type SavedTestFile,
+  type SaveFileAnswer,
   type SoundorDocument,
   type ViewSizeInit,
 } from '@soundor/test-runtime';
@@ -68,6 +70,23 @@ export const testHost = {
    */
   openedURLs(): readonly string[] {
     return [...getTestRuntime().openedURLs];
+  },
+  /**
+   * The files saveFile() (soundor:fs) saved, in order: the name the user
+   * gave each and its bytes. No window shows and nothing is written in
+   * tests.
+   */
+  savedFiles(): readonly SavedTestFile[] {
+    return [...getTestRuntime().savedFiles];
+  },
+  /**
+   * What the user does in the next save window: the name they save under,
+   * null when they cancel, or an Error saveFile() rejects with. A promise
+   * keeps the window open until it settles. Without an answer they save
+   * under the suggested name; several answers are used in order.
+   */
+  answerSaveFile(answer: SaveFileAnswer | Promise<SaveFileAnswer>): void {
+    getTestRuntime().answerSaveFile(answer);
   },
 };
 

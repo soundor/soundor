@@ -1,10 +1,11 @@
 ---
 title: soundor:fs
-description: Files in the plugin's private data directory.
+description: Files in the plugin's private data directory, and files the user saves.
 ---
 
 Asynchronous file access, confined to the plugin's own data directory:
-presets, user content, caches. The user's other files are never reachable.
+presets, user content, caches. Of the user's other files, a plugin only
+reaches one the user says: [`saveFile()`](#savefile) writes it.
 
 ```ts
 import { readText, writeText, readDir } from 'soundor:fs';
@@ -38,3 +39,56 @@ Every function returns a promise.
 - **Where:** natively, `files/` in the plugin's private data directory
   (`<user application data>/Soundor/<plugin.id>`); in the browser, a private
   file tree in IndexedDB.
+
+## saveFile
+
+```ts
+saveFile({ name, data }): Promise<{ name: string } | null>;
+```
+
+Asks the user where to save a file, in the system's window, and writes `data`
+there: an exported preset, a rendered wavetable, a report.
+
+```tsx
+import { saveFile } from 'soundor:fs';
+
+async function exportPreset() {
+  const file = await saveFile({
+    name: 'Warm.json',
+    data: JSON.stringify(preset),
+  });
+  if (file !== null) setStatus(`Saved ${file.name}`);
+}
+
+<Pressable onPress={exportPreset}>…</Pressable>;
+```
+
+- **`name`** is the file name the window starts with, extension included: a
+  name, not a path. The user may change it.
+- **`data`** is a string, written as UTF-8, an `ArrayBuffer` or a typed array,
+  as it is when you call.
+- **It resolves** once the file is written, to its name, or to `null` when the
+  user cancelled. The plugin never learns the file's folder.
+- **Only on user input:** call it in response to a press, a key or an
+  accessibility action, at most 5 seconds after. Otherwise it rejects with a
+  `NotAllowedError`, as [`openURL()`](/docs/api/host#openurl) does.
+- **One window at a time:** while one is open, another call rejects with an
+  `InvalidStateError`.
+- **Other errors:** a `TypeError` for wrong options, a `NotSupportedError`
+  where the system has no such window, and when the file cannot be written, the
+  errors of the functions above (`NotAllowedError`, `QuotaExceededError`).
+
+The UI and the audio go on while the window is open. Closing the plugin's
+editor closes it, as if the user cancelled.
+
+| Runtime | The window                                                                                                                                             |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| macOS   | `NSSavePanel`, a sheet on the host's window                                                                                                            |
+| Windows | The system's Save As dialog                                                                                                                            |
+| Linux   | The desktop's, through the XDG desktop portal; without a portal, `zenity`'s or `kdialog`'s. Without either, a `NotSupportedError`                      |
+| Web     | None: the browser downloads the file under `name`, to where it keeps downloads (or asks, if the user set it to). It resolves once the download started |
+
+In tests, [`testHost`](/docs/testing/test-host#saved-files) lists the files
+saved and answers the window, and in
+[end-to-end tests](/docs/driver/interacting#file-windows)
+`answerFileWindow()` does.

@@ -292,6 +292,11 @@ mkdir -p ~/.vst3 && ln -sfn "$PWD/.soundor/dist/vst3/Acme Reverb.vst3" ~/.vst3/
 - **Web pages.** [`openURL()`](/docs/api/host#openurl) and
   [`Link`](/docs/primitives/link) open the user's default browser, in
   response to a press or a key.
+- **Saving files.** [`saveFile()`](/docs/api/fs#savefile) shows the system's
+  own window: `NSSavePanel` on macOS, the Save As dialog on Windows, and on
+  Linux the desktop portal's (`org.freedesktop.portal.FileChooser`), else
+  `zenity`'s or `kdialog`'s. It belongs to the host's window, and the plugin
+  loads no toolkit for it.
 - **The editor.** A child of the host's view (an X11 window on Linux, an
   NSView on macOS, an HWND on Windows), in which the engine runs your UI:
   GPU composition where there is a GPU (through

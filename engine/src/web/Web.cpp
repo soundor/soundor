@@ -153,6 +153,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::web
     {
         for (auto& [id, token] : cancellations)
             token->cancel();
+        if (fileWindowOpen && services.fileDialogs != nullptr)
+            services.fileDialogs->dismiss();
         // What this runtime wrote is written when it is gone, as when it had
         // a worker of its own.
         if (fileWorker != nullptr)
@@ -295,6 +297,11 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::web
         auto bootstrap = context.importModule("soundor:internal/web");
         if (! bootstrap)
             throw std::runtime_error("the Soundor platform layer failed to start: " + bootstrap.error().toString());
+    }
+
+    void answerFileWindow(js::Context& context, platform::FileDialogs::Choice answer)
+    {
+        requireState(js::stateOf(context)).fileWindowAnswers.push_back(std::move(answer));
     }
 
     void tick(js::Context& context)

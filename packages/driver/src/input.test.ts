@@ -1,6 +1,6 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import {
   startDevToolsServer,
@@ -366,6 +366,20 @@ describe('low-level input', () => {
       connected.keyboard.type('cd'),
     ]);
     expect(plugin.typed).toBe('abcd');
+  });
+
+  it("answers file windows in the user's place", async () => {
+    const connected = await driver();
+    await connected.answerFileWindow('/tmp/preset.json');
+    await connected.answerFileWindow('preset.json');
+    await connected.answerFileWindow(null);
+    await connected.answerFileWindow({ error: 'the disk is full' });
+    expect(plugin.fileWindowAnswers).toEqual([
+      { paths: ['/tmp/preset.json'] },
+      { paths: [resolve('preset.json')] },
+      { paths: [] },
+      { error: 'the disk is full' },
+    ]);
   });
 
   it('parses shortcuts', () => {

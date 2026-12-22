@@ -130,6 +130,28 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::debug
             const auto first = static_cast<unsigned char>(key[0]);
             return first < 32 || first == 127 ? std::string() : key;
         }
+        // What the next file window is answered with: the files' absolute
+        // paths (none: cancelled), or why it failed.
+        platform::FileDialogs::Choice fileWindowAnswer(const Object& params)
+        {
+            if (field(params, "error"))
+                return platform::FileDialogs::Failure { text(params, "error") };
+            const auto* value = field(params, "paths");
+            const auto* list = value ? std::get_if<Array>(&value->data) : nullptr;
+            if (! list)
+                throw invalid("give paths or error");
+            platform::FileDialogs::Files files;
+            for (const auto& item : *list)
+            {
+                const auto* path = std::get_if<std::string>(&item.data);
+                if (! path)
+                    throw invalid("paths must be strings");
+                files.emplace_back(std::u8string(path->begin(), path->end()));
+                if (! files.back().is_absolute())
+                    throw invalid("paths must be absolute");
+            }
+            return files;
+        }
         struct Button
         {
             int index;
@@ -310,6 +332,11 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::debug
                     throw invalid("action is down, up or press");
             }
             return Object { { "handled", handled }, { "node", ref(currentGeneration, surface.focused()) } };
+        }
+        if (command.method == "Input.answerFileWindow")
+        {
+            host.answerFileWindow(fileWindowAnswer(params));
+            return nullptr;
         }
         if (command.method == "Input.focus")
         {

@@ -52,6 +52,7 @@ set(SOUNDOR_RUNTIME_SOURCES
   src/platform/Http.cpp
   src/platform/Resources.cpp
   src/platform/ModuleResources.cpp
+  src/platform/FileDialogs.cpp
   src/platform/UrlOpener.cpp
   src/platform/WorkerThread.cpp
   src/processor/RustController.cpp
@@ -82,6 +83,7 @@ if(APPLE)
   enable_language(OBJCXX)
   list(APPEND SOUNDOR_RUNTIME_SOURCES src/a11y/apple/AppleShared.mm src/platform/apple/RuntimeClass.mm
        src/platform/apple/UrlSessionHttpClient.mm src/platform/apple/Clipboard.mm
+       src/platform/apple/FileDialogs.mm
        src/platform/apple/OpenUrl.mm)
   if(IOS)
     list(APPEND SOUNDOR_RUNTIME_SOURCES src/a11y/apple/IosPlatform.mm)
@@ -92,6 +94,7 @@ endif()
 if(WIN32)
   list(APPEND SOUNDOR_RUNTIME_SOURCES src/a11y/windows/Uia.cpp src/input/windows/WindowsInput.cpp src/input/windows/Translation.cpp
        src/platform/windows/WinHttpClient.cpp src/platform/windows/Clipboard.cpp
+       src/platform/windows/FileDialogs.cpp
        src/platform/windows/OpenUrl.cpp)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -117,6 +120,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   endif()
   list(APPEND SOUNDOR_RUNTIME_SOURCES src/input/linux/Keys.cpp src/input/linux/Scroll.cpp src/input/linux/X11Input.cpp
        src/platform/linux/CurlHttpClient.cpp src/platform/linux/Clipboard.cpp
+       src/platform/linux/FileDialogs.cpp
        src/platform/linux/OpenUrl.cpp)
 endif()
 # The GPU: ANGLE's devices and contexts, the GPU compositor and where it

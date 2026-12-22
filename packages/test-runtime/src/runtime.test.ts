@@ -1373,3 +1373,70 @@ describe('openURL', () => {
     runtime.dispose();
   });
 });
+
+describe('saveFile', () => {
+  const text = (data: Uint8Array) => new TextDecoder().decode(data);
+
+  it('records files saved in response to input, as the runtimes check them', async () => {
+    const runtime = createTestRuntime();
+    const file = { name: 'Warm.json', data: '{}' };
+    await expect(runtime.saveFile(file)).rejects.toMatchObject({
+      name: 'NotAllowedError',
+    });
+    runtime.pressKey('Enter');
+    for (const [options, message] of [
+      [null, 'expected { name, data }'],
+      [{ name: '', data: '' }, 'name must be a non-empty string'],
+      [{ name: 'a/b', data: '' }, 'name is a file name, not a path'],
+      [{ name: 'a' }, 'data must be a string, an ArrayBuffer or a typed array'],
+    ] as const)
+      await expect(runtime.saveFile(options)).rejects.toThrow(
+        new TypeError(`saveFile(): ${message}`),
+      );
+    // A mistake leaves the activation; a window consumes it.
+    await expect(runtime.saveFile(file)).resolves.toEqual({
+      name: 'Warm.json',
+    });
+    await expect(runtime.saveFile(file)).rejects.toMatchObject({
+      name: 'NotAllowedError',
+    });
+    expect(
+      runtime.savedFiles.map(({ name, data }) => [name, text(data)]),
+    ).toEqual([['Warm.json', '{}']]);
+    runtime.dispose();
+  });
+
+  it('does what the test says the user does', async () => {
+    const runtime = createTestRuntime();
+    const bytes = new Uint8Array([65, 66]);
+    const save = () => {
+      runtime.pressKey('Enter');
+      return runtime.saveFile({ name: 'a', data: bytes });
+    };
+    runtime.answerSaveFile('b');
+    runtime.answerSaveFile(null);
+    runtime.answerSaveFile(new DOMException('full', 'QuotaExceededError'));
+    await expect(save()).resolves.toEqual({ name: 'b' });
+    await expect(save()).resolves.toBeNull();
+    await expect(save()).rejects.toMatchObject({ name: 'QuotaExceededError' });
+
+    let resolve: (name: string) => void = () => {};
+    runtime.answerSaveFile(
+      new Promise<string>((settle) => {
+        resolve = settle;
+      }),
+    );
+    const open = save();
+    await expect(save()).rejects.toMatchObject({ name: 'InvalidStateError' });
+    bytes.fill(0);
+    resolve('c');
+    await expect(open).resolves.toEqual({ name: 'c' });
+    expect(
+      runtime.savedFiles.map(({ name, data }) => [name, text(data)]),
+    ).toEqual([
+      ['b', 'AB'],
+      ['c', 'AB'],
+    ]);
+    runtime.dispose();
+  });
+});

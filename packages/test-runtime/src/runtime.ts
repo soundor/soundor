@@ -19,6 +19,11 @@ import {
 import { version as runtimeVersion } from '../package.json';
 import { TestAnimation } from './animation';
 import { VirtualClock } from './clock';
+import {
+  saveFileOptions,
+  type SavedTestFile,
+  type SaveFileAnswer,
+} from './file-windows';
 import { Listeners } from './listeners';
 import { TestNode, TestEvent } from './node';
 import { createParameterStore, setParameterAsHost } from './parameters';
@@ -149,10 +154,17 @@ export class TestRuntime {
   /** The size the simulated host is about to give, if any. */
   private pendingEditorSize: { width: number; height: number } | null = null;
   private clipboardText = '';
-  /** When input last activated the view, in virtual time (openURL()). */
+  /** When input last activated the view, in virtual time (openURL(), saveFile()). */
   private activatedAt: number | null = null;
   /** The URLs openURL() opened, in order. */
   readonly openedURLs: string[] = [];
+  /** The files saveFile() saved, in order. */
+  readonly savedFiles: SavedTestFile[] = [];
+  private readonly saveFileAnswers: (
+    | SaveFileAnswer
+    | Promise<SaveFileAnswer>
+  )[] = [];
+  private fileWindowOpen = false;
   private cleanups = new Set<() => void>();
   private committed = new WeakMap<TestNode, string>();
   readonly pointer = createPointerState();
@@ -1461,19 +1473,58 @@ export class TestRuntime {
     try {
       this.assertActive();
       const href = openableURL(url);
-      const active =
-        this.activatedAt !== null &&
-        this.clock.now - this.activatedAt <= USER_ACTIVATION_MILLISECONDS;
-      this.activatedAt = null;
-      if (!active)
-        throw new DOMException(
-          'openURL(): only in response to user input (a press, a key or an accessibility action)',
-          'NotAllowedError',
-        );
+      this.consumeActivation('openURL');
       this.openedURLs.push(href);
       return Promise.resolve();
     } catch (error) {
       return Promise.reject(error as Error);
+    }
+  }
+  /** Throws unless input just activated the view, and uses that up. */
+  private consumeActivation(call: string): void {
+    const active =
+      this.activatedAt !== null &&
+      this.clock.now - this.activatedAt <= USER_ACTIVATION_MILLISECONDS;
+    this.activatedAt = null;
+    if (!active)
+      throw new DOMException(
+        `${call}(): only in response to user input (a press, a key or an accessibility action)`,
+        'NotAllowedError',
+      );
+  }
+  /** What the next save windows are answered with, in order. */
+  answerSaveFile(answer: SaveFileAnswer | Promise<SaveFileAnswer>): void {
+    this.assertActive();
+    // Handled when saveFile() takes it: until then, a rejection is nobody's.
+    if (answer instanceof Promise) answer.catch(() => {});
+    this.saveFileAnswers.push(answer);
+  }
+  /**
+   * soundor:fs's saveFile(): checks its options and the user activation as
+   * the runtimes do, and records the file instead of writing it. The user
+   * saves under the suggested name, unless answerSaveFile() says otherwise.
+   */
+  async saveFile(options: unknown): Promise<{ name: string } | null> {
+    this.assertActive();
+    const { name, data } = saveFileOptions(options);
+    if (this.fileWindowOpen)
+      throw new DOMException(
+        'saveFile(): a file window is already open',
+        'InvalidStateError',
+      );
+    this.consumeActivation('saveFile');
+    this.fileWindowOpen = true;
+    try {
+      const answer =
+        this.saveFileAnswers.length > 0
+          ? await this.saveFileAnswers.shift()!
+          : name;
+      if (answer === null) return null;
+      if (answer instanceof Error) throw answer;
+      this.savedFiles.push({ name: answer, data });
+      return { name: answer };
+    } finally {
+      this.fileWindowOpen = false;
     }
   }
   readonly clipboard = {
@@ -1524,6 +1575,8 @@ export class TestRuntime {
     this.keys.clear();
     this.activatedAt = null;
     this.openedURLs.length = 0;
+    this.savedFiles.length = 0;
+    this.saveFileAnswers.length = 0;
     this.disposed = true;
   }
 }
@@ -1531,7 +1584,7 @@ export function createTestRuntime(options: RuntimeOptions = {}) {
   return new TestRuntime(options);
 }
 
-/** How long input lets openURL() open a page, as browsers' transient activation. */
+/** How long input lets openURL() open a page and saveFile() a window, as browsers' transient activation. */
 const USER_ACTIVATION_MILLISECONDS = 5000;
 
 /** `url` as an absolute URL openURL() may open, or a TypeError. */

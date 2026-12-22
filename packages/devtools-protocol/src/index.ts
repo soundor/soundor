@@ -155,6 +155,12 @@ export const methodParams = {
   }),
   'Input.typeText': z.strictObject({ text: z.string().min(1).max(1024) }),
   'Input.focus': z.strictObject({ node: nodeRefSchema }),
+  // Answers the next file window the UI asks for, in the user's place: the
+  // files' absolute paths (none: cancelled), or why it failed.
+  'Input.answerFileWindow': z.union([
+    z.strictObject({ paths: z.array(z.string().min(1).max(4096)).max(256) }),
+    z.strictObject({ error: z.string().min(1).max(1024) }),
+  ]),
   // The whole view, or the part a node covers.
   'Capture.screenshot': z.strictObject({ node: nodeRefSchema.optional() }),
   'Animation.getActive': z.strictObject({ node: nodeRefSchema.optional() }),
@@ -402,6 +408,7 @@ export interface MethodResults {
   'Input.dispatchKey': InputResult;
   'Input.typeText': InputResult;
   'Input.focus': null;
+  'Input.answerFileWindow': null;
   'Capture.screenshot': Screenshot;
   'Animation.getActive': DebugAnimation[];
   'Diagnostics.getMetrics': DebugMetrics;
@@ -466,6 +473,7 @@ export const methodResults = {
   'Input.dispatchKey': inputResultSchema,
   'Input.typeText': inputResultSchema,
   'Input.focus': z.null(),
+  'Input.answerFileWindow': z.null(),
   'Capture.screenshot': screenshotSchema,
   'Animation.getActive': z.array(animationSchema).max(256),
   'Diagnostics.getMetrics': metricsSchema,

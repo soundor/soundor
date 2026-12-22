@@ -1,5 +1,7 @@
 // The plugin in the web runtime: the engine's WebAssembly core lays it out
 // and its DOM adapter shows it, with the browser's drawing, input and ARIA.
+import { readFile } from 'node:fs/promises';
+
 import { expect, test } from '@playwright/test';
 
 import { coverage, decodePng } from '../support/pixels';
@@ -78,6 +80,20 @@ test('the Rust controller answers, and the processor streams what it plays', asy
   );
   await expect(byDebugId(page, 'native.scope')).toHaveText(
     /^Scope 64 samples, first -?[01]\.\d{3}$/,
+  );
+});
+
+test('saveFile() downloads the file', async ({ page }) => {
+  await openPlugin(page);
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save file', exact: true }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe('soundor-e2e.txt');
+  expect(await readFile(await download.path(), 'utf8')).toBe(
+    'Saved by soundor-e2e ✓',
+  );
+  await expect(byDebugId(page, 'save.result')).toHaveText(
+    'Saved: soundor-e2e.txt',
   );
 });
 

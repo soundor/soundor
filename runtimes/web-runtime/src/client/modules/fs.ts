@@ -1,5 +1,6 @@
 // `soundor:fs` in the browser: a private file tree in IndexedDB, confined to
-// this plugin's id. The user's own files are never reachable.
+// this plugin's id. Of the user's own files it only reaches those they choose:
+// saveFile() downloads one.
 
 import { hostContext } from '../context';
 import { createFileSystem } from '../fs';
@@ -18,5 +19,7 @@ export const {
   stat,
   exists,
 } = createFileSystem(() => pluginDatabase(plugin.id));
+
+export { saveFile } from '../save-file';
 
 export type { DirectoryEntry, FileStat } from '../fs';

@@ -198,6 +198,16 @@ export class Vst3Plugin {
     return this.#driver.screenshot(options);
   }
 
+  /**
+   * Answers the current editor's next file window without showing one (see
+   * `Driver.answerFileWindow()`).
+   */
+  answerFileWindow(
+    ...args: Parameters<Driver['answerFileWindow']>
+  ): Promise<void> {
+    return this.#driver.answerFileWindow(...args);
+  }
+
   /** A parameter by its title: `plugin.parameter('Gain').set(0.25)`. */
   parameter(title: string): HostParameter {
     return this.host.parameter(title);
