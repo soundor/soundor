@@ -4,7 +4,8 @@ description: Text, in one run with nested Text for inline styles.
 ---
 
 `Text` shows text. Strings, numbers and nested `<Text>` inside it become one
-run of text, each part with its own style; `numberOfLines` cuts it short.
+run of text, each part with its own style; `numberOfLines` cuts it short, with
+an ellipsis if `ellipsizeMode` is `'tail'`.
 
 <Snippet name="text" height={220} />
 
@@ -16,6 +17,25 @@ run of text, each part with its own style; `numberOfLines` cuts it short.
   inherits its parent's and overrides some.
 - **To assistive technology** a `Text` is read as its text, nested ones
   included, once. Accessibility props of a nested `<Text>` have no effect.
+
+## Cutting text short
+
+`numberOfLines` shows at most that many lines. Nothing says the text goes on
+unless `ellipsizeMode="tail"` ends it with "…", for names of any length:
+
+```tsx
+<Text numberOfLines={1} ellipsizeMode="tail" style={{ flex: 1 }}>
+  {preset.name}
+</Text>
+```
+
+- **Where it is cut:** the last line allowed takes as many characters as fit
+  with the ellipsis, not only whole words. A word too wide for an earlier line
+  is cut the same way. Both runtimes cut with the same code, at the width the
+  text is drawn.
+- **The room it has** is its box's width: give it one (`flex: 1` in a row, a
+  `width` or `maxWidth`), or it is as wide as its text.
+- **The text stays whole** to assistive technology and in the node's `text`.
 
 ## Fonts
 

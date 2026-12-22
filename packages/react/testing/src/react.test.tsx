@@ -91,6 +91,21 @@ describe('rendering', () => {
     expect(screen.getByRole('text', { name: 'Hello, world! 3' })).toBeDefined();
   });
 
+  it('passes how a cut text shows it, over the style', async () => {
+    await show(
+      <Text
+        numberOfLines={1}
+        ellipsizeMode="tail"
+        style={{ ellipsizeMode: 'clip' }}
+      >
+        Cathedral
+      </Text>,
+    );
+    expect(print()).toBe(
+      'view[text{ellipsizeMode:tail,numberOfLines:1}"Cathedral"]',
+    );
+  });
+
   it('applies updates, reorders by key and removes', async () => {
     const List = ({ items }: { items: string[] }) => (
       <View>

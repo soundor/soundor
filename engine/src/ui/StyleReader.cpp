@@ -276,6 +276,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::ui
                 assign(out.color, color("color"));
                 static constexpr std::array<std::string_view, 2> fontStyles { "normal", "italic" };
                 static constexpr std::array<std::string_view, 4> textAligns { "auto", "left", "center", "right" };
+                static constexpr std::array<std::string_view, 2> ellipsizeModes { "clip", "tail" };
 
                 if (const StyleValue family = source.get("fontFamily"); family.present())
                 {
@@ -304,6 +305,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::ui
                 assign(out.textAlign, choice<TextAlign>("textAlign", textAligns));
                 if (const auto lines = number("numberOfLines"))
                     out.numberOfLines = std::max(0, static_cast<int>(*lines));
+                assign(out.ellipsizeMode, choice<EllipsizeMode>("ellipsizeMode", ellipsizeModes));
             }
 
             StyleSource& source;

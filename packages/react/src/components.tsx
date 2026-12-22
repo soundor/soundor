@@ -183,6 +183,12 @@ export interface TextProps extends EventProps, AccessibilityProps, DebugProps {
   style?: StyleProp;
   /** At most this many lines. */
   numberOfLines?: number;
+  /**
+   * How a text that does not fit its `numberOfLines` shows it is cut:
+   * `'tail'` ends the cut line with "…", `'clip'` (the default) shows
+   * nothing. Without `numberOfLines` it does nothing.
+   */
+  ellipsizeMode?: 'clip' | 'tail';
   /** The text's `soundor:ui` node. */
   ref?: Ref<UiNode>;
   /** Strings, numbers and nested <Text>, shown as one run of text. */

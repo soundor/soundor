@@ -1246,15 +1246,24 @@ export class UiNode extends TreeEventTarget {
 
   /** @internal The engine laid its text out anew. */
   static textLaidOut(node: UiNode, lines: TextLines): void {
+    const wasCut = UiNode.isCut(node);
     node.#lines = lines;
-    if (node.#type === 'text') node.#placeText();
-    else if (node.#type === 'input') {
+    if (node.#type === 'text') {
+      node.#placeText();
+      // What is read of it depends on whether its element shows all of it.
+      if (UiNode.isCut(node) !== wasCut) node.#view.semanticsChanged();
+    } else if (node.#type === 'input') {
       const shift = node.#inputShift();
       if (shift !== node.#shift) {
         node.#shift = shift;
         node.#place();
       }
     }
+  }
+
+  /** @internal Whether an ellipsis stands for some of its text. */
+  static isCut(node: UiNode): boolean {
+    return node.#lines?.lines.some((line) => line.ellipsis) ?? false;
   }
 
   /** @internal How far a scroll view's content reaches changed. */
@@ -1303,6 +1312,7 @@ export class UiNode extends TreeEventTarget {
       const line = lines.lines[i]!;
       if (i > 0) shown += '\n';
       shown += this.#text.slice(line.start, line.end);
+      if (line.ellipsis) shown += '…';
     }
     const lineElement = this.#textLines!;
     if (lineElement.textContent !== shown) lineElement.textContent = shown;

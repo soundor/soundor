@@ -303,6 +303,22 @@ TEST_SUITE("ui::Renderer")
         CHECK(isClear(f.at(50, 10)));
     }
 
+    TEST_CASE("a cut text is drawn with its ellipsis, inside its box")
+    {
+        RenderFixture f(200, 40);
+        f.run(std::string(fontImports) + R"(
+            registerFont('Brand', 'box-regular.ttf').then(() => { globalThis.loaded = true; });
+            root.appendChild(createText('ABABABAB', { fontFamily: 'Brand', fontSize: 20, color: '#000', width: 100,
+                                                      numberOfLines: 1, ellipsizeMode: 'tail' }));
+        )");
+        CHECK(f.tickUntil("globalThis.loaded === true"));
+        f.render();
+        // Four boxes of 20, then the ellipsis (at most an em wide).
+        CHECK(isDark(f.at(70, 10)));
+        CHECK(f.countWhere(81, 0, 100, 24, [](const Pixel& pixel) { return ! isClear(pixel); }) > 0);
+        CHECK(f.countWhere(101, 0, 200, 40, isDark) == 0);
+    }
+
     TEST_CASE("a registered family picks the face closest to the weight, as CSS does")
     {
         RenderFixture f;

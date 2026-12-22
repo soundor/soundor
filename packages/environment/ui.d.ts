@@ -315,6 +315,11 @@ declare module 'soundor:ui' {
     textAlign?: 'auto' | 'left' | 'center' | 'right';
     /** Text nodes: at most this many lines (0: no limit). */
     numberOfLines?: number;
+    /**
+     * Text nodes: how a text cut to its `numberOfLines` shows it. 'tail' ends
+     * the cut line with "…"; 'clip' (the default) shows nothing.
+     */
+    ellipsizeMode?: 'clip' | 'tail';
     /** The text's color: any CSS color. */
     color?: Color;
 

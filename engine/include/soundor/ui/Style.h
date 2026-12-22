@@ -216,6 +216,14 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::ui
         friend bool operator==(const BoxShadow&, const BoxShadow&) = default;
     };
 
+    // What shows that a text is cut to its numberOfLines: nothing, or an
+    // ellipsis at the end of the line cut.
+    enum class EllipsizeMode : std::uint8_t
+    {
+        Clip,
+        Tail,
+    };
+
     struct TextStyle
     {
         Color color = black;
@@ -229,6 +237,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::ui
         TextAlign textAlign = TextAlign::Auto;
         // 0: unlimited.
         int numberOfLines = 0;
+        // Only with numberOfLines.
+        EllipsizeMode ellipsizeMode = EllipsizeMode::Clip;
 
         friend bool operator==(const TextStyle&, const TextStyle&) = default;
     };

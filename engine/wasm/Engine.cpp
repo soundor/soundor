@@ -586,6 +586,9 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::wasm
                 const std::uint32_t handle = reader.word();
                 const std::string_view text = reader.text();
                 ui.setText(node(handle), std::string(text));
+                // Its lines are told again even if cut at the same offsets:
+                // what they show is another text.
+                reported[handle].textWords.clear();
                 return;
             }
             case Command::Placeholder:
@@ -727,7 +730,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::wasm
                 else if (style.textAlign == ui::TextAlign::Right)
                     x += content.width - line.width;
                 words.insert(words.end(), { utf16Index(node.text(), line.begin), utf16Index(node.text(), line.end),
-                                            bits(x), bits(content.y + line.top), bits(line.width), bits(line.height) });
+                                            bits(x), bits(content.y + line.top), bits(line.width), bits(line.height),
+                                            line.ellipsis ? 1U : 0U });
             }
             if (last.textWords != words)
             {

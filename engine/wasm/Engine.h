@@ -70,7 +70,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::wasm
     // web/src/protocol.ts's PROTOCOL_VERSION must equal: a change either side
     // must make in step increments both (the module reports it,
     // soundor_engine_protocol(), and a prebuilt's metadata records it).
-    inline constexpr std::uint32_t protocolVersion = 1;
+    inline constexpr std::uint32_t protocolVersion = 2;
 
     // The handles of the surface's roots: the content, and the overlay layer.
     inline constexpr std::uint32_t rootHandle = 1;

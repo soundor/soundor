@@ -273,8 +273,10 @@ function styleOf(instance: NodeInstance, props: Props): Style {
       if (style[side] === undefined && props[side] !== undefined)
         style[side] = props[side];
   }
-  if (instance.type === HostTypes.Text && props['numberOfLines'] !== undefined)
-    style['numberOfLines'] = props['numberOfLines'];
+  if (instance.type === HostTypes.Text) {
+    for (const name of ['numberOfLines', 'ellipsizeMode'])
+      if (props[name] !== undefined) style[name] = props[name];
+  }
   if (instance.hidden) style['display'] = 'none';
   return style as Style;
 }
