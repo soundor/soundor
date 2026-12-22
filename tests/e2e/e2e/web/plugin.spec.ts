@@ -97,6 +97,32 @@ test('saveFile() downloads the file', async ({ page }) => {
   );
 });
 
+test('openFiles() reads the files picked, of its types only', async ({
+  page,
+}) => {
+  await openPlugin(page);
+  const pick = async (...names: string[]) => {
+    const choosing = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Open files', exact: true }).click();
+    const chooser = await choosing;
+    expect(chooser.isMultiple()).toBe(true);
+    await chooser.setFiles(
+      names.map((name) => ({
+        name,
+        mimeType: 'text/plain',
+        buffer: Buffer.from('é'),
+      })),
+    );
+  };
+  const result = byDebugId(page, 'open.result');
+  await pick('one.e2e.txt', 'TWO.E2E.TXT');
+  await expect(result).toHaveText(
+    'Opened: one.e2e.txt (2): é, TWO.E2E.TXT (2): é',
+  );
+  await pick('one.e2e.txt', 'other.txt');
+  await expect(result).toHaveText('Opened: TypeError');
+});
+
 test('saves a user preset, which the next page lists and loads', async ({
   page,
 }) => {

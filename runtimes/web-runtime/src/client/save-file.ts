@@ -5,6 +5,8 @@
  * the VST3 runtime's.
  */
 
+import { fileWindowOpen } from './open-files';
+
 /** How long a download's Blob is kept: browsers read it after the click. */
 const KEPT_MILLISECONDS = 60_000;
 
@@ -37,6 +39,11 @@ export async function saveFile(options: {
   readonly data: string | ArrayBuffer | ArrayBufferView;
 }): Promise<{ readonly name: string } | null> {
   const { name, data } = checked(options);
+  if (fileWindowOpen())
+    throw new DOMException(
+      'saveFile(): a file window is already open',
+      'InvalidStateError',
+    );
   if (
     navigator.userActivation !== undefined &&
     !navigator.userActivation.isActive

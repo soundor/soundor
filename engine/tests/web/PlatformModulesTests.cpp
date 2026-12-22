@@ -3,6 +3,8 @@
 #include <soundor/platform/ModuleResources.h>
 
 #include <atomic>
+#include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -75,6 +77,14 @@ namespace
         void save(std::string name, Completion complete) override
         {
             names.push_back(std::move(name));
+            pending = std::move(complete);
+        }
+        void open(std::vector<std::string> types, bool multiple, Completion complete) override
+        {
+            std::string asked = multiple ? "several" : "one";
+            for (const std::string& type : types)
+                asked += " " + type;
+            names.push_back(asked);
             pending = std::move(complete);
         }
         void dismiss() override
@@ -254,6 +264,154 @@ TEST_SUITE("saveFile")
         CHECK(readFile(folder.path / "x.txt") == "answered");
         startSaving(f, "{ name: 'x', data: '' }");
         CHECK(saved(f) == "null");
+    }
+}
+
+TEST_SUITE("openFiles")
+{
+    // Calls openFiles() after a press; `then` is what becomes of `files`.
+    void startOpening(WebFixture & f, const std::string& options, const std::string& then)
+    {
+        press(f);
+        f.run("import { openFiles, saveFile } from 'soundor:fs';\n"
+              "globalThis.saveFile = saveFile;"
+              "globalThis.done = false; (async function () { const files = await openFiles("
+              + options + "); globalThis.files = files; " + then
+              + " })().then((v) => { globalThis.result = String(v); }, (e) => { globalThis.result = e.name + ': ' "
+                "+ e.message; }).finally(() => { globalThis.done = true; });");
+    }
+
+    struct Opening
+    {
+        Opening()
+            : dialogs(std::make_shared<FakeDialogs>()),
+              f(
+                  [this]
+                  {
+                      auto options = withData({});
+                      options.fileDialogs = dialogs;
+                      return options;
+                  }())
+        {
+        }
+        [[nodiscard]] fs::path file(const std::string& name, const std::string& contents) const
+        {
+            std::ofstream(folder.path / name, std::ios::binary) << contents;
+            return folder.path / name;
+        }
+        std::string open(const std::string& options, platform::FileDialogs::Choice choice, const std::string& then)
+        {
+            startOpening(f, options, then);
+            dialogs->answer(std::move(choice));
+            return saved(f);
+        }
+
+        TempDir folder;
+        std::shared_ptr<FakeDialogs> dialogs;
+        WebFixture f;
+    };
+    using Files = platform::FileDialogs::Files;
+    constexpr const char* names = "return files && files.map((file) => file.name + ' ' + file.size).join();";
+
+    TEST_CASE("gives the names, sizes and contents of the files the user picked")
+    {
+        Opening t;
+        const Files files { t.file("One.preset.json", "h\xc3\xa9"), t.file("TWO.PRESET.JSON", "2") };
+        CHECK(t.open("{ types: ['.preset.json', '.wav'], multiple: true }", files,
+                     "return JSON.stringify(files) + Object.isFrozen(files) + await files[0].text() + '|'"
+                     "+ (await files[1].bytes()).join() + '|' + ((await files[1].bytes()) instanceof Uint8Array);")
+              == "[{\"name\":\"One.preset.json\",\"size\":3},{\"name\":\"TWO.PRESET.JSON\",\"size\":1}]true"
+                 "h\xc3\xa9|50|true");
+        CHECK(t.open("{ types: ['.wav'] }", Files {}, names) == "null");
+        CHECK(t.dialogs->names == std::vector<std::string> { "several .preset.json .wav", "one .wav" });
+        // They stay readable after another window.
+        CHECK(t.open("{ types: ['.JSON'] }", Files { files[0] }, "return await files[0].text();") == "h\xc3\xa9");
+        CHECK(t.open("{ types: ['.x'] }", Files { t.file("empty.x", "") },
+                     "return (await files[0].bytes()).length + await files[0].text();")
+              == "0");
+    }
+
+    TEST_CASE("refuses files of other types, and gives none of them")
+    {
+        Opening t;
+        const Files files { t.file("a.wav", "a"), t.file("b.json", "b") };
+        CHECK(t.open("{ types: ['.wav', '.preset.json'], multiple: true }", files, names)
+              == "TypeError: openFiles(): 'b.json' is none of .wav, .preset.json");
+        CHECK(t.open("{ types: ['.wav'] }", Files { files[0], files[0] }, names)
+              == "TypeError: openFiles(): only one file can be picked without multiple");
+        fs::create_directories(t.folder.path / "folder.wav");
+        CHECK(t.open("{ types: ['.wav'] }", Files { t.folder.path / "folder.wav" }, names)
+              == "NotReadableError: openFiles(): cannot read 'folder.wav': it is not a file");
+        CHECK(t.open("{ types: ['.wav'] }", platform::FileDialogs::Failure { "it broke" }, names)
+              == "OperationError: openFiles(): it broke");
+        // The window answered; nothing is left open.
+        CHECK(t.open("{ types: ['.wav'] }", Files { files[0] }, names) == "a.wav 1");
+    }
+
+    TEST_CASE("does not read a file that changed or went since it was picked, or is too large")
+    {
+        Opening t;
+        const auto path = t.file("a.wav", "before");
+        CHECK(t.open("{ types: ['.wav'] }", Files { path }, names) == "a.wav 6");
+        const auto read = [&t] { return await(t.f, "", "return await globalThis.files[0].text();").asString(); };
+        CHECK(read() == "before");
+        const auto time = fs::last_write_time(path);
+        std::ofstream(path) << "behind";
+        fs::last_write_time(path, time + std::chrono::seconds(2));
+        const std::string changed =
+            "rejected: NotReadableError: cannot read 'a.wav': it changed or went since it was picked";
+        CHECK(read() == changed);
+        fs::remove(path);
+        CHECK(read() == changed);
+
+        const auto large = t.file("large.wav", "");
+        std::error_code error;
+        fs::resize_file(large, (std::uintmax_t { 1 } << 30) + 1, error); // sparse
+        if (! error)
+            CHECK(t.open("{ types: ['.wav'] }", Files { large }, "return await files[0].bytes();")
+                  == "NotReadableError: cannot read 'large.wav': it is larger than 1 GiB");
+    }
+
+    TEST_CASE("checks its options, the user's input, and that no other window is open")
+    {
+        Opening t;
+        for (const auto& [options, problem] : std::vector<std::pair<std::string, std::string>> {
+                 { "undefined", "expected { types, multiple }" },
+                 { "{}", "types must name at least one extension" },
+                 { "{ types: [] }", "types must name at least one extension" },
+                 { "{ types: ['wav'] }", "types are extensions, as '.wav', not 'wav'" },
+                 { "{ types: ['.wav', '*.x'] }", "types are extensions, as '.wav', not '*.x'" },
+                 { "{ types: ['.'] }", "types are extensions, as '.wav', not '.'" },
+                 { "{ types: ['.a/b'] }", "types are extensions, as '.wav', not '.a/b'" },
+                 { "{ types: ['audio/wav'] }", "types are extensions, as '.wav', not 'audio/wav'" },
+                 { "{ types: [1] }", "types are extensions, as '.wav', not number" },
+             })
+        {
+            CAPTURE(options);
+            startOpening(t.f, options, names);
+            CHECK(saved(t.f) == "TypeError: openFiles(): " + problem);
+        }
+        CHECK(t.dialogs->names.empty());
+        startOpening(t.f, "{ types: ['.wav'] }", names);
+        press(t.f);
+        CHECK(await(t.f, "", "await saveFile({ name: 'y', data: '' });").asString()
+              == "rejected: InvalidStateError: saveFile(): a file window is already open");
+        CHECK(await(t.f, "import { openFiles } from 'soundor:fs';", "await openFiles({ types: ['.wav'] });").asString()
+              == "rejected: InvalidStateError: openFiles(): a file window is already open");
+        t.dialogs->answer(Files {});
+        t.f.host.tick();
+        startOpening(t.f, "{ types: ['.wav'] }", names);
+        t.dialogs->answer(Files {});
+        CHECK(saved(t.f) == "null");
+        CHECK(await(t.f, "import { openFiles } from 'soundor:fs';", "await openFiles({ types: ['.wav'] });").asString()
+              == "rejected: NotAllowedError: openFiles(): only in response to user input (a press, a key or an "
+                 "accessibility action)");
+        WebFixture none;
+        startOpening(none, "{ types: ['.wav'] }", names);
+        CHECK(saved(none) == "NotSupportedError: openFiles(): this runtime has no file windows");
+        none.host.answerFileWindow(Files { t.file("a.wav", "a") });
+        startOpening(none, "{ types: ['.wav'] }", names);
+        CHECK(saved(none) == "a.wav 1");
     }
 }
 

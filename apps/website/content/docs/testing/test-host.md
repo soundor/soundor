@@ -1,6 +1,6 @@
 ---
 title: 'testHost'
-description: 'Sets what the host reports in a test: its name, sample rate, transport; lists the pages it opened and the files it saved.'
+description: 'Sets what the host reports in a test: its name, sample rate, transport; lists the pages it opened and the files it saved, and picks files for it.'
 ---
 
 ```ts
@@ -8,6 +8,7 @@ testHost.set(state: Partial<HostSnapshot>): void;
 testHost.openedURLs(): readonly string[];
 testHost.savedFiles(): readonly { name: string; data: Uint8Array }[];
 testHost.answerSaveFile(answer: string | null | Error | Promise<…>): void;
+testHost.answerOpenFiles(answer: readonly TestFileInit[] | null | Error | Promise<…>): void;
 ```
 
 Merges `state` into the host's snapshot (`soundor:host`) and tells its
@@ -73,6 +74,23 @@ expect(testHost.savedFiles()).toEqual([]);
 
 testHost.answerSaveFile(new DOMException('Disk full', 'QuotaExceededError'));
 ```
+
+## Opened files
+
+`testHost.answerOpenFiles()` says what the user does in the next window
+[`openFiles()`](/docs/api/fs#openfiles) shows: the files they pick, `null`
+when they cancel, an error it rejects with, or a promise of one of these.
+Without an answer `openFiles()` rejects, saying so.
+
+```tsx
+testHost.answerOpenFiles([{ name: 'Warm.preset.json', data: '{"gain":0.5}' }]);
+await user.click(screen.getByRole('button', { name: 'Import' }));
+```
+
+A file is `{ name, data, size? }`. `data` is a string, an `ArrayBuffer` or a
+typed array, or an error that reading it rejects with, as when the file went.
+`size` stands for a large file without making one. The types and the number of
+files are checked as in the runtimes.
 
 ## Good to know
 

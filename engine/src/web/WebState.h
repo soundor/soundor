@@ -38,10 +38,10 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::web
         platform::HostEnvironment environment;
         // Backs soundor:host's openURL(); without it, openURL() rejects.
         std::shared_ptr<platform::UrlOpener> urlOpener;
-        // Backs soundor:fs's saveFile(); without it, saveFile() rejects.
+        // Backs soundor:fs's saveFile() and openFiles(); without it, they reject.
         std::shared_ptr<platform::FileDialogs> fileDialogs;
         // Consumes the view's user activation (ui::Surface's): whether input
-        // the user just gave allows openURL() and saveFile(). Without it, nothing does.
+        // the user just gave allows openURL(), saveFile() and openFiles(). Without it, nothing does.
         std::function<bool()> consumeUserActivation;
     };
 
@@ -100,6 +100,15 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::web
         std::optional<platform::HostSnapshot> lastHostSnapshot;
         // One file window shows at a time.
         bool fileWindowOpen = false;
+        // The files the user picked with openFiles(), as they were then: what
+        // its objects name by id, readable while this runtime lives.
+        struct OpenedFile
+        {
+            std::filesystem::path path;
+            std::uintmax_t size = 0;
+            std::filesystem::file_time_type modified;
+        };
+        std::unordered_map<std::uint64_t, OpenedFile> openedFiles;
         // What tests answer the next file windows with (RuntimeHost::answerFileWindow()).
         std::deque<platform::FileDialogs::Choice> fileWindowAnswers;
 

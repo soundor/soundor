@@ -1,11 +1,12 @@
 ---
 title: soundor:fs
-description: Files in the plugin's private data directory, and files the user saves.
+description: Files in the plugin's private data directory, and files the user saves or opens.
 ---
 
 Asynchronous file access, confined to the plugin's own data directory:
 presets, user content, caches. Of the user's other files, a plugin only
-reaches one the user says: [`saveFile()`](#savefile) writes it.
+reaches those the user chooses: [`saveFile()`](#savefile) writes one, and
+[`openFiles()`](#openfiles) reads some.
 
 ```ts
 import { readText, writeText, readDir } from 'soundor:fs';
@@ -88,7 +89,70 @@ editor closes it, as if the user cancelled.
 | Linux   | The desktop's, through the XDG desktop portal; without a portal, `zenity`'s or `kdialog`'s. Without either, a `NotSupportedError`                      |
 | Web     | None: the browser downloads the file under `name`, to where it keeps downloads (or asks, if the user set it to). It resolves once the download started |
 
-In tests, [`testHost`](/docs/testing/test-host#saved-files) lists the files
-saved and answers the window, and in
+## openFiles
+
+```ts
+openFiles({ types, multiple? }): Promise<readonly OpenedFile[] | null>;
+
+interface OpenedFile {
+  readonly name: string; // 'Warm.preset.json', never a path
+  readonly size: number; // in bytes
+  text(): Promise<string>;
+  bytes(): Promise<Uint8Array>;
+}
+```
+
+Asks the user which files to open, in the system's window: presets, samples,
+impulse responses, wavetables.
+
+```tsx
+import { openFiles } from 'soundor:fs';
+import { presets } from 'soundor:presets';
+
+async function importPresets() {
+  const files = await openFiles({ types: ['.preset.json'], multiple: true });
+  for (const file of files ?? []) await presets.import(await file.text());
+}
+
+<Pressable onPress={importPresets}>…</Pressable>;
+```
+
+- **`types`** are the extensions it takes, at least one: `['.wav', '.aiff']`.
+  Each is a dot and letters, digits, `_`, `-` or `+`, or several such parts
+  (`.preset.json`). They are enforced: the window shows such files, but some
+  windows let the user pick others, and then `openFiles()` rejects with a
+  `TypeError` and gives none. Case does not matter.
+- **`multiple`** lets the user pick more than one file.
+- **It resolves** to the files, or to `null` when the user cancelled.
+- **User input, one window at a time, and errors** are as for `saveFile()`: a
+  `NotAllowedError` without input, an `InvalidStateError` while either's window
+  is open.
+
+What a file's extension says is not what is in it: check its contents, as
+`presets.import()` does.
+
+### What a file gives
+
+- **Its name, size and contents, to read.** Not its folder, and nothing
+  beside it. It cannot be written.
+- **While the editor lives.** Nothing is remembered: to have a file again
+  later, copy it into the plugin's directory with `writeBytes()`.
+- **As it was picked.** When the file changed or went since, `text()` and
+  `bytes()` reject with a `NotReadableError`.
+- **Whole, in memory.** Check `size` first when a file can be large: `size` is
+  known without reading. A file larger than 1 GiB rejects with a
+  `NotReadableError`.
+
+| Runtime | The window                                   |
+| ------- | -------------------------------------------- |
+| macOS   | `NSOpenPanel`, a sheet on the host's window  |
+| Windows | The system's Open dialog                     |
+| Linux   | The desktop's, found as for `saveFile()`     |
+| Web     | The browser's, through `<input type="file">` |
+
+## In tests
+
+[`testHost`](/docs/testing/test-host#saved-files) lists the files saved and
+says what the user does in either window, and in
 [end-to-end tests](/docs/driver/interacting#file-windows)
 `answerFileWindow()` does.

@@ -113,6 +113,44 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::platform
             CoTaskMemFree(path);
             return true;
         }
+
+        constexpr const char* noAnswer = "the system did not say what was chosen";
+        constexpr const char* noFile = "what was chosen is not a file on this computer";
+
+        FileDialogs::Choice savedFile(IFileDialog& dialog)
+        {
+            ComPointer<IShellItem> item;
+            if (const HRESULT got = dialog.GetResult(&item.pointer); FAILED(got))
+                return failed(noAnswer, got);
+            FileDialogs::Files files;
+            if (! pathOf(*item.pointer, files))
+                return FileDialogs::Failure { noFile };
+            return files;
+        }
+
+        FileDialogs::Choice openedFiles(IFileDialog& dialog)
+        {
+            ComPointer<IFileOpenDialog> opening;
+            ComPointer<IShellItemArray> items;
+            DWORD count = 0;
+            HRESULT got = dialog.QueryInterface(IID_PPV_ARGS(&opening.pointer));
+            if (SUCCEEDED(got))
+                got = opening->GetResults(&items.pointer);
+            if (SUCCEEDED(got))
+                got = items->GetCount(&count);
+            if (FAILED(got))
+                return failed(noAnswer, got);
+            FileDialogs::Files files;
+            for (DWORD i = 0; i < count; ++i)
+            {
+                ComPointer<IShellItem> item;
+                if (got = items->GetItemAt(i, &item.pointer); FAILED(got))
+                    return failed(noAnswer, got);
+                if (! pathOf(*item.pointer, files))
+                    return FileDialogs::Failure { noFile };
+            }
+            return files;
+        }
     } // namespace
 
     void* parentWindow(void* editor) noexcept
@@ -123,15 +161,34 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::platform
     FileDialogs::Choice showFileWindow(const FileWindow& window, const CancellationToken& dismissed)
     {
         const ComApartment apartment;
-        ComPointer<IFileSaveDialog> dialog;
-        if (const HRESULT made = CoCreateInstance(__uuidof(FileSaveDialog), nullptr, CLSCTX_INPROC_SERVER,
-                                                  IID_PPV_ARGS(&dialog.pointer));
+        const bool saving = window.kind == FileWindow::Kind::Save;
+        ComPointer<IFileDialog> dialog;
+        if (const HRESULT made = CoCreateInstance(saving ? __uuidof(FileSaveDialog) : __uuidof(FileOpenDialog), nullptr,
+                                                  CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog.pointer));
             FAILED(made))
             return failed("the system could not make its file window", made);
         FILEOPENDIALOGOPTIONS options = 0;
         dialog->GetOptions(&options);
-        dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR | FOS_OVERWRITEPROMPT);
-        dialog->SetFileName(suggested(window.name).c_str());
+        options |= FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR;
+        if (saving)
+        {
+            options |= FOS_OVERWRITEPROMPT;
+            dialog->SetFileName(suggested(window.name).c_str());
+        }
+        else
+        {
+            options |= FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST;
+            if (window.multiple)
+                options |= FOS_ALLOWMULTISELECT;
+            // It copies them, and matches patterns ignoring case.
+            const std::wstring label = widen(typesLabel(window.types));
+            std::wstring patterns;
+            for (const std::string& type : window.types)
+                patterns += (patterns.empty() ? L"*" : L";*") + widen(type);
+            const COMDLG_FILTERSPEC filter { label.c_str(), patterns.c_str() };
+            dialog->SetFileTypes(1, &filter);
+        }
+        dialog->SetOptions(options);
 
         if (dismissed.isCancelled())
             return FileDialogs::Files {};
@@ -144,14 +201,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::platform
             return FileDialogs::Files {};
         if (FAILED(shown))
             return failed("the system could not show its file window", shown);
-
-        ComPointer<IShellItem> item;
-        FileDialogs::Files files;
-        if (const HRESULT got = dialog->GetResult(&item.pointer); FAILED(got))
-            return failed("the system did not say which file was chosen", got);
-        if (! pathOf(*item.pointer, files))
-            return FileDialogs::Failure { "what was chosen is not a file on this computer" };
-        return files;
+        return saving ? savedFile(*dialog.pointer) : openedFiles(*dialog.pointer);
     }
 
     void joinFileWindow(std::thread& thread)

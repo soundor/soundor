@@ -1440,3 +1440,65 @@ describe('saveFile', () => {
     runtime.dispose();
   });
 });
+
+describe('openFiles', () => {
+  it('gives the files the test says the user picks, as the runtimes check them', async () => {
+    const runtime = createTestRuntime();
+    const open = (options: unknown = { types: ['.preset.json', '.wav'] }) => {
+      runtime.pressKey('Enter');
+      return runtime.openFiles(options);
+    };
+    const unreadable = new DOMException('it changed', 'NotReadableError');
+    runtime.answerOpenFiles([
+      { name: 'One.PRESET.json', data: 'hé' },
+      { name: 'big.wav', data: new Uint8Array([1, 2]), size: 2 ** 31 },
+      { name: 'gone.wav', data: unreadable },
+    ]);
+    const files = (await open({
+      types: ['.preset.json', '.wav'],
+      multiple: true,
+    }))!;
+    expect(files.map(({ name, size }) => [name, size])).toEqual([
+      ['One.PRESET.json', 3],
+      ['big.wav', 2 ** 31],
+      ['gone.wav', 0],
+    ]);
+    expect(await files[0]!.text()).toBe('hé');
+    expect(await files[1]!.bytes()).toEqual(new Uint8Array([1, 2]));
+    await expect(files[2]!.text()).rejects.toBe(unreadable);
+
+    runtime.answerOpenFiles(null);
+    await expect(open()).resolves.toBeNull();
+    runtime.answerOpenFiles(new Error('no window'));
+    await expect(open()).rejects.toThrow('no window');
+    runtime.answerOpenFiles([{ name: 'x.json', data: '' }]);
+    await expect(open()).rejects.toThrow(
+      new TypeError("openFiles(): 'x.json' is none of .preset.json, .wav"),
+    );
+    const two = { name: 'a.wav', data: '' };
+    runtime.answerOpenFiles([two, two]);
+    await expect(open()).rejects.toThrow('without multiple');
+    await expect(open()).rejects.toThrow('call testHost.answerOpenFiles()');
+
+    for (const options of [null, {}, { types: [] }, { types: ['wav'] }])
+      await expect(open(options)).rejects.toBeInstanceOf(TypeError);
+    let resolve: (answer: null) => void = () => {};
+    runtime.answerOpenFiles(
+      new Promise<null>((settle) => {
+        resolve = settle;
+      }),
+    );
+    const opening = open();
+    runtime.pressKey('Enter');
+    await expect(
+      runtime.saveFile({ name: 'a', data: '' }),
+    ).rejects.toMatchObject({ name: 'InvalidStateError' });
+    resolve(null);
+    await opening;
+    runtime.advanceTime(5001);
+    await expect(runtime.openFiles({ types: ['.wav'] })).rejects.toMatchObject({
+      name: 'NotAllowedError',
+    });
+    runtime.dispose();
+  });
+});

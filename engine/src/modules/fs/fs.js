@@ -1,9 +1,14 @@
 // soundor:fs — asynchronous file access confined to the plugin's private data
 // directory. Paths are relative ('presets/warm.json'); there is no way to name
-// a file outside that directory. saveFile() writes one file elsewhere: where
-// the user says, in the system's window.
+// a file outside that directory. saveFile() and openFiles() write and
+// read elsewhere: the files the user chooses, in the system's window.
 
-import { fsOperation, saveFile as save } from 'soundor:internal/platform';
+import {
+  fsOperation,
+  openFiles as open,
+  readOpenedFile,
+  saveFile as save,
+} from 'soundor:internal/platform';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -98,4 +103,33 @@ export async function saveFile(options) {
       'saveFile(): data must be a string, an ArrayBuffer or a typed array',
     );
   return save(name, bytesOf(data));
+}
+
+/**
+ * Asks the user which files to open, in the system's window: { name, size,
+ * text(), bytes() } of each, or null when they cancelled.
+ */
+export async function openFiles(options) {
+  if (options === null || typeof options !== 'object')
+    throw new TypeError('openFiles(): expected { types, multiple }');
+  const { types, multiple } = options;
+  if (!Array.isArray(types) || types.length === 0)
+    throw new TypeError('openFiles(): types must name at least one extension');
+  for (const type of types)
+    if (typeof type !== 'string' || !/^(\.[\w+-]+)+$/.test(type))
+      throw new TypeError(
+        `openFiles(): types are extensions, as '.wav', not ${typeof type === 'string' ? `'${type}'` : typeof type}`,
+      );
+  const files = await open([...types], Boolean(multiple));
+  if (files === null) return null;
+  return Object.freeze(
+    files.map(({ id, name, size }) =>
+      Object.freeze({
+        name,
+        size,
+        bytes: () => readOpenedFile(id),
+        text: async () => decoder.decode(await readOpenedFile(id)),
+      }),
+    ),
+  );
 }

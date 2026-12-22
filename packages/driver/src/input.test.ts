@@ -371,12 +371,12 @@ describe('low-level input', () => {
   it("answers file windows in the user's place", async () => {
     const connected = await driver();
     await connected.answerFileWindow('/tmp/preset.json');
-    await connected.answerFileWindow('preset.json');
+    await connected.answerFileWindow(['preset.json', '/a.wav']);
     await connected.answerFileWindow(null);
     await connected.answerFileWindow({ error: 'the disk is full' });
     expect(plugin.fileWindowAnswers).toEqual([
-      { paths: ['/tmp/preset.json'] },
-      { paths: [resolve('preset.json')] },
+      { paths: [resolve('/tmp/preset.json')] },
+      { paths: [resolve('preset.json'), resolve('/a.wav')] },
       { paths: [] },
       { error: 'the disk is full' },
     ]);

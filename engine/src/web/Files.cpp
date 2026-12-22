@@ -4,9 +4,10 @@
 // <data>/files/        the root of soundor:fs (relative paths only)
 // <data>/storage.json  soundor:storage, a JSON object of key → JSON text
 //
-// And saveFile(), which writes one file the user chooses anywhere, in the
-// system's window (platform::FileDialogs).
+// And saveFile() and openFiles(), which write and read the files the user
+// chooses, anywhere, in the system's window (platform::FileDialogs).
 
+#include "platform/FileDialogs.h"
 #include "web/Functions.h"
 
 #include <algorithm>
@@ -19,6 +20,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <optional>
 #include <span>
 #include <sstream>
@@ -812,14 +814,191 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::web
                         });
                 });
         }
+
+        // The most openFiles()'s files are read into memory: 1 GiB.
+        constexpr std::uintmax_t largestRead = std::uintmax_t { 1 } << 30;
+
+        // Whether `name` ends with one of `types` (ASCII), ignoring case.
+        bool ofTypes(const std::string& name, const std::vector<std::string>& types)
+        {
+            const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; };
+            return std::any_of(types.begin(), types.end(),
+                               [&](const std::string& type)
+                               {
+                                   return name.size() >= type.size()
+                                          && std::equal(type.rbegin(), type.rend(), name.rbegin(),
+                                                        [&](char a, char b) { return lower(a) == lower(b); });
+                               });
+        }
+
+        Failure unreadable(const std::string& name, const std::string& why)
+        {
+            return { "DOMException:NotReadableError", "cannot read '" + name + "': " + why };
+        }
+
+        // What a file is now, if it is one. On the worker.
+        std::variant<State::OpenedFile, Failure> inspect(const fs::path& path)
+        {
+            const std::string name = utf8Name(path);
+            std::error_code error;
+            const auto status = fs::status(path, error);
+            if (error)
+                return unreadable(name, error.message());
+            if (! fs::is_regular_file(status))
+                return unreadable(name, "it is not a file");
+            State::OpenedFile file { .path = path };
+            file.size = fs::file_size(path, error);
+            if (! error)
+                file.modified = fs::last_write_time(path, error);
+            if (error)
+                return unreadable(name, error.message());
+            return file;
+        }
+
+        // The bytes of a file as it was when the user picked it. On the worker.
+        std::variant<std::vector<std::uint8_t>, Failure> readOpened(const State::OpenedFile& file)
+        {
+            const std::string name = utf8Name(file.path);
+            const auto unchanged = [&]
+            {
+                const auto now = inspect(file.path);
+                const auto* found = std::get_if<State::OpenedFile>(&now);
+                return found != nullptr && found->size == file.size && found->modified == file.modified;
+            };
+            const std::string changed = "it changed or went since it was picked";
+            if (file.size > largestRead)
+                return unreadable(name, "it is larger than 1 GiB");
+            if (! unchanged())
+                return unreadable(name, changed);
+            std::ifstream in(file.path, std::ios::binary);
+            if (! in)
+                return unreadable(name, "the system does not let it be opened");
+            std::vector<std::uint8_t> bytes(static_cast<std::size_t>(file.size));
+            in.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+            if (static_cast<std::size_t>(in.gcount()) != bytes.size() || ! unchanged())
+                return unreadable(name, changed);
+            return bytes;
+        }
+
+        // openFiles(types: string[], multiple) → [{ id, name, size }] of the
+        // files the user picked, for readOpenedFile(); null when they
+        // cancelled. fs.js checked the types: extensions, in ASCII.
+        jsi::Value openFiles(ContextState& context, const jsi::Value&, const jsi::Value* args, std::size_t count)
+        {
+            if (count < 2)
+                bind::throwInternalError(context, "openFiles() misused");
+            std::vector<std::string> types;
+            bind::readArray(context, args[0], bind::Path { "openFiles" }, types,
+                            [](ContextState& c, const jsi::Value& value, const bind::Path& path, std::string& out)
+                            { bind::read(c, value, path, out); });
+            const bool multiple = bind::toBoolean(context, args[1]);
+            const auto choose = [types, multiple](State& state, std::uint64_t id, FileDialogs::Files paths)
+            {
+                if (! multiple && paths.size() > 1)
+                {
+                    state.reject(id, "TypeError", "openFiles(): only one file can be picked without multiple");
+                    return;
+                }
+                for (const fs::path& path : paths)
+                    if (const std::string name = utf8Name(path); ! ofTypes(name, types))
+                    {
+                        state.reject(id, "TypeError",
+                                     "openFiles(): '" + name + "' is none of " + platform::typesLabel(types));
+                        return;
+                    }
+                state.worker().post(
+                    [completions = state.completions, id, paths = std::move(paths)]
+                    {
+                        std::vector<State::OpenedFile> files;
+                        std::optional<Failure> problem;
+                        for (const fs::path& path : paths)
+                        {
+                            auto file = inspect(path);
+                            if (auto* found = std::get_if<State::OpenedFile>(&file))
+                                files.push_back(std::move(*found));
+                            else
+                            {
+                                problem = std::get<Failure>(std::move(file));
+                                break;
+                            }
+                        }
+                        completions->post(
+                            [id, problem, files = std::move(files)](State& ui, ContextState&) mutable
+                            {
+                                if (problem)
+                                {
+                                    ui.reject(id, problem->kind, "openFiles(): " + problem->message);
+                                    return;
+                                }
+                                ui.resolve(id,
+                                           [&](ContextState& c)
+                                           {
+                                               return bind::writeArray(
+                                                   c, std::move(files),
+                                                   [&](ContextState& each, State::OpenedFile&& file)
+                                                   {
+                                                       const std::uint64_t opened = ui.nextOperationId++;
+                                                       bind::ObjectBuilder object(each);
+                                                       object.set("id", jsi::Value(double(opened)));
+                                                       object.set("name", bind::write(each, utf8Name(file.path)));
+                                                       object.set("size", jsi::Value(double(file.size)));
+                                                       ui.openedFiles.emplace(opened, std::move(file));
+                                                       return object.release();
+                                                   });
+                                           });
+                            });
+                    });
+            };
+            return openFileWindow(
+                context, "openFiles", [&](FileDialogs& dialogs, FileDialogs::Completion complete)
+                { dialogs.open(std::move(types), multiple, std::move(complete)); }, choose);
+        }
+
+        // readOpenedFile(id) → its bytes, as a Uint8Array.
+        jsi::Value readOpenedFile(ContextState& context, const jsi::Value&, const jsi::Value* args, std::size_t count)
+        {
+            State& state = requireState(context);
+            const auto found = count > 0 && args[0].isNumber()
+                                   ? state.openedFiles.find(static_cast<std::uint64_t>(args[0].asNumber()))
+                                   : state.openedFiles.end();
+            if (found == state.openedFiles.end())
+                bind::throwInternalError(context, "readOpenedFile() misused");
+            std::uint64_t id = 0;
+            jsi::Value promise = state.beginOperation(context, "soundor:fs", id);
+            state.worker().post(
+                [completions = state.completions, id, file = found->second]
+                {
+                    auto read = [&]() -> std::variant<std::vector<std::uint8_t>, Failure>
+                    {
+                        try
+                        {
+                            return readOpened(file);
+                        }
+                        catch (const std::bad_alloc&)
+                        {
+                            return unreadable(utf8Name(file.path), "there is not enough memory");
+                        }
+                    }();
+                    completions->post(
+                        [id, read = std::move(read)](State& ui, ContextState&) mutable
+                        {
+                            if (const auto* problem = std::get_if<Failure>(&read))
+                                ui.reject(id, problem->kind, problem->message);
+                            else
+                                ui.resolve(
+                                    id, [&](ContextState& c)
+                                    { return bind::write(c, std::get<std::vector<std::uint8_t>>(std::move(read))); });
+                        });
+                });
+            return promise;
+        }
     } // namespace
 
     std::vector<NativeFunction> fileFunctions()
     {
         return {
-            { "saveFile", saveFile, 2 },
-            { "fsOperation", fsOperation, 4 },
-            { "storageOperation", storageOperation, 3 },
+            { "openFiles", openFiles, 2 },     { "readOpenedFile", readOpenedFile, 1 },     { "saveFile", saveFile, 2 },
+            { "fsOperation", fsOperation, 4 }, { "storageOperation", storageOperation, 3 },
         };
     }
 } // namespace soundor::inline SOUNDOR_ABI_NAMESPACE::web

@@ -1,5 +1,5 @@
-// systemFileDialogs() on Apple systems: NSSavePanel on macOS, a sheet on the
-// host's window that holds the editor. A sheet is not modal to the
+// systemFileDialogs() on Apple systems: NSSavePanel and NSOpenPanel on macOS,
+// sheets on the host's window that holds the editor. A sheet is not modal to the
 // application: the host's other windows and its run loop go on, and nothing
 // waits for it on the stack, so the editor can go while it shows. An iOS
 // plugin is an app extension, for which there is none yet.
@@ -27,6 +27,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::platform
     #include <memory>
     #include <string>
     #include <utility>
+    #include <vector>
 
 namespace soundor::inline SOUNDOR_ABI_NAMESPACE::platform
 {
@@ -57,11 +58,21 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::platform
 
         FileDialogs::Choice chosen(NSSavePanel* panel)
         {
-            NSURL* url = panel.URL;
-            const char* path = url != nil && url.fileURL ? url.fileSystemRepresentation : nullptr;
-            if (path == nullptr)
-                return FileDialogs::Failure { "what was chosen is not a file on this computer" };
-            return FileDialogs::Files { std::filesystem::path(path) };
+            // An open panel is a save panel, with its own list.
+            NSArray<NSURL*>* urls = nil;
+            if ([panel isKindOfClass:[NSOpenPanel class]])
+                urls = static_cast<NSOpenPanel*>(panel).URLs;
+            else if (panel.URL != nil)
+                urls = @[ panel.URL ];
+            FileDialogs::Files files;
+            for (NSURL* url in urls)
+            {
+                const char* path = url.fileURL ? url.fileSystemRepresentation : nullptr;
+                if (path == nullptr)
+                    return FileDialogs::Failure { "what was chosen is not a file on this computer" };
+                files.emplace_back(path);
+            }
+            return files;
         }
 
         class MacFileDialogs final : public FileDialogs
@@ -82,6 +93,29 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::platform
                         panel.nameFieldStringValue = suggested;
                     panel.canCreateDirectories = YES;
                     panel.extensionHidden = NO;
+                    show(panel, std::move(complete));
+                }
+            }
+
+            void open(std::vector<std::string> types, bool multiple, Completion complete) override
+            {
+                @autoreleasepool
+                {
+                    NSOpenPanel* panel = [NSOpenPanel openPanel];
+                    panel.canChooseFiles = YES;
+                    panel.canChooseDirectories = NO;
+                    panel.allowsMultipleSelection = multiple ? YES : NO;
+                    // Its extensions are the last part of a name only, without
+                    // the dot: ".preset.json" is "json" here.
+                    NSMutableArray<NSString*>* extensions = [NSMutableArray array];
+                    for (const std::string& type : types)
+                        [extensions addObject:@(type.substr(type.rfind('.') + 1).c_str())];
+                        // Its replacement needs the UniformTypeIdentifiers
+                        // framework, and a type for every extension.
+    #pragma clang diagnostic push
+    #pragma clang diagnostic ignored "-Wdeprecated-declarations"
+                    panel.allowedFileTypes = extensions;
+    #pragma clang diagnostic pop
                     show(panel, std::move(complete));
                 }
             }

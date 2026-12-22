@@ -150,6 +150,10 @@ namespace
           <arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/>
           <arg type="o" direction="out"/>
         </method>
+        <method name="OpenFile">
+          <arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/>
+          <arg type="o" direction="out"/>
+        </method>
       </interface>
       <interface name="org.freedesktop.portal.Request"><method name="Close"/></interface>
     </node>)";
@@ -219,7 +223,8 @@ namespace
 
         std::atomic<Mode> mode { Mode::Respond };
         std::atomic<unsigned> response { 0 };
-        std::string uri; // set before asking
+        std::string uri;    // set before asking
+        std::string second; // another, if not empty
         std::atomic<int> closed { 0 };
 
     private:
@@ -258,7 +263,7 @@ namespace
         {
             GVariantBuilder results;
             g_variant_builder_init(&results, G_VARIANT_TYPE_VARDICT);
-            const char* uris[] = { uri.c_str(), nullptr };
+            const char* uris[] = { uri.c_str(), second.empty() ? nullptr : second.c_str(), nullptr };
             g_variant_builder_add(&results, "{sv}", "uris", g_variant_new_strv(uris, -1));
             g_dbus_connection_emit_signal(bus, destination, path.c_str(), "org.freedesktop.portal.Request", "Response",
                                           g_variant_new("(ua{sv})", response.load(), &results), nullptr);
@@ -283,6 +288,15 @@ namespace
                 const std::scoped_lock lock(self.mutex);
                 self.request =
                     std::string(method) + " " + parent + " " + name + (modal != FALSE ? " modal" : " modeless");
+                if (GVariant* filters = g_variant_lookup_value(options, "filters", nullptr))
+                {
+                    gboolean multiple = FALSE;
+                    g_variant_lookup(options, "multiple", "b", &multiple);
+                    char* text = g_variant_print(filters, FALSE);
+                    self.request += std::string(multiple != FALSE ? " several " : " one ") + text;
+                    g_free(text);
+                    g_variant_unref(filters);
+                }
             }
             std::string from = sender + 1;
             for (char& c : from)
@@ -356,6 +370,20 @@ TEST_SUITE("file windows (portal)")
         CHECK(portal.asked() == "SaveFile  My preset.json modal");
         platform::releaseModuleResources();
         CHECK(answer.count() == 1);
+    }
+
+    TEST_CASE("the portal's window gives the files the user picked")
+    {
+        Portal portal;
+        portal.uri = "file:///a%20b.wav";
+        portal.second = "file:///c.WAV";
+        const auto system = dialogs();
+        Answer answer;
+        system->open({ ".wav", ".p.js" }, true, answer.completion());
+        CHECK(answer.text() == "/a b.wav|/c.WAV");
+        CHECK(portal.asked()
+              == "OpenFile   modal several [('.wav, .p.js', [(0, '*.[wW][aA][vV]'), (0, '*.[pP].[jJ][sS]')])]");
+        platform::releaseModuleResources();
     }
 
     TEST_CASE("a cancelled, failed or remote choice")
@@ -532,6 +560,35 @@ TEST_SUITE("file windows (zenity, kdialog)")
         CHECK(save("x") == "/tmp/z");
         const Variable desktop("XDG_CURRENT_DESKTOP", "KDE");
         CHECK(save("x") == "/tmp/k");
+    }
+
+    TEST_CASE("zenity and kdialog open files")
+    {
+        const NoPortal none;
+        const auto open = [](bool multiple)
+        {
+            const auto system = dialogs();
+            Answer answer;
+            system->open({ ".wav", ".x1" }, multiple, answer.completion());
+            std::string text = answer.text();
+            platform::releaseModuleResources();
+            return text;
+        };
+        none.program("zenity", "printf '/a b.wav\\n/c.wav\\n'");
+        CHECK(open(true) == "/a b.wav|/c.wav");
+        std::string arguments = none.folder.read("zenity.arguments");
+        CHECK(arguments.find("--file-selection\n--filename=/") == 0);
+        CHECK(arguments.find("/\n--file-filter=.wav, .x1 | *.[wW][aA][vV] *.[xX]1\n--multiple\n--separator=\n")
+              != std::string::npos);
+        none.program("zenity", "echo /a.wav");
+        CHECK(open(false) == "/a.wav");
+        CHECK(none.folder.read("zenity.arguments").find("--multiple") == std::string::npos);
+        const Variable desktop("XDG_CURRENT_DESKTOP", "KDE");
+        none.program("kdialog", "printf '/k.wav\\n/l.wav\\n'");
+        CHECK(open(true) == "/k.wav|/l.wav");
+        arguments = none.folder.read("kdialog.arguments");
+        CHECK(arguments.find("--multiple\n--separate-output\n--getopenfilename\n/") == 0);
+        CHECK(arguments.find("/\n*.[wW][aA][vV] *.[xX]1\n") != std::string::npos);
     }
 
     TEST_CASE("a portal without a file chooser is as none")

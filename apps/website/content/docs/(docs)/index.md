@@ -55,14 +55,14 @@ The UI, parameter definitions, native API declarations, and imports of
 logic can be shared too, provided its dependencies use APIs the target runtimes
 support.
 
-| Shared interface     | What the UI uses it for                                                                       |
-| -------------------- | --------------------------------------------------------------------------------------------- |
-| `soundor:parameters` | Read and update values, subscribe to changes, and bracket automation gestures                 |
-| `soundor:host`       | Read plugin identity, host information, and transport snapshots                               |
-| `soundor:ui`         | Create nodes, route input, draw canvases, and submit animations                               |
-| `soundor:native`     | Call the plugin-specific API declared in the config                                           |
-| `soundor:storage`    | Persist JSON values for the plugin                                                            |
-| `soundor:fs`         | Read and write files inside the plugin's private data directory; save one where the user says |
+| Shared interface     | What the UI uses it for                                                                               |
+| -------------------- | ----------------------------------------------------------------------------------------------------- |
+| `soundor:parameters` | Read and update values, subscribe to changes, and bracket automation gestures                         |
+| `soundor:host`       | Read plugin identity, host information, and transport snapshots                                       |
+| `soundor:ui`         | Create nodes, route input, draw canvases, and submit animations                                       |
+| `soundor:native`     | Call the plugin-specific API declared in the config                                                   |
+| `soundor:storage`    | Persist JSON values for the plugin                                                                    |
+| `soundor:fs`         | Read and write files inside the plugin's private data directory; save and open those the user chooses |
 
 The runtimes also provide a common subset of Web globals, including timers,
 URLs, fetch, and text encoding. Generated declarations describe the supported

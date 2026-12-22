@@ -192,6 +192,7 @@ export const testHost: typeof rawTestHost = {
   openedURLs: () => rawTestHost.openedURLs(),
   savedFiles: () => rawTestHost.savedFiles(),
   answerSaveFile: (answer) => rawTestHost.answerSaveFile(answer),
+  answerOpenFiles: (answer) => rawTestHost.answerOpenFiles(answer),
 };
 export const testView: typeof rawTestView = {
   resize: (size) => syncUpdate(() => rawTestView.resize(size)),
