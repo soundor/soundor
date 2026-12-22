@@ -308,7 +308,7 @@ function text(css: Css, style: Style, type: NodeType): void {
   if (style.textAlign !== undefined)
     css['text-align'] = style.textAlign === 'auto' ? 'left' : style.textAlign;
   if (style.color !== undefined) css['color'] = style.color;
-  // At most that many lines, cut (not ellipsized), as in the native runtime.
+  // At most that many lines; an ellipsis is the engine's (ellipsizeMode).
   if (type === 'text' && Math.trunc(style.numberOfLines ?? 0) > 0)
     css['overflow'] = 'hidden';
 }

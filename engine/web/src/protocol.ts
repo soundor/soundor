@@ -9,7 +9,7 @@
  * prebuilt module's metadata records. A change either side must make in step
  * increments both.
  */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 export const Command = {
   Create: 1,

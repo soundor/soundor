@@ -111,6 +111,7 @@ namespace
     {
         std::uint32_t start, end;
         float x, y, width, height;
+        bool ellipsis;
     };
 
     struct Answer
@@ -195,6 +196,7 @@ namespace
                         line.y = real();
                         line.width = real();
                         line.height = real();
+                        line.ellipsis = word() != 0;
                     }
                     out.texts[handle] = std::move(lines);
                     break;
@@ -565,6 +567,31 @@ TEST_SUITE("wasm engine")
         const Answer wider = run(engine, Commands().style(3, { { "fontSize", 10.0 } }).layout());
         REQUIRE(wider.texts.count(3) == 1);
         CHECK(wider.texts.at(3).size() == 1);
+        CHECK_FALSE(wider.texts.at(3)[0].ellipsis);
+    }
+
+    TEST_CASE("a cut text's lines are told again when its text changes, cut alike or not")
+    {
+        wasm::Engine engine; // 5.5 per character
+        const Answer answer = run(engine, Commands()
+                                              .size(200, 100)
+                                              .create(3, NodeKind::Text)
+                                              .style(3, { { "fontSize", 10.0 },
+                                                          { "width", 33.0 },
+                                                          { "numberOfLines", 1.0 },
+                                                          { "ellipsizeMode", std::string("tail") } })
+                                              .setText(3, "Cathedral_A")
+                                              .insert(1, 3)
+                                              .layout());
+        REQUIRE(answer.texts.count(3) == 1);
+        REQUIRE(answer.texts.at(3).size() == 1);
+        CHECK(answer.texts.at(3)[0].end == 5);
+        CHECK(answer.texts.at(3)[0].ellipsis);
+        CHECK(answer.texts.at(3)[0].width == doctest::Approx(33));
+
+        const Answer other = run(engine, Commands().setText(3, "Chamber_B").layout());
+        REQUIRE(other.texts.count(3) == 1);
+        CHECK(other.texts.at(3)[0].end == 5);
     }
 
     TEST_CASE("SVG scenes need Skia: the engine's own SVG nodes cannot have one")

@@ -30,7 +30,12 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::ui
         float height = 0;
         // From the top of the text.
         float baseline = 0;
+        // Cut: an ellipsis is drawn after its text (and counted in `width`).
+        bool ellipsis = false;
     };
+
+    // What a cut line ends with.
+    inline constexpr std::string_view ellipsis = "\xE2\x80\xA6"; // …
 
     struct TextLayout
     {
@@ -48,6 +53,9 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::ui
 
         // `text` set in `style`, wrapped at word boundaries to fit `maxWidth`
         // (infinite: only at line breaks), with at most style.numberOfLines.
+        // With those and EllipsizeMode::Tail, a line wider than `maxWidth`, and
+        // the last one when text is left out after it, is cut between
+        // characters to end with an ellipsis that fits.
         virtual TextLayout layout(std::string_view text, const TextStyle& style, float maxWidth);
 
         // The width of `text` on one line.
@@ -66,6 +74,15 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::ui
         // Engines that do not draw (the approximation) take any font.
         virtual std::optional<std::string> addFont(std::string_view family, std::string_view source, int weight,
                                                    FontStyle style);
+
+    private:
+        struct Cut
+        {
+            std::size_t end = 0;
+            float width = 0; // the ellipsis included
+        };
+        // The most of text[begin, end) that fits `maxWidth` with an ellipsis.
+        Cut cut(std::string_view text, std::size_t begin, std::size_t end, const TextStyle& style, float maxWidth);
     };
 
     [[nodiscard]] std::shared_ptr<TextEngine> approximateTextEngine();

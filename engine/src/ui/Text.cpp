@@ -1,6 +1,7 @@
 #include <soundor/ui/Text.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace soundor::inline SOUNDOR_ABI_NAMESPACE::ui
@@ -10,6 +11,61 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::ui
         bool isContinuation(char c) noexcept
         {
             return (static_cast<unsigned char>(c) & 0xC0) == 0x80;
+        }
+
+        // The code point at `i`, which moves past it.
+        char32_t nextCodePoint(std::string_view text, std::size_t& i) noexcept
+        {
+            const auto lead = static_cast<unsigned char>(text[i++]);
+            char32_t out = lead < 0x80 ? lead : lead < 0xE0 ? lead & 0x1F : lead < 0xF0 ? lead & 0x0F : lead & 0x07;
+            while (i < text.size() && isContinuation(text[i]))
+                out = (out << 6) | (static_cast<unsigned char>(text[i++]) & 0x3F);
+            return out;
+        }
+
+        // Whether `c` belongs to the character before it: combining marks of
+        // the common scripts, joiners, variation selectors, emoji modifiers
+        // and tags. Not all of Unicode's (UAX #29), whose tables are ICU's.
+        bool extendsCharacter(char32_t c) noexcept
+        {
+            struct Range
+            {
+                char32_t first;
+                char32_t last;
+            };
+            static constexpr std::array<Range, 24> ranges { {
+                { 0x0300, 0x036F }, { 0x0483, 0x0489 }, { 0x0591, 0x05BD },   { 0x05BF, 0x05BF },   { 0x05C1, 0x05C2 },
+                { 0x05C4, 0x05C5 }, { 0x05C7, 0x05C7 }, { 0x0610, 0x061A },   { 0x064B, 0x065F },   { 0x0670, 0x0670 },
+                { 0x0900, 0x0903 }, { 0x093A, 0x093C }, { 0x093E, 0x094F },   { 0x0E31, 0x0E31 },   { 0x0E34, 0x0E3A },
+                { 0x0E47, 0x0E4E }, { 0x1AB0, 0x1AFF }, { 0x1DC0, 0x1DFF },   { 0x200D, 0x200D },   { 0x20D0, 0x20FF },
+                { 0xFE00, 0xFE0F }, { 0xFE20, 0xFE2F }, { 0x1F3FB, 0x1F3FF }, { 0xE0020, 0xE01EF },
+            } };
+            return std::any_of(ranges.begin(), ranges.end(),
+                               [c](const Range& range) { return c >= range.first && c <= range.last; });
+        }
+
+        // Where text[begin, end) can be cut without splitting what is read as
+        // one character: `begin`, then the end of each.
+        std::vector<std::size_t> characterEnds(std::string_view text, std::size_t begin, std::size_t end)
+        {
+            constexpr char32_t joiner = 0x200D;
+            const auto isFlagHalf = [](char32_t c) { return c >= 0x1F1E6 && c <= 0x1F1FF; };
+            std::vector<std::size_t> out { begin };
+            char32_t previous = 0;
+            bool halfFlag = false;
+            text = text.substr(0, end);
+            for (std::size_t i = begin; i < end;)
+            {
+                const char32_t c = nextCodePoint(text, i);
+                const bool secondHalf = halfFlag && isFlagHalf(c);
+                if (out.size() > 1 && (extendsCharacter(c) || previous == joiner || secondHalf))
+                    out.back() = i;
+                else
+                    out.push_back(i);
+                halfFlag = isFlagHalf(c) && ! secondHalf;
+                previous = c;
+            }
+            return out;
         }
 
         // Approximates a proportional font: every character 0.55 em wide.
@@ -39,15 +95,29 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::ui
         const auto limit =
             style.numberOfLines > 0 ? static_cast<std::size_t>(style.numberOfLines) : static_cast<std::size_t>(-1);
 
+        const bool ellipsized = style.numberOfLines > 0 && style.ellipsizeMode == EllipsizeMode::Tail;
+
         TextLayout out;
-        const auto emit = [&](std::size_t begin, std::size_t end)
+        // The line [begin, end). `more`: text follows it; if no line is left
+        // for that, the line is cut from [begin, reach), which goes on into it.
+        const auto emit = [&](std::size_t begin, std::size_t end, std::size_t reach, bool more)
         {
             if (out.lines.size() >= limit)
                 return;
             const float top = static_cast<float>(out.lines.size()) * lineHeight;
-            const float width = advance(text.substr(begin, end - begin), style);
-            out.lines.push_back({ begin, end, width, top, lineHeight, top + baseline });
-            out.size.width = std::max(out.size.width, width);
+            TextLine line {
+                begin, end, advance(text.substr(begin, end - begin), style), top, lineHeight, top + baseline
+            };
+            const bool leftOut = more && out.lines.size() + 1 == limit;
+            if (ellipsized && (leftOut || line.width > maxWidth))
+            {
+                const Cut kept = cut(text, begin, leftOut ? reach : end, style, maxWidth);
+                line.end = kept.end;
+                line.width = kept.width;
+                line.ellipsis = true;
+            }
+            out.lines.push_back(line);
+            out.size.width = std::max(out.size.width, line.width);
         };
 
         std::size_t paragraph = 0;
@@ -68,7 +138,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::ui
                     lineEnd = wordEnd;
                 else
                 {
-                    emit(lineBegin, lineEnd);
+                    emit(lineBegin, lineEnd, wordEnd, true);
                     lineBegin = position;
                     lineEnd = wordEnd;
                 }
@@ -79,13 +149,48 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::ui
                 if (lineEnd == lineBegin)
                     lineEnd = position;
             }
-            emit(lineBegin, lineEnd);
+            // Blank lines after it are not missed.
+            emit(lineBegin, lineEnd, lineEnd, text.find_first_not_of(" \n", paragraphEnd) != std::string_view::npos);
             if (paragraphEnd == text.size())
                 break;
             paragraph = paragraphEnd + 1;
         }
         out.size.height = static_cast<float>(out.lines.size()) * lineHeight;
         return out;
+    }
+
+    TextEngine::Cut TextEngine::cut(std::string_view text, std::size_t begin, std::size_t end, const TextStyle& style,
+                                    float maxWidth)
+    {
+        std::string shown;
+        const auto cutAt = [&](std::size_t at) -> Cut
+        {
+            // No space before the ellipsis.
+            while (at > begin && text[at - 1] == ' ')
+                --at;
+            shown.assign(text.substr(begin, at - begin));
+            shown += ellipsis;
+            return { at, advance(shown, style) };
+        };
+        if (const Cut whole = cutAt(end); whole.width <= maxWidth)
+            return whole;
+        const std::vector<std::size_t> ends = characterEnds(text, begin, end);
+        // The ellipsis alone is shown even where it does not fit.
+        Cut best = cutAt(begin);
+        std::size_t fits = 0;
+        std::size_t tooWide = ends.size() - 1;
+        while (tooWide > fits + 1)
+        {
+            const std::size_t middle = fits + (tooWide - fits) / 2;
+            if (const Cut candidate = cutAt(ends[middle]); candidate.width <= maxWidth)
+            {
+                best = candidate;
+                fits = middle;
+            }
+            else
+                tooWide = middle;
+        }
+        return best;
     }
 
     std::optional<std::string> TextEngine::addFont(std::string_view, std::string_view, int, FontStyle)

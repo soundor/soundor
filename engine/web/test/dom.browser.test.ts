@@ -267,6 +267,47 @@ describe('the DOM adapter', () => {
     );
   });
 
+  it('cuts text with an ellipsis where the browser draws it to fit', async () => {
+    const result = await page.evaluate(async () => {
+      const stage = window.stage(600, 400);
+      const { Engine, wasmUrl, element } = window.soundor;
+      const engine = await Engine.create({ wasmUrl });
+      const name = 'Cathedral_Shimmer_Long_Tail_v2';
+      const text = engine.root.appendChild(
+        engine.createText(name, {
+          fontSize: 20,
+          fontFamily: 'serif',
+          width: 150,
+          numberOfLines: 1,
+          ellipsizeMode: 'tail',
+        }),
+      );
+      engine.mount(stage);
+      engine.flushLayout();
+      const shown = element(text).textContent!;
+      const span = document.createElement('span');
+      span.style.cssText =
+        'font: 400 20px serif; font-kerning: normal; white-space: pre; position: absolute';
+      document.body.append(span);
+      const width = (drawn: string) => {
+        span.textContent = drawn;
+        return span.getBoundingClientRect().width;
+      };
+      const kept = shown.length - 1;
+      return {
+        name,
+        shown,
+        width: width(shown),
+        oneMore: width(`${name.slice(0, kept + 1)}…`),
+      };
+    });
+    expect(result.shown.endsWith('…')).toBe(true);
+    expect(result.name.startsWith(result.shown.slice(0, -1))).toBe(true);
+    // All that fits, and no more.
+    expect(result.width).toBeLessThanOrEqual(150.02);
+    expect(result.oneMore).toBeGreaterThan(150);
+  });
+
   it('lays out again when the container resizes, rewrapping text', async () => {
     const result = await page.evaluate(async () => {
       const stage = window.stage(500, 300);

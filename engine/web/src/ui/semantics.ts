@@ -313,10 +313,14 @@ function attributesOf(node: UiNode, pass: Pass): Attributes {
 
   const role = roleOf(node);
   const aria = ariaRoleOf(node, role);
-  const labelled = role !== 'text' || semantics.label !== '';
+  // A cut text's element does not hold all of it: the whole is its label.
+  const ownLabel =
+    semantics.label ||
+    (node.type === 'text' && UiNode.isCut(node) ? node.text : '');
+  const labelled = role !== 'text' || ownLabel !== '';
   if (aria !== null) out.role = aria;
   else if (role === 'text' && labelled) out.role = 'group';
-  const label = semantics.label || pass.implicitLabel(node);
+  const label = ownLabel || pass.implicitLabel(node);
   if (node.type === 'image') out.alt = label;
   else if (label !== '' && (aria !== null || labelled))
     out['aria-label'] = label;

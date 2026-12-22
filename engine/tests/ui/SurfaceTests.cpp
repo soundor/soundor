@@ -409,6 +409,107 @@ TEST_SUITE("ui::Surface layout")
         CHECK(twoLines.lines[1].top == doctest::Approx(12));
     }
 
+    TEST_CASE("text cut to its numberOfLines ends with an ellipsis that fits")
+    {
+        auto engine = approximateTextEngine();
+        TextStyle style;
+        style.fontSize = 20; // 11 per character, the ellipsis one
+        style.ellipsizeMode = EllipsizeMode::Tail;
+        // The lines shown, joined by '|'.
+        const auto shown = [&](const std::string& text, int lines, float width)
+        {
+            style.numberOfLines = lines;
+            std::string out;
+            for (const TextLine& line : engine->layout(text, style, width).lines)
+            {
+                if (! out.empty())
+                    out += '|';
+                const std::string drawn = text.substr(line.begin, line.end - line.begin)
+                                          + (line.ellipsis ? std::string(ellipsis) : std::string());
+                CHECK(line.width == doctest::Approx(engine->advance(drawn, style)));
+                out += drawn;
+            }
+            return out;
+        };
+        constexpr float unlimited = std::numeric_limits<float>::infinity();
+
+        // One that fits is left alone, to the last character.
+        CHECK(shown("Cathedral", 1, 99) == "Cathedral");
+        // A word that cannot break, and words that can: cut at a character.
+        CHECK(shown("Cathedral", 1, 98) == "Cathedr…");
+        CHECK(shown("one two three", 1, 110) == "one two t…");
+        // No space before the ellipsis.
+        CHECK(shown("one two three", 1, 99) == "one two…");
+        // The last line allowed; and a word too wide for an earlier one.
+        CHECK(shown("one two three four", 2, 80) == "one two|three…");
+        CHECK(shown("Cathedral two three", 2, 80) == "Cathed…|two th…");
+        CHECK(shown("Cathedral", 3, 80) == "Cathed…");
+        // Paragraphs left out, however wide the room; not blank ones.
+        CHECK(shown("one\ntwo", 1, unlimited) == "one…");
+        CHECK(shown("one\ntwo", 1, 33) == "on…");
+        CHECK(shown("one\ntwo", 2, 33) == "one|two");
+        CHECK(shown("one\n \n", 1, unlimited) == "one");
+        // Never less than the ellipsis.
+        CHECK(shown("one", 1, 5) == "…");
+        CHECK(shown("", 1, 0).empty());
+
+        // Without a number of lines, or asked to clip: as it always was.
+        CHECK(shown("Cathedral", 0, 80) == "Cathedral");
+        style.ellipsizeMode = EllipsizeMode::Clip;
+        CHECK(shown("Cathedral", 1, 80) == "Cathedral");
+        CHECK(shown("one two three", 1, 110) == "one two");
+    }
+
+    TEST_CASE("an ellipsis never splits a character")
+    {
+        auto engine = approximateTextEngine();
+        TextStyle style;
+        style.fontSize = 20; // 11 per code point
+        style.numberOfLines = 1;
+        style.ellipsizeMode = EllipsizeMode::Tail;
+        const auto kept = [&](const std::string& text, int codePoints)
+        { return text.substr(0, engine->layout(text, style, static_cast<float>(codePoints) * 11).lines.at(0).end); };
+        // e and a combining acute accent.
+        CHECK(kept("abe\u0301cdef", 4) == "ab");
+        CHECK(kept("abe\u0301cdef", 5) == "abe\u0301");
+        // A family joined by U+200D, and a hand with a skin tone.
+        CHECK(kept("a\U0001F468\u200D\U0001F469bcdef", 4) == "a");
+        CHECK(kept("a\U0001F44B\U0001F3FDbcdef", 3) == "a");
+        // Flags are pairs: the second is not split, nor joined to the first.
+        CHECK(kept("\U0001F1EB\U0001F1F7\U0001F1E9\U0001F1EAabc", 4) == "\U0001F1EB\U0001F1F7");
+        CHECK(kept("ééééé", 3) == "éé");
+    }
+
+    TEST_CASE("a text node is as wide as its cut text")
+    {
+        Surface surface;
+        surface.setSize({ 1000, 1000 });
+        const NodeId column = surface.createNode(NodeType::View);
+        Style columnStyle;
+        columnStyle.alignItems = Align::FlexStart;
+        columnStyle.width = Length::points(100);
+        surface.setStyle(column, columnStyle);
+        surface.insertChild(surface.root().id(), column);
+        const NodeId text = surface.createNode(NodeType::Text);
+        Style textStyle;
+        textStyle.text.fontSize = 20; // 11 per character
+        textStyle.text.numberOfLines = 1;
+        textStyle.text.ellipsizeMode = EllipsizeMode::Tail;
+        surface.setStyle(text, textStyle);
+        surface.setText(text, "Cathedral_Shimmer");
+        surface.insertChild(column, text);
+        CHECK(surface.bounds(text).width == 99);
+        // Laid out again in the width it took: the same cut.
+        REQUIRE(surface.textLayout(text).lines.size() == 1);
+        CHECK(surface.textLayout(text).lines[0].end == 8);
+        CHECK(surface.textLayout(text).lines[0].ellipsis);
+
+        columnStyle.width = Length::points(300);
+        surface.setStyle(column, columnStyle);
+        CHECK(surface.bounds(text).width == 187);
+        CHECK_FALSE(surface.textLayout(text).lines[0].ellipsis);
+    }
+
     TEST_CASE("wrapping keeps break spaces out of lines and maps points to offsets")
     {
         auto engine = approximateTextEngine();

@@ -195,6 +195,11 @@ export interface Style {
   textAlign?: 'auto' | 'left' | 'center' | 'right';
   /** Text nodes: at most this many lines (0: no limit). */
   numberOfLines?: number;
+  /**
+   * Text nodes: how a text cut to its `numberOfLines` shows it. 'tail' ends
+   * the cut line with "…"; 'clip' (the default) shows nothing.
+   */
+  ellipsizeMode?: 'clip' | 'tail';
   color?: Color;
 
   /** Any CSS color: '#rgb[a]', '#rrggbb[aa]', rgb(), hsl(), a name, 'transparent'. */

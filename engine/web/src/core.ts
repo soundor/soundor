@@ -48,6 +48,8 @@ export interface Line {
   readonly y: number;
   readonly width: number;
   readonly height: number;
+  /** Cut: an ellipsis is shown after its text. */
+  readonly ellipsis: boolean;
 }
 
 /** A text or input node's text, laid out by the engine. */
@@ -551,6 +553,7 @@ export class EngineCore {
             y: reader.real(),
             width: reader.real(),
             height: reader.real(),
+            ellipsis: reader.word() !== 0,
           });
         sink?.text(handle, { font, lineHeight, contentTop, lines });
       } else if (kind === Answer.Extent) {

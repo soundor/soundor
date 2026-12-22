@@ -470,7 +470,12 @@ describe('prebuilt web artifacts', () => {
         { target: 'web' },
         context({ root: installed(release.manifest), fetch: net.fetch }),
       ),
-      rejects('artifact', /speaks protocol 2; this @soundor\/engine speaks 1/),
+      rejects(
+        'artifact',
+        new RegExp(
+          `speaks protocol ${PROTOCOL_VERSION + 1}; this @soundor/engine speaks ${PROTOCOL_VERSION}`,
+        ),
+      ),
     );
     assert.equal(net.requests.length, 0);
   });
@@ -483,7 +488,10 @@ describe('prebuilt web artifacts', () => {
         { target: 'web' },
         context({ root: installed(release.manifest), fetch: net.fetch }),
       ),
-      rejects('artifact', /speaks protocol 2/),
+      rejects(
+        'artifact',
+        new RegExp(`speaks protocol ${PROTOCOL_VERSION + 1}`),
+      ),
     );
   });
 
@@ -772,7 +780,11 @@ describe('SOUNDOR_ENGINE_WASM', () => {
         Buffer.from('hello'),
         /is not the Soundor engine's WebAssembly/,
       ],
-      ['other.wasm', wasm(PROTOCOL_VERSION + 1), /speaks protocol 2/],
+      [
+        'other.wasm',
+        wasm(PROTOCOL_VERSION + 1),
+        new RegExp(`speaks protocol ${PROTOCOL_VERSION + 1}`),
+      ],
     ];
     for (const [name, contents, message] of cases) {
       const path = join(directory, name);

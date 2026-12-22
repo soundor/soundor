@@ -610,8 +610,10 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::ui
                 x += (content.width - line.width) / 2;
             else if (style.textAlign == TextAlign::Right)
                 x += content.width - line.width;
-            text->draw(canvas, std::string_view(node.text()).substr(line.begin, line.end - line.begin), style, x,
-                       content.y + line.baseline, paint);
+            const std::string_view shown = std::string_view(node.text()).substr(line.begin, line.end - line.begin);
+            // With the ellipsis in one run, as it was measured.
+            const std::string cut = line.ellipsis ? std::string(shown).append(ellipsis) : std::string();
+            text->draw(canvas, line.ellipsis ? cut : shown, style, x, content.y + line.baseline, paint);
         }
     }
 

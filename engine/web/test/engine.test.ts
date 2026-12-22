@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { Engine } from '../src/index.ts';
+import { Engine, UiNode } from '../src/index.ts';
 import { wasmBytes, wasmModule } from './wasm.ts';
 
 const engines: Engine[] = [];
@@ -229,6 +229,49 @@ describe('the tree', () => {
     text.text = 'one';
     // 16.5, snapped to the pixel grid.
     expect(text.layout.width).toBe(17);
+  });
+
+  it('ends a cut text with an ellipsis, and reads it whole', async () => {
+    const e = await engine();
+    const style = {
+      fontSize: 10, // 5.5 per character
+      width: 55,
+      numberOfLines: 1,
+      ellipsizeMode: 'tail',
+    } as const;
+    const text = e.root.appendChild(e.createText('Cathedral_One', style));
+    const element = UiNode.elementOf(text);
+    const lines = () => element.querySelector('.sd-text-lines')?.textContent;
+    // As a task ends: laid out, then its ARIA.
+    const settled = async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    };
+    await settled();
+    expect(lines()).toBe('Cathedral…');
+    expect(text.text).toBe('Cathedral_One');
+    expect(element.getAttribute('aria-label')).toBe('Cathedral_One');
+    expect(element.getAttribute('role')).toBe('group');
+    // Another text cut at the same place.
+    text.text = 'Cathedral_Two';
+    await settled();
+    expect(lines()).toBe('Cathedral…');
+    expect(element.getAttribute('aria-label')).toBe('Cathedral_Two');
+    // One that fits is read as the text it shows.
+    text.text = 'Hall';
+    await settled();
+    expect(lines()).toBe('Hall');
+    expect(element.hasAttribute('aria-label')).toBe(false);
+    expect(element.hasAttribute('role')).toBe(false);
+    // Not asked for: cut without a sign.
+    text.style = { ...style, ellipsizeMode: 'clip' };
+    text.text = 'one two three';
+    await settled();
+    expect(lines()).toBe('one two');
+    expect(() => {
+      text.style = { ellipsizeMode: 'middle' } as never;
+    }).toThrow(/style\.ellipsizeMode/);
   });
 
   it('sizes images, canvases and SVGs by their natural size', async () => {

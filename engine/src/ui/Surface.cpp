@@ -1495,7 +1495,10 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::ui
         {
             TextStyle style = node.nodeStyle.text;
             if (node.nodeType == NodeType::Input)
+            {
                 style.numberOfLines = 1;
+                style.ellipsizeMode = EllipsizeMode::Clip;
+            }
             // A tolerance, so text measured at its natural width still fits.
             node.textLayoutCache = options.textEngine->layout(node.textContent, style, width + 0.01f);
             node.layoutWidth = width;
