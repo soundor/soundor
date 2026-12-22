@@ -1,5 +1,12 @@
 # @soundor/core
 
+## 0.24.0
+
+### Patch Changes
+
+- Updated dependencies [[`da14c5d`](https://github.com/soundor/soundor/commit/da14c5d994ce6960aaf5b683624e440d68e064ca), [`e34642b`](https://github.com/soundor/soundor/commit/e34642b6ec940b19c144dbf03e6289e5c485f991), [`d466545`](https://github.com/soundor/soundor/commit/d466545cd1aa1076e76cbc543841ceebe83a6714)]:
+  - @soundor/environment@0.24.0
+
 ## 0.23.0
 
 ### Patch Changes

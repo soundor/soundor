@@ -1,5 +1,16 @@
 # soundor
 
+## 0.24.0
+
+### Patch Changes
+
+- Updated dependencies [[`da14c5d`](https://github.com/soundor/soundor/commit/da14c5d994ce6960aaf5b683624e440d68e064ca), [`e34642b`](https://github.com/soundor/soundor/commit/e34642b6ec940b19c144dbf03e6289e5c485f991)]:
+  - @soundor/driver@0.24.0
+  - @soundor/devtools-server@0.24.0
+  - @soundor/core@0.24.0
+  - @soundor/devtools-client@0.24.0
+  - @soundor/config@0.24.0
+
 ## 0.23.0
 
 ### Minor Changes

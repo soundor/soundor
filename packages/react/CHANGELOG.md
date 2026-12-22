@@ -1,5 +1,15 @@
 # @soundor/react
 
+## 0.24.0
+
+### Minor Changes
+
+- [#508](https://github.com/soundor/soundor/pull/508) [`d466545`](https://github.com/soundor/soundor/commit/d466545cd1aa1076e76cbc543841ceebe83a6714) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Add `ellipsizeMode` to `Text` (and to a text node's style): with `'tail'`, a text that does not fit its `numberOfLines` ends with "…", cut between characters at the same place in every runtime. The node's `text` and its accessible name stay whole. `'clip'`, the default, cuts without a sign, as before.
+
+### Patch Changes
+
+- [#509](https://github.com/soundor/soundor/pull/509) [`9ee8d0a`](https://github.com/soundor/soundor/commit/9ee8d0a4fc0970b75c594eadb6e0d69641f9e668) Thanks [@dm-balakin](https://github.com/dm-balakin)! - A scroll view as long as its content no longer shows a scrollbar at fractional editor scales, where rounding to device pixels leaves it one shorter: scroll indicators and `useScrollbar` now count an overflow of more than one device pixel at the view's scale, instead of half a logical pixel.
+
 ## 0.23.0
 
 ### Minor Changes

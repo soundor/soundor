@@ -1,5 +1,14 @@
 # @soundor/runtime-sdk
 
+## 0.24.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @soundor/core@0.24.0
+  - @soundor/config@0.24.0
+  - @soundor/expression@0.24.0
+
 ## 0.23.0
 
 ### Patch Changes
