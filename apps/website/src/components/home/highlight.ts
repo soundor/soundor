@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { staticFunctionMiddleware } from '@tanstack/start-static-server-functions';
-import { getHighlighter } from 'fumadocs-core/highlight';
+import { createHighlighter } from 'shiki';
+import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
 
 import { type FileId, files } from './flow';
 
@@ -21,9 +22,10 @@ export interface Highlighted {
 export const highlightFlow = createServerFn({ method: 'GET' })
   .middleware([staticFunctionMiddleware])
   .handler(async () => {
-    const highlighter = await getHighlighter('js', {
+    const highlighter = await createHighlighter({
       langs: ['ts', 'tsx', 'rust', 'sh'],
       themes: ['github-light', 'github-dark'],
+      engine: createJavaScriptRegexEngine(),
     });
     const entries = Object.entries(files).map(([id, file]) => {
       const html = highlighter.codeToHtml(file.code, {
