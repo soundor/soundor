@@ -24,6 +24,16 @@ export interface ScrollBox {
   readonly borderTop: number;
 }
 
+/**
+ * Whether `content` is longer than the `client` room it scrolls in by more
+ * than rounding to device pixels makes it, at `scale` of them per logical
+ * pixel: `Surface::overflows()`.
+ */
+function overflows(content: number, client: number, scale: number): boolean {
+  // One device pixel, and a little for float error.
+  return (content - client) * scale > 1.05;
+}
+
 interface Drag {
   readonly vertical: boolean;
   readonly pointerId: number;
@@ -50,6 +60,7 @@ export class ScrollIndicators {
   readonly #element: HTMLElement;
   readonly #onScroll: () => void;
   readonly #inputDisabled: () => boolean;
+  readonly #pixelScale: () => number;
   readonly #vertical: HTMLElement;
   readonly #horizontal: HTMLElement;
   readonly #verticalTrack: HTMLElement;
@@ -64,16 +75,19 @@ export class ScrollIndicators {
 
   /**
    * `onScroll` is called when a press or a drag of a bar scrolled the view:
-   * for its node to tell of it at once, as the wheel does.
+   * for its node to tell of it at once, as the wheel does. `pixelScale` is the
+   * view's device pixels per logical pixel: place() again when it changes.
    */
   constructor(
     element: HTMLElement,
     onScroll: () => void = () => {},
     inputDisabled: () => boolean = () => false,
+    pixelScale: () => number = () => 1,
   ) {
     this.#element = element;
     this.#onScroll = onScroll;
     this.#inputDisabled = inputDisabled;
+    this.#pixelScale = pixelScale;
     const document = element.ownerDocument;
     const bar = (axis: string): HTMLElement => {
       const created = document.createElement('div');
@@ -162,7 +176,10 @@ export class ScrollIndicators {
     const room = vertical ? box.height : box.width;
     const content = vertical ? box.contentHeight : box.contentWidth;
     const client = vertical ? box.clientHeight : box.clientWidth;
-    if (!this.#enabled || !(content > client + 0.5 && room > 0)) {
+    if (
+      !this.#enabled ||
+      !(overflows(content, client, this.#pixelScale()) && room > 0)
+    ) {
       bar.style.display = 'none';
       track.style.display = 'none';
       return;

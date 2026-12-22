@@ -639,6 +639,48 @@ TEST_SUITE("ui::Renderer")
         CHECK(indicator());
     }
 
+    TEST_CASE("a scroll view shows no indicator for what rounding to device pixels leaves over")
+    {
+        // Whether a 100 wide scroll view shows a bar, and whether a mouse at
+        // its edge finds one to take: always the same.
+        const auto shows = [](float scale, const std::string& height, const std::string& content, float top = 0)
+        {
+            RenderFixture f(100, 140, scale);
+            f.run(std::string(imports) + "root.style = { paddingTop: " + std::to_string(top) + " };"
+                  + "const scroller = createView({ overflow: 'scroll', width: 100, " + height + " });"
+                  + "scroller.appendChild(createView({ flexShrink: 0, height: " + content + " }));"
+                  + "root.appendChild(scroller); globalThis.scroller = scroller;");
+            f.render();
+            const int right = static_cast<int>(100 * scale);
+            const bool drawn = f.countWhere(right - static_cast<int>(12 * scale), 0, right,
+                                            static_cast<int>(140 * scale), [](const Pixel& p) { return ! isClear(p); })
+                               > 0;
+            ui::Surface& surface = f.host.surface();
+            ui::PointerInput input;
+            input.position = { 97, top + 20 };
+            surface.pointer(input);
+            const bool held = surface.root().children()[0]->scrollbarGrown(true);
+            CAPTURE(scale);
+            CAPTURE(top);
+            CHECK(drawn == held);
+            return drawn;
+        };
+        // One device pixel over is rounding's; two are something to scroll.
+        CHECK_FALSE(shows(1, "height: 50", "51"));
+        CHECK(shows(1, "height: 50", "52"));
+        CHECK_FALSE(shows(2, "height: 50", "50.5"));
+        CHECK(shows(2, "height: 50", "51"));
+        CHECK_FALSE(shows(0.75f, "height: 40", "41.3333"));
+        CHECK(shows(0.75f, "height: 40", "44"));
+        // As high as its content, wherever the grid falls.
+        for (const float scale : { 0.75f, 1.0f, 1.25f, 1.33f, 1.5f, 2.0f })
+            for (const float top : { 0.0f, 0.2f, 0.37f, 0.5f, 0.81f })
+            {
+                CHECK_FALSE(shows(scale, "maxHeight: 120", "60.49", top));
+                CHECK(shows(scale, "height: 60.49", "66", top));
+            }
+    }
+
     TEST_CASE("a view draws an indicator only for an axis its style scrolls")
     {
         RenderFixture f;

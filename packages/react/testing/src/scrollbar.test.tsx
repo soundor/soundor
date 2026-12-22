@@ -5,7 +5,12 @@ import {
   type Scrollbar,
   type Scrollbars,
 } from '@soundor/react';
-import { act, advanceTime, render } from '@soundor/testing-library/react';
+import {
+  act,
+  advanceTime,
+  render,
+  testView,
+} from '@soundor/testing-library/react';
 import { useLayoutEffect, useRef } from 'react';
 import { PointerEvent, type UiNode } from 'soundor:ui';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -154,6 +159,23 @@ describe('useScrollbar', () => {
     laidOut(100, 10000, 100);
     await frame();
     expect(thumb.style.height).toBe(16);
+  });
+
+  it('ignores what rounding to device pixels leaves over, at any scale', async () => {
+    await render(<Bar />);
+    // One device pixel at 1.33, and two.
+    await act(async () => testView.resize({ scale: 1.33 }));
+    laidOut(100, 100.75, 100);
+    await frame();
+    expect(bar.visible).toBe(false);
+    laidOut(100, 101.51, 100);
+    await frame();
+    expect(bar.visible).toBe(true);
+    // The scale alone changes, with nothing resized.
+    await act(async () => testView.resize({ scale: 0.75 }));
+    expect(bar.visible).toBe(true);
+    await act(async () => testView.resize({ scale: 0.5 }));
+    expect(bar.visible).toBe(false);
   });
 
   it('observes the scroll view, what it scrolls and the track, until it goes', async () => {

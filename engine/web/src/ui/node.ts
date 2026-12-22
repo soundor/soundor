@@ -822,6 +822,7 @@ export class UiNode extends TreeEventTarget {
         this.#announceScroll();
       },
       () => this.inputDisabled,
+      () => this.#view.pixelScale(),
     );
     this.#indicators.setEnabled(this.#scrollIndicators);
     // Scrolling from code is told by the browser's own event, as natively
@@ -1259,6 +1260,11 @@ export class UiNode extends TreeEventTarget {
         node.#place();
       }
     }
+  }
+
+  /** @internal The view's scale changed: what overflows by a device pixel did. */
+  static rescaled(node: UiNode): void {
+    node.#indicators?.place();
   }
 
   /** @internal Whether an ellipsis stands for some of its text. */

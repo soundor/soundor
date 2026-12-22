@@ -724,8 +724,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::ui
         // Tracks first, for neither to draw over the other's bar. An axis its
         // style does not scroll has none, however far its content reaches.
         const Style& style = node.style();
-        const bool down = style.scrollsY() && content.height > client.height + 0.5f && box.height > 0;
-        const bool across = style.scrollsX() && content.width > client.width + 0.5f && box.width > 0;
+        const bool down = style.scrollsY() && surface->overflows(content.height, client.height) && box.height > 0;
+        const bool across = style.scrollsX() && surface->overflows(content.width, client.width) && box.width > 0;
         if (down && node.scrollbarGrown(true))
             canvas.drawRect(SkRect::MakeXYWH(box.x + box.width - scrollbar::trackThickness, box.y,
                                              scrollbar::trackThickness, box.height),

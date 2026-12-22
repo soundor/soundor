@@ -493,6 +493,15 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::ui
         // border and outline widths to whole numbers of them.
         void setScale(float scale);
         [[nodiscard]] float scale() const noexcept { return pixelScale; }
+        // Whether `content` is longer than the `client` room it scrolls in by
+        // more than rounding to device pixels makes it: what shows a scroll
+        // indicator. The same rule as overflows() in web/src/ui/scroll-indicators.ts
+        // and useScrollbar().
+        [[nodiscard]] bool overflows(float content, float client) const noexcept
+        {
+            // One device pixel, and a little for float error.
+            return (content - client) * pixelScale > 1.05f;
+        }
         // The part of the view always shown whole, in its logical pixels:
         // all of it (nullopt, the default), or less where the backend lays
         // the view out beyond the size the plugin designed it at (an editor

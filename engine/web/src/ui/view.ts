@@ -700,8 +700,14 @@ export class Engine implements ViewLink {
       // Edges are on device pixels: at another scale, all of them move.
       this.core.setScale(size.scale > 0 ? size.scale : 1);
       this.core.setSize(size.width, size.height);
+      const rescaled = size.scale !== this.#layoutSize.scale;
       this.#layoutSize = size;
       this.layoutChanged();
+      if (rescaled)
+        for (const handle of this.#handles.values()) {
+          const node = handle.deref();
+          if (node !== undefined) UiNode.rescaled(node);
+        }
     }
     if (size === this.#notifiedSize) return;
     this.#notifiedSize = size;

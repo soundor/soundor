@@ -5,7 +5,12 @@ import {
   useState,
   type RefObject,
 } from 'react';
-import type { PointerEvent, UiNode } from 'soundor:ui';
+import {
+  subscribeViewSize,
+  viewSize,
+  type PointerEvent,
+  type UiNode,
+} from 'soundor:ui';
 
 /** What the hook watches, and what tells it. */
 interface Watching {
@@ -111,7 +116,9 @@ function useBar(
     // Not laid out, or laid out to nothing: nothing can be asked of it.
     if (client <= 0) return null;
     const content = vertical ? node.scrollHeight : node.scrollWidth;
-    if (content <= client + 0.5) return null;
+    // Rounding to device pixels makes a difference of one of them at most:
+    // the rule of the view's own indicators (Surface::overflows()).
+    if ((content - client) * (viewSize().scale || 1) <= 1.05) return null;
     // What the thumb has to travel along: inside the track's padding.
     const room =
       (vertical ? track.current?.clientHeight : track.current?.clientWidth) ??
@@ -161,7 +168,7 @@ function useBar(
   };
 
   // What changes the bar: the view's size, its children's and the track's,
-  // which a ResizeObserver tells, and scrolling. The nodes come and go with
+  // which a ResizeObserver tells, the view's scale, and scrolling. The nodes come and go with
   // renders, so each render checks that it watches the ones there are.
   const latest = useRef(sync);
   useLayoutEffect(() => {
@@ -207,6 +214,8 @@ function useBar(
     },
     [onChange],
   );
+
+  useEffect(() => subscribeViewSize(onChange), [onChange]);
 
   const position = (event: PointerEvent) =>
     vertical ? event.clientY : event.clientX;
