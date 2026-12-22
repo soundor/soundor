@@ -16,6 +16,7 @@ import {
   type EventName,
   type DebugMethod,
   methodParams,
+  type Params,
 } from '@soundor/devtools-protocol';
 
 import type { DevToolsConnection } from '../server';
@@ -208,6 +209,7 @@ export async function startSimulatedRuntime(options: SimulatedRuntimeOptions) {
   let skipUpload = false;
   // Synthetic input, as the engine keeps it: what the application received.
   const inputLog: string[] = [];
+  const fileWindowAnswers: Params<'Input.answerFileWindow'>[] = [];
   let typed = '';
   let focused: string | null = null;
   // Each client's own debug state, as the engine keeps it: its synthetic
@@ -460,6 +462,10 @@ export async function startSimulatedRuntime(options: SimulatedRuntimeOptions) {
         inputLog.push(`focus:${node.id}`);
       }
     }
+    if (command.method === 'Input.answerFileWindow')
+      fileWindowAnswers.push(
+        methodParams['Input.answerFileWindow'].parse(command.params),
+      );
     if (command.method === 'Diagnostics.getMetrics') result = metrics;
     if (command.method === 'Diagnostics.setRecording') {
       const { enabled } = methodParams['Diagnostics.setRecording'].parse(
@@ -653,6 +659,8 @@ export async function startSimulatedRuntime(options: SimulatedRuntimeOptions) {
     commands,
     /** What synthetic input the application received, in order. */
     inputLog,
+    /** What the next file windows are answered with, in order. */
+    fileWindowAnswers,
     /** Text typed so far. */
     get typed() {
       return typed;

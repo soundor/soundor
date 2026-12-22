@@ -190,6 +190,8 @@ export const testPresets: typeof rawTestPresets = {
 export const testHost: typeof rawTestHost = {
   set: (state) => syncUpdate(() => rawTestHost.set(state)),
   openedURLs: () => rawTestHost.openedURLs(),
+  savedFiles: () => rawTestHost.savedFiles(),
+  answerSaveFile: (answer) => rawTestHost.answerSaveFile(answer),
 };
 export const testView: typeof rawTestView = {
   resize: (size) => syncUpdate(() => rawTestView.resize(size)),

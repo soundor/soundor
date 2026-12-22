@@ -12,6 +12,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <deque>
 #include <filesystem>
 #include <functional>
 #include <limits>
@@ -37,8 +38,10 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::web
         platform::HostEnvironment environment;
         // Backs soundor:host's openURL(); without it, openURL() rejects.
         std::shared_ptr<platform::UrlOpener> urlOpener;
+        // Backs soundor:fs's saveFile(); without it, saveFile() rejects.
+        std::shared_ptr<platform::FileDialogs> fileDialogs;
         // Consumes the view's user activation (ui::Surface's): whether input
-        // the user just gave allows openURL(). Without it, nothing does.
+        // the user just gave allows openURL() and saveFile(). Without it, nothing does.
         std::function<bool()> consumeUserActivation;
     };
 
@@ -95,6 +98,10 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::web
         std::unordered_map<std::uint64_t, std::shared_ptr<platform::CancellationToken>> cancellations;
         std::uint64_t nextOperationId = 1;
         std::optional<platform::HostSnapshot> lastHostSnapshot;
+        // One file window shows at a time.
+        bool fileWindowOpen = false;
+        // What tests answer the next file windows with (RuntimeHost::answerFileWindow()).
+        std::deque<platform::FileDialogs::Choice> fileWindowAnswers;
 
     private:
         platform::WorkerThread* fileWorker = nullptr;

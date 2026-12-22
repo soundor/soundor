@@ -258,6 +258,7 @@ namespace soundor::vst3
         options.http = platform::systemHttpClient();
         // openURL(): the system's default browser.
         options.urlOpener = platform::systemUrlOpener();
+        options.fileDialogs = platform::systemFileDialogs([this] { return window ? window->view() : nullptr; });
         options.dataDirectory = dataDirectory(definition.id);
         options.parameters = uiParameters;
         Controller* target = &owner;

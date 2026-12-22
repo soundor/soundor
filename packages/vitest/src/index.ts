@@ -399,7 +399,7 @@ function virtualModule(
       streams
     );
   }
-  return [
+  const stubs = [
     'readBytes',
     'readText',
     'writeBytes',
@@ -415,4 +415,5 @@ function virtualModule(
         `export async function ${key}() { throw new Error('soundor:fs.${key} is unavailable in the simulated runtime; use soundor:storage or vi.mock("soundor:fs")'); }`,
     )
     .join('\n');
+  return `${header}export const saveFile = options => getTestRuntime().saveFile(options);\n${stubs}`;
 }

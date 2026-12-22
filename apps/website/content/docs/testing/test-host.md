@@ -1,11 +1,13 @@
 ---
 title: 'testHost'
-description: 'Sets what the host reports in a test: its name, sample rate, transport; lists the pages it opened.'
+description: 'Sets what the host reports in a test: its name, sample rate, transport; lists the pages it opened and the files it saved.'
 ---
 
 ```ts
 testHost.set(state: Partial<HostSnapshot>): void;
 testHost.openedURLs(): readonly string[];
+testHost.savedFiles(): readonly { name: string; data: Uint8Array }[];
+testHost.answerSaveFile(answer: string | null | Error | Promise<…>): void;
 ```
 
 Merges `state` into the host's snapshot (`soundor:host`) and tells its
@@ -45,6 +47,32 @@ expect(testHost.openedURLs()).toEqual(['https://soundor.dev/docs']);
 Input from `userEvent` (a click, a key, an accessibility action) allows one
 page for 5 seconds of [virtual time](/docs/testing/advance-time); a call
 without it rejects with a `NotAllowedError`, as in the runtimes.
+
+## Saved files
+
+[`saveFile()`](/docs/api/fs#savefile) (`soundor:fs`) shows no window and
+writes nothing in a test: it checks its options and the user input as the
+runtimes do, and the user saves under the suggested name.
+`testHost.savedFiles()` lists the files, in order.
+
+```tsx
+await user.click(screen.getByRole('button', { name: 'Export' }));
+const [file] = testHost.savedFiles();
+expect(file?.name).toBe('Warm.json');
+expect(new TextDecoder().decode(file?.data)).toBe('{"gain":0.5}');
+```
+
+`testHost.answerSaveFile()` says before what the user does instead in the
+next window: the name they save under, `null` when they cancel, or an error
+`saveFile()` rejects with. A promise keeps the window open until it settles.
+
+```tsx
+testHost.answerSaveFile(null);
+await user.click(screen.getByRole('button', { name: 'Export' }));
+expect(testHost.savedFiles()).toEqual([]);
+
+testHost.answerSaveFile(new DOMException('Disk full', 'QuotaExceededError'));
+```
 
 ## Good to know
 

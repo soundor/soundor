@@ -30,7 +30,7 @@ test('loads a preset', async () => {
 - **Return the declared shape:** a promise for an `async` method; thrown
   errors and rejections reach the UI as they would.
 - **Other modules** are mocked with Vitest itself: `vi.mock('soundor:fs')`
-  for files. Storage is real, in memory, and empty in every test.
+  for the plugin's own files. Storage is real, in memory, and empty in every test.
 
 ## Native events
 

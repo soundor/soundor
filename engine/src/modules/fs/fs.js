@@ -1,8 +1,9 @@
 // soundor:fs — asynchronous file access confined to the plugin's private data
 // directory. Paths are relative ('presets/warm.json'); there is no way to name
-// a file outside that directory.
+// a file outside that directory. saveFile() writes one file elsewhere: where
+// the user says, in the system's window.
 
-import { fsOperation } from 'soundor:internal/platform';
+import { fsOperation, saveFile as save } from 'soundor:internal/platform';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -23,16 +24,18 @@ export async function readText(file) {
   return decoder.decode(await readBytes(file));
 }
 
+function bytesOf(data) {
+  return data instanceof ArrayBuffer
+    ? new Uint8Array(data)
+    : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+}
+
 /** Replaces the file atomically, creating missing parent directories. */
 export function writeBytes(file, data) {
   if (!(data instanceof ArrayBuffer || ArrayBuffer.isView(data))) {
     throw new TypeError('writeBytes() expects an ArrayBuffer or a typed array');
   }
-  const bytes =
-    data instanceof ArrayBuffer
-      ? new Uint8Array(data)
-      : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-  return fsOperation('writeBytes', path(file), bytes, false);
+  return fsOperation('writeBytes', path(file), bytesOf(data), false);
 }
 
 /** Writes `text` as UTF-8, atomically. */
@@ -71,4 +74,28 @@ export function stat(target) {
 
 export async function exists(target) {
   return (await stat(target)) !== null;
+}
+
+/**
+ * Asks the user where to save a file, in the system's window, and writes
+ * `data` there: { name } of the file, or null when they cancelled.
+ */
+export async function saveFile(options) {
+  if (options === null || typeof options !== 'object')
+    throw new TypeError('saveFile(): expected { name, data }');
+  const { name, data } = options;
+  if (typeof name !== 'string' || name === '')
+    throw new TypeError('saveFile(): name must be a non-empty string');
+  if (
+    name === '.' ||
+    name === '..' ||
+    ['/', '\\', '\0'].some((character) => name.includes(character))
+  )
+    throw new TypeError('saveFile(): name is a file name, not a path');
+  if (typeof data === 'string') return save(name, encoder.encode(data));
+  if (!(data instanceof ArrayBuffer || ArrayBuffer.isView(data)))
+    throw new TypeError(
+      'saveFile(): data must be a string, an ArrayBuffer or a typed array',
+    );
+  return save(name, bytesOf(data));
 }

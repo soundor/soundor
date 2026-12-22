@@ -85,8 +85,9 @@ clipboard, JSON storage, and animations on a virtual clock.
 
 Not simulated: layout and pixels (no positions, nothing drawn; the view's
 size is only what [`testView`](/docs/testing/test-view) sets), canvas
-drawing, audio, a DAW, Hermes and the native engine, and `soundor:fs` (mock
-it with `vi.mock('soundor:fs')`). A test checks behavior; what it looks like,
+drawing, audio, a DAW, Hermes and the native engine, and the plugin's own
+files in `soundor:fs` (mock it with `vi.mock('soundor:fs')`; `saveFile()` is
+simulated). A test checks behavior; what it looks like,
 and how it sounds, needs the plugin itself: that is what
 [end-to-end tests](/docs/testing/e2e) are for.
 

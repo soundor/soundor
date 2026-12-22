@@ -10,6 +10,7 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace soundor;
@@ -67,7 +68,194 @@ namespace
         std::ifstream in(path, std::ios::binary);
         return { std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>() };
     }
+
+    // The system's file window, which the test answers.
+    struct FakeDialogs final : platform::FileDialogs
+    {
+        void save(std::string name, Completion complete) override
+        {
+            names.push_back(std::move(name));
+            pending = std::move(complete);
+        }
+        void dismiss() override
+        {
+            ++dismissed;
+            if (pending)
+                answer(Files {});
+        }
+        void answer(Choice choice) { std::exchange(pending, nullptr)(std::move(choice)); }
+
+        std::vector<std::string> names;
+        Completion pending;
+        int dismissed = 0;
+    };
+
+    void press(WebFixture& f)
+    {
+        f.host.surface().key(ui::KeyInput { .key = "Enter" });
+    }
+
+    // Calls saveFile() after a press: `result` tells how it settled.
+    void startSaving(WebFixture& f, const std::string& options)
+    {
+        press(f);
+        f.run("import { saveFile } from 'soundor:fs';\n"
+              "globalThis.done = false; saveFile("
+              + options
+              + ").then((v) => { globalThis.result = JSON.stringify(v); }, (e) => { globalThis.result = e.name + ': ' "
+                "+ e.message; }).finally(() => { globalThis.done = true; });");
+    }
+
+    std::string saved(WebFixture& f)
+    {
+        REQUIRE(f.tickUntil("done"));
+        return f.eval("globalThis.result").asString();
+    }
 } // namespace
+
+TEST_SUITE("saveFile")
+{
+    constexpr const char* activation =
+        "NotAllowedError: saveFile(): only in response to user input (a press, a key or an accessibility action)";
+
+    TEST_CASE("writes the data where the user says, and gives the name only")
+    {
+        TempDir folder;
+        auto dialogs = std::make_shared<FakeDialogs>();
+        auto options = withData({}); // it needs no data directory
+        options.fileDialogs = dialogs;
+        WebFixture f(options);
+
+        startSaving(f, "{ name: 'Preset é.json', data: 'h\u00e9llo' }");
+        CHECK(dialogs->names == std::vector<std::string> { "Preset é.json" });
+        CHECK_FALSE(f.eval("done").asBoolean());
+        dialogs->answer(platform::FileDialogs::Files { folder.path / "other.json" });
+        CHECK(saved(f) == "{\"name\":\"other.json\"}");
+        CHECK(readFile(folder.path / "other.json") == "h\xc3\xa9llo");
+
+        // Bytes, as they were when it was called; a longer file is replaced whole.
+        startSaving(f, "{ name: 'a.bin', data: (globalThis.bytes = new Uint8Array([9, 65, 66, 9]), "
+                       "bytes.subarray(1, 3)) }");
+        f.eval("bytes.fill(0)");
+        dialogs->answer(platform::FileDialogs::Files { folder.path / "other.json" });
+        CHECK(saved(f) == "{\"name\":\"other.json\"}");
+        CHECK(readFile(folder.path / "other.json") == "AB");
+
+        startSaving(f, "{ name: 'empty', data: new ArrayBuffer(0) }");
+        dialogs->answer(platform::FileDialogs::Files { folder.path / "empty" });
+        CHECK(saved(f) == "{\"name\":\"empty\"}");
+        CHECK(fs::file_size(folder.path / "empty") == 0);
+    }
+
+    TEST_CASE("writes through a link and keeps what is beside the file")
+    {
+        TempDir folder;
+        std::ofstream(folder.path / "real.txt") << "before";
+        std::error_code error;
+        fs::create_symlink(folder.path / "real.txt", folder.path / "link.txt", error);
+        if (error)
+            return;
+        auto dialogs = std::make_shared<FakeDialogs>();
+        auto options = withData({});
+        options.fileDialogs = dialogs;
+        WebFixture f(options);
+        startSaving(f, "{ name: 'x', data: 'after' }");
+        dialogs->answer(platform::FileDialogs::Files { folder.path / "link.txt" });
+        CHECK(saved(f) == "{\"name\":\"link.txt\"}");
+        CHECK(fs::is_symlink(folder.path / "link.txt"));
+        CHECK(readFile(folder.path / "real.txt") == "after");
+    }
+
+    TEST_CASE("gives null when the user cancels, and rejects when the window or the write fails")
+    {
+        TempDir folder;
+        auto dialogs = std::make_shared<FakeDialogs>();
+        auto options = withData({});
+        options.fileDialogs = dialogs;
+        WebFixture f(options);
+        startSaving(f, "{ name: 'x', data: '' }");
+        dialogs->answer(platform::FileDialogs::Files {});
+        CHECK(saved(f) == "null");
+        startSaving(f, "{ name: 'x', data: '' }");
+        dialogs->answer(platform::FileDialogs::Failure { "it broke" });
+        CHECK(saved(f) == "OperationError: saveFile(): it broke");
+        startSaving(f, "{ name: 'x', data: '' }");
+        dialogs->answer(platform::FileDialogs::Failure { "there is none", true });
+        CHECK(saved(f) == "NotSupportedError: saveFile(): there is none");
+        startSaving(f, "{ name: 'x', data: '' }");
+        dialogs->answer(platform::FileDialogs::Files { folder.path / "missing" / "x.txt" });
+        CHECK(saved(f).find("NotFoundError: saveFile(): cannot write 'x.txt': ") == 0);
+    }
+
+    TEST_CASE("needs user input, and one window shows at a time")
+    {
+        auto dialogs = std::make_shared<FakeDialogs>();
+        auto options = withData({});
+        options.fileDialogs = dialogs;
+        WebFixture f(options);
+        // Mistakes leave the activation for a call that is right.
+        for (const auto& [arguments, problem] : std::vector<std::pair<std::string, std::string>> {
+                 { "undefined", "expected { name, data }" },
+                 { "{ data: '' }", "name must be a non-empty string" },
+                 { "{ name: '', data: '' }", "name must be a non-empty string" },
+                 { "{ name: 'a/b', data: '' }", "name is a file name, not a path" },
+                 { "{ name: 'a\\\\b', data: '' }", "name is a file name, not a path" },
+                 { "{ name: '..', data: '' }", "name is a file name, not a path" },
+                 { "{ name: 'a', data: 1 }", "data must be a string, an ArrayBuffer or a typed array" },
+             })
+        {
+            CAPTURE(arguments);
+            startSaving(f, arguments);
+            CHECK(saved(f) == "TypeError: saveFile(): " + problem);
+        }
+        CHECK(dialogs->names.empty());
+
+        constexpr const char* imports = "import { saveFile } from 'soundor:fs';\n";
+        startSaving(f, "{ name: 'x', data: '' }");
+        press(f);
+        CHECK(await(f, imports, "await saveFile({ name: 'y', data: '' });").asString()
+              == "rejected: InvalidStateError: saveFile(): a file window is already open");
+        dialogs->answer(platform::FileDialogs::Files {});
+        f.host.tick();
+        startSaving(f, "{ name: 'x', data: '' }");
+        dialogs->answer(platform::FileDialogs::Files {});
+        CHECK(saved(f) == "null");
+        CHECK(await(f, imports, "await saveFile({ name: 'y', data: '' });").asString()
+              == std::string("rejected: ") + activation);
+    }
+
+    TEST_CASE("a runtime that goes closes its window")
+    {
+        TempDir folder;
+        auto dialogs = std::make_shared<FakeDialogs>();
+        auto options = withData({});
+        options.fileDialogs = dialogs;
+        {
+            WebFixture f(options);
+            startSaving(f, "{ name: 'x', data: '' }");
+        }
+        CHECK(dialogs->dismissed == 1);
+        {
+            const WebFixture f(options);
+        }
+        CHECK(dialogs->dismissed == 1);
+    }
+
+    TEST_CASE("without windows it rejects; tests can answer in the user's place")
+    {
+        TempDir folder;
+        WebFixture f;
+        startSaving(f, "{ name: 'x', data: '' }");
+        CHECK(saved(f) == "NotSupportedError: saveFile(): this runtime has no file windows");
+        f.host.answerFileWindow(platform::FileDialogs::Files { folder.path / "x.txt" });
+        f.host.answerFileWindow(platform::FileDialogs::Files {});
+        startSaving(f, "{ name: 'x', data: 'answered' }");
+        CHECK(saved(f) == "{\"name\":\"x.txt\"}");
+        CHECK(readFile(folder.path / "x.txt") == "answered");
+        startSaving(f, "{ name: 'x', data: '' }");
+        CHECK(saved(f) == "null");
+    }
+}
 
 TEST_SUITE("soundor:fs")
 {
@@ -367,11 +555,6 @@ TEST_SUITE("soundor:host")
     };
 
     constexpr const char* openImports = "import { openURL } from 'soundor:host';\n";
-
-    void press(WebFixture & f)
-    {
-        f.host.surface().key(ui::KeyInput { .key = "Enter" });
-    }
 
     TEST_CASE("openURL hands an http:, https: or mailto: URL to the opener after user input")
     {

@@ -9,6 +9,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -114,6 +115,43 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::platform
     // module's, one at a time, and refuses any scheme but http:, https: and
     // mailto:. On other systems every URL fails, saying so.
     [[nodiscard]] std::shared_ptr<UrlOpener> systemUrlOpener();
+
+    // ── File windows (back soundor:fs's saveFile()) ──────────────────────────
+
+    // The system's windows in which the user chooses files.
+    class FileDialogs
+    {
+    public:
+        struct Failure
+        {
+            std::string message;
+            // The system has no such window at all.
+            bool unsupported = false;
+        };
+        // What the user chose; nothing when they cancelled.
+        using Files = std::vector<std::filesystem::path>;
+        using Choice = std::variant<Files, Failure>;
+        using Completion = std::function<void(Choice choice)>;
+
+        virtual ~FileDialogs() = default;
+
+        // Asks where to save a file, starting with the file name `name`
+        // (UTF-8), and before replacing one. Does not block the calling (UI)
+        // thread; calls `complete` exactly once, from any thread. One window
+        // shows at a time: the caller waits for the one before.
+        virtual void save(std::string name, Completion complete) = 0;
+
+        // Closes the window that shows, if any, as if the user cancelled.
+        virtual void dismiss() = 0;
+    };
+
+    // The system's, belonging to the window that holds `editorWindow`'s view
+    // (an X11 window id, HWND or NSView*, asked for on the UI thread each
+    // time; null: none): NSSavePanel on macOS, the shell's file dialog on
+    // Windows, and on Linux the desktop portal's, else zenity's or kdialog's.
+    // None waits on the UI thread, and destroying this closes its window.
+    // Null where there are none (iOS).
+    [[nodiscard]] std::shared_ptr<FileDialogs> systemFileDialogs(std::function<void*()> editorWindow);
 
     // ── Host information (backs soundor:host) ────────────────────────────────
 

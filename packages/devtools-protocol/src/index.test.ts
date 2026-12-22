@@ -193,6 +193,7 @@ it('validates input commands and keeps them behind their own capability', async 
     'Input.dispatchKey',
     'Input.typeText',
     'Input.focus',
+    'Input.answerFileWindow',
   ] as const) {
     expect(methodCapability(method)).toBe('input');
   }

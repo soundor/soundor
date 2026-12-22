@@ -470,6 +470,27 @@ export class Driver {
   }
 
   /**
+   * Answers the next file window the plugin asks for (`saveFile()` of
+   * `soundor:fs`) in the user's place, without showing one: with the path of
+   * the file to save (relative to the working directory), `null` as if the
+   * user cancelled, or `{ error }` as if the window failed. Call it before
+   * the input that opens the window; several answers are used in order, and
+   * a reload forgets those left.
+   */
+  async answerFileWindow(
+    answer: string | null | { readonly error: string },
+    options?: CallOptions,
+  ): Promise<void> {
+    await this.#interact(
+      'Input.answerFileWindow',
+      answer !== null && typeof answer === 'object'
+        ? { error: answer.error }
+        : { paths: answer === null ? [] : [resolve(answer)] },
+      options,
+    );
+  }
+
+  /**
    * What is at a point of the view (logical pixels): the deepest node input
    * there reaches, and its ancestors from a root. Sends no input.
    */

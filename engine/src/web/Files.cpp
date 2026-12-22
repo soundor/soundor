@@ -3,18 +3,24 @@
 //
 // <data>/files/        the root of soundor:fs (relative paths only)
 // <data>/storage.json  soundor:storage, a JSON object of key → JSON text
+//
+// And saveFile(), which writes one file the user chooses anywhere, in the
+// system's window (platform::FileDialogs).
 
 #include "web/Functions.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <sstream>
 #include <string>
 #include <system_error>
@@ -669,11 +675,149 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::web
                 [kind = bind::toString(context, args[0]), file, key = bind::toString(context, args[1]),
                  value = bind::toString(context, args[2])] { return runStorageOperation(kind, file, key, value); });
         }
+
+        // ── The user's files ─────────────────────────────────────────────────
+
+        using platform::FileDialogs;
+
+        // Shows a file window with `show(dialogs, completion)`, if input the
+        // user just gave activated the view: null when the user cancels, else
+        // `chosen(state, id, files)`, on the UI thread, settles the promise.
+        template <typename Show, typename Chosen>
+        jsi::Value openFileWindow(ContextState& context, const char* name, Show&& show, Chosen&& chosen)
+        {
+            State& state = requireState(context);
+            std::uint64_t id = 0;
+            jsi::Value promise = state.beginOperation(context, name, id);
+            const std::string call = std::string(name) + "(): ";
+            if (state.services.fileDialogs == nullptr && state.fileWindowAnswers.empty())
+            {
+                state.reject(id, "DOMException:NotSupportedError", call + "this runtime has no file windows");
+                return promise;
+            }
+            if (state.fileWindowOpen)
+            {
+                state.reject(id, "DOMException:InvalidStateError", call + "a file window is already open");
+                return promise;
+            }
+            if (! state.services.consumeUserActivation || ! state.services.consumeUserActivation())
+            {
+                state.reject(id, "DOMException:NotAllowedError",
+                             call + "only in response to user input (a press, a key or an accessibility action)");
+                return promise;
+            }
+            state.fileWindowOpen = true;
+            // It may run on any thread: it only hands the choice to the UI
+            // thread.
+            auto complete = [completions = state.completions, id, call,
+                             chosen = std::forward<Chosen>(chosen)](FileDialogs::Choice choice)
+            {
+                completions->post(
+                    [id, call, chosen, choice = std::move(choice)](State& ui, ContextState&) mutable
+                    {
+                        ui.fileWindowOpen = false;
+                        if (const auto* problem = std::get_if<FileDialogs::Failure>(&choice))
+                            ui.reject(id,
+                                      problem->unsupported ? "DOMException:NotSupportedError"
+                                                           : "DOMException:OperationError",
+                                      call + problem->message);
+                        else if (auto& files = std::get<FileDialogs::Files>(choice); files.empty())
+                            ui.resolve(id, [](ContextState&) { return jsi::Value::null(); });
+                        else
+                            chosen(ui, id, std::move(files));
+                    });
+            };
+            if (state.fileWindowAnswers.empty())
+            {
+                show(*state.services.fileDialogs, std::move(complete));
+                return promise;
+            }
+            auto answer = std::move(state.fileWindowAnswers.front());
+            state.fileWindowAnswers.pop_front();
+            complete(std::move(answer));
+            return promise;
+        }
+
+        std::error_code lastError()
+        {
+            return { errno != 0 ? errno : EIO, std::generic_category() };
+        }
+
+        // Writes the file itself, unlike writeAtomically(): the user chose
+        // it, so a link stays one and its permissions stay, and a sandboxed
+        // host may write there and nowhere beside it. A file that was not
+        // there is not left half-written.
+        std::error_code writeInPlace(const fs::path& target, const std::vector<std::uint8_t>& bytes)
+        {
+            std::error_code ignored;
+            const bool existed = fs::exists(target, ignored);
+            errno = 0;
+            std::FILE* opened = nullptr;
+#if defined(_WIN32)
+            if (const errno_t code = _wfopen_s(&opened, target.c_str(), L"wb"); code != 0)
+                return { code, std::generic_category() };
+#else
+            opened = std::fopen(target.c_str(), "wbe");
+#endif
+            std::unique_ptr<std::FILE, int (*)(std::FILE*)> file(opened, &std::fclose);
+            if (file == nullptr)
+                return lastError();
+            std::error_code error;
+            if (std::fwrite(bytes.data(), 1, bytes.size(), file.get()) != bytes.size())
+                error = lastError();
+            if (std::fclose(file.release()) != 0 && ! error)
+                error = lastError();
+            if (error && ! existed)
+                fs::remove(target, ignored);
+            return error;
+        }
+
+        // saveFile(name, data: Uint8Array) → { name } of the file the user
+        // chose, once `data` is written there; null when they cancelled.
+        jsi::Value saveFile(ContextState& context, const jsi::Value&, const jsi::Value* args, std::size_t count)
+        {
+            if (count < 2)
+                bind::throwInternalError(context, "saveFile() misused");
+            std::string name = bind::toString(context, args[0]);
+            std::span<const std::uint8_t> bytes;
+            bind::read(context, args[1], bind::Path { "saveFile" }, bytes);
+            // Kept until the user chose: the caller's may change meanwhile.
+            auto data = std::make_shared<const std::vector<std::uint8_t>>(bytes.begin(), bytes.end());
+            return openFileWindow(
+                context, "saveFile", [&](FileDialogs& dialogs, FileDialogs::Completion complete)
+                { dialogs.save(std::move(name), std::move(complete)); },
+                [data](State& state, std::uint64_t id, FileDialogs::Files files)
+                {
+                    state.worker().post(
+                        [completions = state.completions, id, data, file = std::move(files.front())]
+                        {
+                            const auto error = writeInPlace(file, *data);
+                            completions->post(
+                                [id, error, name = utf8Name(file)](State& ui, ContextState&)
+                                {
+                                    if (error)
+                                    {
+                                        const auto problem = failure(error, "saveFile(): cannot write '" + name + "'");
+                                        ui.reject(id, problem.kind, problem.message);
+                                        return;
+                                    }
+                                    ui.resolve(id,
+                                               [&](ContextState& c)
+                                               {
+                                                   bind::ObjectBuilder object(c);
+                                                   object.set("name", bind::write(c, name));
+                                                   return object.release();
+                                               });
+                                });
+                        });
+                });
+        }
     } // namespace
 
     std::vector<NativeFunction> fileFunctions()
     {
         return {
+            { "saveFile", saveFile, 2 },
             { "fsOperation", fsOperation, 4 },
             { "storageOperation", storageOperation, 3 },
         };
