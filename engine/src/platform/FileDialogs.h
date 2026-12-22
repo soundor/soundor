@@ -10,16 +10,36 @@
 
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace soundor::inline SOUNDOR_ABI_NAMESPACE::platform
 {
     struct FileWindow
     {
-        // The file name it starts with.
+        enum class Kind
+        {
+            Save,
+            Open,
+        };
+        Kind kind = Kind::Save;
+        // Save: the file name it starts with.
         std::string name;
+        // Open: the extensions to show (FileDialogs::open()), and whether
+        // several files can be chosen.
+        std::vector<std::string> types;
+        bool multiple = false;
         // The window it belongs to: parentWindow()'s.
         void* parent = nullptr;
     };
+
+    // The extensions as people read them: ".wav, .aiff".
+    [[nodiscard]] inline std::string typesLabel(const std::vector<std::string>& types)
+    {
+        std::string label;
+        for (const std::string& type : types)
+            label += (label.empty() ? "" : ", ") + type;
+        return label;
+    }
 
     // The window a file window belongs to, given the editor's: read on the UI
     // thread.

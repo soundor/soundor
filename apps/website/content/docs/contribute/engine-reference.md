@@ -184,15 +184,16 @@ the same checks with the same messages.
 ### File windows
 
 `platform::systemFileDialogs()` is the `FileDialogs` the VST3 runtime gives
-`soundor:fs`'s `saveFile()` (`RuntimeHost::Options::fileDialogs`; without one,
-it rejects with a `NotSupportedError`). It takes a function that gives the
+`soundor:fs`'s `saveFile()` and `openFiles()`
+(`RuntimeHost::Options::fileDialogs`; without one, they reject with a
+`NotSupportedError`). It takes a function that gives the
 editor's native view, asked on the UI thread each time, and finds the host's
 window that holds it.
 
 | Platform | Window                                                                                                                                                                                                                                                                                                                                                   |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| macOS    | `NSSavePanel` as a sheet (`src/platform/apple/FileDialogs.mm`), on the main thread, which goes on; iOS has none                                                                                                                                                                                                                                          |
-| Windows  | `IFileSaveDialog` on a thread of its own, apartment-threaded, owned by the root window                                                                                                                                                                                                                                                                   |
+| macOS    | `NSSavePanel` or `NSOpenPanel` as a sheet (`src/platform/apple/FileDialogs.mm`), on the main thread, which goes on; iOS has none                                                                                                                                                                                                                         |
+| Windows  | `IFileSaveDialog` or `IFileOpenDialog` on a thread of its own, apartment-threaded, owned by the root window                                                                                                                                                                                                                                              |
 | Linux    | The portal's `FileChooser` over a private D-Bus connection, on a thread of its own, with the top-level X11 window (the ancestor with `WM_STATE`) as `parent_window`. When the call fails (no session bus, no portal, no file chooser), `zenity` or `kdialog` as a process (`kdialog` first under KDE). GTK and Qt are never loaded in the host's process |
 
 An editor that goes dismisses its window without waiting for it; the threads
@@ -203,6 +204,12 @@ dialog sends its owner as it goes.
 The choice comes back to the UI thread, and the file is written on the worker,
 in place rather than through a temporary file beside it: a link stays one,
 permissions stay, and a sandboxed host may only write the file the user chose.
+
+The types of `openFiles()` are a hint to the system: macOS matches the last
+part of a name only, and the globs given to Linux's windows spell out both
+cases (`*.[wW][aA][vV]`). `Files.cpp` checks every name picked. JavaScript gets
+an id for each file, never its path; the runtime keeps the path, size and
+modification time, and compares them before and after reading.
 
 Tests answer the next window instead of showing one:
 `RuntimeHost::answerFileWindow()`, which DevTools' `Input.answerFileWindow`
@@ -685,8 +692,8 @@ await writeText('presets/warm.json', JSON.stringify(preset));
 - **`soundor:fs`:** asynchronous file access confined to `<data>/files`. Paths
   are relative; `..`, absolute paths and symlinks leading outside are refused.
   Writes are atomic. Errors are `DOMException`s (`NotFoundError`,
-  `NotAllowedError`, …). `saveFile()` writes elsewhere, where the user says
-  ([File windows](#file-windows)).
+  `NotAllowedError`, …). `saveFile()` and `openFiles()` write and read
+  elsewhere, the files the user chooses ([File windows](#file-windows)).
 
 `<data>` is the plugin's private data directory, chosen by the backend (the
 VST3 adapter's: `<user application data>/Soundor/<plugin.id>`).

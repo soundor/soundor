@@ -116,7 +116,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::platform
     // mailto:. On other systems every URL fails, saying so.
     [[nodiscard]] std::shared_ptr<UrlOpener> systemUrlOpener();
 
-    // ── File windows (back soundor:fs's saveFile()) ──────────────────────────
+    // ── File windows (back soundor:fs's saveFile() and openFiles()) ──────────
 
     // The system's windows in which the user chooses files.
     class FileDialogs
@@ -141,13 +141,18 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::platform
         // shows at a time: the caller waits for the one before.
         virtual void save(std::string name, Completion complete) = 0;
 
+        // Asks which files to open, one or `multiple`, showing those whose
+        // names end with one of `types` ('.wav', '.preset.json'): a hint to
+        // the system, whose choice the caller checks. Otherwise as save().
+        virtual void open(std::vector<std::string> types, bool multiple, Completion complete) = 0;
+
         // Closes the window that shows, if any, as if the user cancelled.
         virtual void dismiss() = 0;
     };
 
     // The system's, belonging to the window that holds `editorWindow`'s view
     // (an X11 window id, HWND or NSView*, asked for on the UI thread each
-    // time; null: none): NSSavePanel on macOS, the shell's file dialog on
+    // time; null: none): NSSavePanel and NSOpenPanel on macOS, the shell's file dialogs on
     // Windows, and on Linux the desktop portal's, else zenity's or kdialog's.
     // None waits on the UI thread, and destroying this closes its window.
     // Null where there are none (iOS).

@@ -146,7 +146,7 @@ calls back.
 
 UI trees, input, accessibility, parameters, host state, clipboard, JSON storage,
 and animation lifecycle are simulated. Layout, rendering, Hermes execution,
-audio, and DAW integration are unavailable. Of `soundor:fs`, `saveFile()` is
+audio, and DAW integration are unavailable. Of `soundor:fs`, `saveFile()` and `openFiles()` are
 simulated ([`testHost`](/docs/testing/test-host#saved-files)); the others
 reject with an explanation: supply a `vi.mock('soundor:fs')` when needed.
 Storage is in memory and resets between tests. See

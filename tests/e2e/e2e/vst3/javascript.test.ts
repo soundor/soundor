@@ -1,8 +1,8 @@
 // The UI's JavaScript runtime: the language and the Web globals, checked
 // inside it (src/web-apis/checks.ts), then fetch() through the system's HTTP
 // client, soundor:storage, which outlives an instance, and the files the user
-// saves.
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+// saves and opens.
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -110,4 +110,36 @@ test('saveFile() writes where the user says, or tells they cancelled or it faile
   await plugin.answerFileWindow(join(folder, 'missing', 'x.txt'));
   await save.click();
   await expect(result).toHaveText('Saved: NotFoundError');
+});
+
+test('openFiles() reads the files the user picks, of its types and as picked', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'soundor-e2e-'));
+  closers.push(() => rm(folder, { recursive: true }));
+  const [one, two, other] = ['one.e2e.txt', 'TWO.E2E.TXT', 'other.txt'].map(
+    (name) => join(folder, name),
+  ) as [string, string, string];
+  await writeFile(one, 'first ✓');
+  await writeFile(two, 'second');
+  await writeFile(other, 'other');
+  const plugin = await launchPlugin();
+  const open = plugin.getByRole('button', { name: 'Open files' });
+  const result = plugin.getByDebugId('open.result');
+
+  await plugin.answerFileWindow([one, two]);
+  await open.click();
+  await expect(result).toHaveText(
+    'Opened: one.e2e.txt (9): first ✓, TWO.E2E.TXT (6): second',
+  );
+
+  await plugin.answerFileWindow([one, other]);
+  await open.click();
+  await expect(result).toHaveText('Opened: TypeError');
+
+  await plugin.answerFileWindow(null);
+  await open.click();
+  await expect(result).toHaveText('Opened: cancelled');
+
+  await writeFile(one, 'longer than it was');
+  await plugin.getByRole('button', { name: 'Read again' }).click();
+  await expect(result).toHaveText('Opened: NotReadableError');
 });

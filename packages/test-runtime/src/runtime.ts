@@ -20,7 +20,11 @@ import { version as runtimeVersion } from '../package.json';
 import { TestAnimation } from './animation';
 import { VirtualClock } from './clock';
 import {
+  openedFiles,
+  openFilesOptions,
   saveFileOptions,
+  type OpenedTestFile,
+  type OpenFilesAnswer,
   type SavedTestFile,
   type SaveFileAnswer,
 } from './file-windows';
@@ -154,7 +158,7 @@ export class TestRuntime {
   /** The size the simulated host is about to give, if any. */
   private pendingEditorSize: { width: number; height: number } | null = null;
   private clipboardText = '';
-  /** When input last activated the view, in virtual time (openURL(), saveFile()). */
+  /** When input last activated the view, in virtual time (openURL(), file windows). */
   private activatedAt: number | null = null;
   /** The URLs openURL() opened, in order. */
   readonly openedURLs: string[] = [];
@@ -163,6 +167,10 @@ export class TestRuntime {
   private readonly saveFileAnswers: (
     | SaveFileAnswer
     | Promise<SaveFileAnswer>
+  )[] = [];
+  private readonly openFilesAnswers: (
+    | OpenFilesAnswer
+    | Promise<OpenFilesAnswer>
   )[] = [];
   private fileWindowOpen = false;
   private cleanups = new Set<() => void>();
@@ -1507,14 +1515,7 @@ export class TestRuntime {
   async saveFile(options: unknown): Promise<{ name: string } | null> {
     this.assertActive();
     const { name, data } = saveFileOptions(options);
-    if (this.fileWindowOpen)
-      throw new DOMException(
-        'saveFile(): a file window is already open',
-        'InvalidStateError',
-      );
-    this.consumeActivation('saveFile');
-    this.fileWindowOpen = true;
-    try {
+    return this.showFileWindow('saveFile', async () => {
       const answer =
         this.saveFileAnswers.length > 0
           ? await this.saveFileAnswers.shift()!
@@ -1523,6 +1524,46 @@ export class TestRuntime {
       if (answer instanceof Error) throw answer;
       this.savedFiles.push({ name: answer, data });
       return { name: answer };
+    });
+  }
+  /** What the next open windows are answered with, in order. */
+  answerOpenFiles(answer: OpenFilesAnswer | Promise<OpenFilesAnswer>): void {
+    this.assertActive();
+    if (answer instanceof Promise) answer.catch(() => {});
+    this.openFilesAnswers.push(answer);
+  }
+  /**
+   * soundor:fs's openFiles(): checks its options, the user activation and
+   * the files as the runtimes do. The files are answerOpenFiles()'s.
+   */
+  async openFiles(options: unknown): Promise<readonly OpenedTestFile[] | null> {
+    this.assertActive();
+    const wanted = openFilesOptions(options);
+    return this.showFileWindow('openFiles', async () => {
+      if (this.openFilesAnswers.length === 0)
+        throw new Error(
+          'openFiles(): the test did not say what the user picks; call testHost.answerOpenFiles() first',
+        );
+      const answer = await this.openFilesAnswers.shift()!;
+      if (answer instanceof Error) throw answer;
+      if (answer === null || answer.length === 0) return null;
+      return openedFiles(answer, wanted);
+    });
+  }
+  /** One file window at a time, in response to input. */
+  private async showFileWindow<T>(
+    call: string,
+    choose: () => Promise<T>,
+  ): Promise<T> {
+    if (this.fileWindowOpen)
+      throw new DOMException(
+        `${call}(): a file window is already open`,
+        'InvalidStateError',
+      );
+    this.consumeActivation(call);
+    this.fileWindowOpen = true;
+    try {
+      return await choose();
     } finally {
       this.fileWindowOpen = false;
     }
@@ -1577,6 +1618,7 @@ export class TestRuntime {
     this.openedURLs.length = 0;
     this.savedFiles.length = 0;
     this.saveFileAnswers.length = 0;
+    this.openFilesAnswers.length = 0;
     this.disposed = true;
   }
 }
@@ -1584,7 +1626,7 @@ export function createTestRuntime(options: RuntimeOptions = {}) {
   return new TestRuntime(options);
 }
 
-/** How long input lets openURL() open a page and saveFile() a window, as browsers' transient activation. */
+/** How long input lets openURL() open a page, and a file window, as browsers' transient activation. */
 const USER_ACTIVATION_MILLISECONDS = 5000;
 
 /** `url` as an absolute URL openURL() may open, or a TypeError. */

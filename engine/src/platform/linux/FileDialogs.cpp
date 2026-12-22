@@ -204,6 +204,38 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::platform
             const CancellationToken& dismissed;
         };
 
+        // ── Types ────────────────────────────────────────────────────────────
+
+        // A glob of the names that end with `type`. They match by case, on
+        // this system: "*.[wW][aA][vV]".
+        std::string globOf(const std::string& type)
+        {
+            std::string glob = "*";
+            for (const char c : type)
+            {
+                const char lower = g_ascii_tolower(c);
+                const char upper = g_ascii_toupper(c);
+                if (lower == upper)
+                    glob += c;
+                else
+                    glob += { '[', lower, upper, ']' };
+            }
+            return glob;
+        }
+
+        // The portal's: one filter, a name and its globs (0: not a MIME type).
+        GVariant* filtersOf(const std::vector<std::string>& types)
+        {
+            GVariantBuilder globs;
+            g_variant_builder_init(&globs, G_VARIANT_TYPE("a(us)"));
+            for (const std::string& type : types)
+                g_variant_builder_add(&globs, "(us)", 0U, globOf(type).c_str());
+            GVariantBuilder filters;
+            g_variant_builder_init(&filters, G_VARIANT_TYPE("a(sa(us))"));
+            g_variant_builder_add(&filters, "(sa(us))", typesLabel(types).c_str(), &globs);
+            return g_variant_builder_end(&filters);
+        }
+
         // ── The portal ───────────────────────────────────────────────────────
 
         // Nothing when there is no portal to ask, or it could not show one.
@@ -255,13 +287,21 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::platform
                 g_variant_builder_init(&options, G_VARIANT_TYPE_VARDICT);
                 g_variant_builder_add(&options, "{sv}", "handle_token", g_variant_new_string(token.c_str()));
                 g_variant_builder_add(&options, "{sv}", "modal", g_variant_new_boolean(TRUE));
-                g_variant_builder_add(&options, "{sv}", "current_name", g_variant_new_string(window.name.c_str()));
+                const bool saving = window.kind == FileWindow::Kind::Save;
+                if (saving)
+                    g_variant_builder_add(&options, "{sv}", "current_name", g_variant_new_string(window.name.c_str()));
+                else
+                {
+                    g_variant_builder_add(&options, "{sv}", "multiple", g_variant_new_boolean(window.multiple));
+                    g_variant_builder_add(&options, "{sv}", "filters", filtersOf(window.types));
+                }
                 std::array<char, 32> handle {};
                 if (parent != 0)
                     g_snprintf(handle.data(), handle.size(), "x11:%x", parent);
                 const Owned<GCancellable> cancel(g_cancellable_new());
                 g_dbus_connection_call(bus.get(), portalName, portalPath, "org.freedesktop.portal.FileChooser",
-                                       "SaveFile", g_variant_new("(ssa{sv})", handle.data(), "Save", &options),
+                                       saving ? "SaveFile" : "OpenFile",
+                                       g_variant_new("(ssa{sv})", handle.data(), saving ? "Save" : "Open", &options),
                                        G_VARIANT_TYPE("(o)"), G_DBUS_CALL_FLAGS_NONE, -1, cancel.get(), asked, this);
                 if (! loop.wait(answered))
                 {
@@ -389,19 +429,41 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::platform
         std::vector<std::string> commandOf(const std::string& program, bool kde, const FileWindow& window,
                                            xcb_window_t parent)
         {
-            const std::string start = startingFolder() + "/" + window.name;
             std::vector<std::string> command { program };
-            if (kde)
-                command.insert(command.end(), { "--getsavefilename", start });
+            const std::string start = startingFolder() + "/" + window.name;
+            if (window.kind == FileWindow::Kind::Save)
+            {
+                if (kde)
+                    command.insert(command.end(), { "--getsavefilename", start });
+                else
+                    command.insert(command.end(),
+                                   { "--file-selection", "--save", "--confirm-overwrite", "--filename=" + start });
+            }
             else
-                command.insert(command.end(),
-                               { "--file-selection", "--save", "--confirm-overwrite", "--filename=" + start });
+            {
+                std::string globs;
+                for (const std::string& type : window.types)
+                    globs += " " + globOf(type);
+                if (kde)
+                {
+                    if (window.multiple)
+                        command.insert(command.end(), { "--multiple", "--separate-output" });
+                    command.insert(command.end(), { "--getopenfilename", start, globs.substr(1) });
+                }
+                else
+                {
+                    command.insert(command.end(), { "--file-selection", "--filename=" + start,
+                                                    "--file-filter=" + typesLabel(window.types) + " |" + globs });
+                    if (window.multiple)
+                        command.insert(command.end(), { "--multiple", "--separator=\n" });
+                }
+            }
             if (parent != 0)
                 command.insert(command.end(), { "--attach", std::to_string(parent) });
             return command;
         }
 
-        FileDialogs::Choice runProgram(const std::vector<std::string>& command, const Loop& loop)
+        FileDialogs::Choice runProgram(const std::vector<std::string>& command, bool multiple, const Loop& loop)
         {
             std::vector<const char*> arguments;
             arguments.reserve(command.size() + 1);
@@ -445,12 +507,26 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::platform
             // Both exit with 1 when the user cancels.
             if (g_subprocess_get_if_exited(process.get()) != FALSE && g_subprocess_get_exit_status(process.get()) == 1)
                 return FileDialogs::Files {};
-            std::string path = output.text != nullptr ? output.text.get() : "";
-            if (path.ends_with('\n'))
-                path.pop_back();
-            if (g_subprocess_get_successful(process.get()) == FALSE || ! path.starts_with('/'))
-                return FileDialogs::Failure { command.front() + " failed" };
-            return FileDialogs::Files { std::filesystem::path(path) };
+            const std::string failed = command.front() + " failed";
+            if (g_subprocess_get_successful(process.get()) == FALSE || output.text == nullptr)
+                return FileDialogs::Failure { failed };
+            // A path a line; a name may hold a line's end where there is one.
+            std::string_view left = output.text.get();
+            if (left.ends_with('\n'))
+                left.remove_suffix(1);
+            FileDialogs::Files files;
+            for (bool more = true; more;)
+            {
+                const std::size_t end = multiple ? left.find('\n') : std::string_view::npos;
+                more = end != std::string_view::npos;
+                const std::string_view path = left.substr(0, end);
+                if (! path.starts_with('/'))
+                    return FileDialogs::Failure { failed };
+                files.emplace_back(path);
+                if (more)
+                    left.remove_prefix(end + 1);
+            }
+            return files;
         }
     } // namespace
 
@@ -474,7 +550,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::platform
         const bool kde = desktop != nullptr && std::string_view(desktop).find("KDE") != std::string_view::npos;
         for (const bool kdialog : { kde, ! kde })
             if (const Owned<char> program(g_find_program_in_path(kdialog ? "kdialog" : "zenity")); program != nullptr)
-                return runProgram(commandOf(program.get(), kdialog, window, parent), loop);
+                return runProgram(commandOf(program.get(), kdialog, window, parent), window.multiple, loop);
         return FileDialogs::Failure {
             "this system has no file window: it needs a desktop portal with a file chooser, zenity or kdialog", true
         };

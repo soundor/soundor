@@ -164,4 +164,42 @@ declare module 'soundor:fs' {
    * another file window is open.
    */
   export function saveFile(options: SaveFileOptions): Promise<SavedFile | null>;
+
+  export interface OpenFilesOptions {
+    /**
+     * The extensions it takes, at least one: ['.wav', '.aiff'], or
+     * ['.preset.json']. Every file picked has one of them, ignoring case.
+     */
+    readonly types: readonly string[];
+    /** Whether more than one file can be picked. False by default. */
+    readonly multiple?: boolean;
+  }
+
+  /**
+   * A file the user picked, to read while this editor lives. Reading rejects
+   * with a NotReadableError when the file changed or went since it was
+   * picked, or is larger than 1 GiB.
+   */
+  export interface OpenedFile {
+    /** Its name, never a path: 'Warm.preset.json'. */
+    readonly name: string;
+    /** Its size in bytes, known before it is read. */
+    readonly size: number;
+    /** Its contents, decoded as UTF-8. */
+    text(): Promise<string>;
+    /** Its contents, whole in memory. */
+    bytes(): Promise<Uint8Array>;
+  }
+
+  /**
+   * Asks the user which files to open, in the system's window (the
+   * browser's, on the web), and gives those they picked, or null when they
+   * cancelled. When a file is of none of `types`, it rejects with a TypeError
+   * and gives none. Only in response to user input: it rejects with a
+   * NotAllowedError otherwise, and with an InvalidStateError while another
+   * file window is open.
+   */
+  export function openFiles(
+    options: OpenFilesOptions,
+  ): Promise<readonly OpenedFile[] | null>;
 }

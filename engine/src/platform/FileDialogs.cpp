@@ -104,15 +104,26 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::platform
 
             void save(std::string name, Completion complete) override
             {
-                close();
-                shown = std::make_shared<CancellationToken>();
-                start({ std::move(name), parentWindow(editorWindow ? editorWindow() : nullptr) }, shown,
-                      std::move(complete));
+                show({ .kind = FileWindow::Kind::Save, .name = std::move(name) }, std::move(complete));
+            }
+
+            void open(std::vector<std::string> types, bool multiple, Completion complete) override
+            {
+                show({ .kind = FileWindow::Kind::Open, .types = std::move(types), .multiple = multiple },
+                     std::move(complete));
             }
 
             void dismiss() override { close(); }
 
         private:
+            void show(FileWindow window, Completion complete)
+            {
+                close();
+                shown = std::make_shared<CancellationToken>();
+                window.parent = parentWindow(editorWindow ? editorWindow() : nullptr);
+                start(std::move(window), shown, std::move(complete));
+            }
+
             void close() noexcept
             {
                 if (shown != nullptr)

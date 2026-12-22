@@ -3,6 +3,7 @@ import {
   setParameterAsHost,
   type EditorSize,
   type HostSnapshot,
+  type OpenFilesAnswer,
   type RestoreReport,
   type SavedTestFile,
   type SaveFileAnswer,
@@ -87,6 +88,16 @@ export const testHost = {
    */
   answerSaveFile(answer: SaveFileAnswer | Promise<SaveFileAnswer>): void {
     getTestRuntime().answerSaveFile(answer);
+  },
+  /**
+   * What the user does in the next window openFiles() (soundor:fs) shows:
+   * the files they pick, null when they cancel, or an Error it rejects with.
+   * A promise keeps the window open until it settles. The files are checked
+   * as the runtimes check them. Without an answer openFiles() rejects,
+   * saying so; several answers are used in order.
+   */
+  answerOpenFiles(answer: OpenFilesAnswer | Promise<OpenFilesAnswer>): void {
+    getTestRuntime().answerOpenFiles(answer);
   },
 };
 

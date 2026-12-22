@@ -59,8 +59,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE
             // Backs soundor:host's openURL() (platform::systemUrlOpener()).
             // Without it, openURL() rejects.
             std::shared_ptr<platform::UrlOpener> urlOpener;
-            // Backs soundor:fs's saveFile() (platform::systemFileDialogs()).
-            // Without it, saveFile() rejects.
+            // Backs soundor:fs's saveFile() and openFiles()
+            // (platform::systemFileDialogs()). Without it, they reject.
             std::shared_ptr<platform::FileDialogs> fileDialogs;
             // The plugin's private data directory, for `soundor:storage` and
             // `soundor:fs`. Empty: both reject every operation.
@@ -161,7 +161,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE
         // jobs; false when the element is gone or does not offer it.
         bool performAccessibilityAction(const a11y::ActionRequest& request);
 
-        // Answers the next file window the UI asks for (saveFile()) in the
+        // Answers the next file window the UI asks for (saveFile(), openFiles()) in the
         // user's place, without showing one: for tests. Several answers are
         // used in order.
         void answerFileWindow(platform::FileDialogs::Choice answer);

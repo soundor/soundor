@@ -51,4 +51,10 @@ export type {
 } from '@soundor/core/state';
 
 export { TestPresetFiles } from './preset-files';
-export type { SavedTestFile, SaveFileAnswer } from './file-windows';
+export type {
+  OpenedTestFile,
+  OpenFilesAnswer,
+  SavedTestFile,
+  SaveFileAnswer,
+  TestFileInit,
+} from './file-windows';
