@@ -139,6 +139,33 @@ describe('ARIA', () => {
     });
   });
 
+  it('a menu item with a checked state: a menuitemcheckbox', () => {
+    const item = (accessibilityState?: { checked?: boolean | 'mixed' }) =>
+      render(
+        h(
+          Pressable,
+          { accessibilityRole: 'menuitem', accessibilityState },
+          h(Text, null, 'Favourite'),
+        ),
+      );
+    for (const checked of [true, false, 'mixed'] as const) {
+      item({ checked });
+      expect(aria(first())).toEqual({
+        role: 'menuitemcheckbox',
+        'aria-label': 'Favourite',
+        'aria-checked': String(checked),
+      });
+    }
+    // The same element, no longer checkable.
+    for (const state of [{}, undefined]) {
+      item(state);
+      expect(aria(first())).toEqual({
+        role: 'menuitem',
+        'aria-label': 'Favourite',
+      });
+    }
+  });
+
   it('follows changes of state and value', async () => {
     let set!: (value: number) => void;
     function Knob() {

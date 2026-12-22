@@ -292,7 +292,8 @@ UiNodes.
   changes sets the matching attributes:
   - Roles: `adjustable` is `slider`, `togglebutton` a `button` with
     `aria-pressed`, `header` a `heading`, `summary` a `region`,
-    `keyboardkey` a `button`; most others keep their name. A text input
+    `keyboardkey` a `button`, a `menuitem` whose state has `checked` a
+    `menuitemcheckbox`; most others keep their name. A text input
     stays a native `<input>` (labelled with `aria-label`), an image an
     `<img>` whose `alt` is its label (empty while decorative), a canvas a
     `<canvas>` with role `img` once labelled.

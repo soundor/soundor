@@ -159,6 +159,15 @@ function roleOf(node: UiNode): Role {
   }
 }
 
+/** The ARIA role of an element read as `role`; null: its own (or none). */
+function ariaRoleOf(node: UiNode, role: Role): string | null {
+  if (node.type === 'image' && role === 'image') return null;
+  // ARIA has no aria-checked on a menuitem: a checkable one is another role.
+  if (role === 'menuitem' && semanticsOf(node).state.checked !== null)
+    return 'menuitemcheckbox';
+  return ARIA_ROLES[role];
+}
+
 function appendText(label: string, text: string): string {
   const trimmed = text.trim();
   if (trimmed === '') return label;
@@ -303,8 +312,7 @@ function attributesOf(node: UiNode, pass: Pass): Attributes {
   }
 
   const role = roleOf(node);
-  const aria =
-    node.type === 'image' && role === 'image' ? null : ARIA_ROLES[role];
+  const aria = ariaRoleOf(node, role);
   const labelled = role !== 'text' || semantics.label !== '';
   if (aria !== null) out.role = aria;
   else if (role === 'text' && labelled) out.role = 'group';
