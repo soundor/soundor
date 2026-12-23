@@ -44,7 +44,7 @@ use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-pub use crate::controller_testing::{TestController, TestHost};
+pub use crate::controller_testing::{TestController, TestEditor, TestHost};
 use crate::ffi::{
     Exports, SoundorBlock, SoundorPrepare, SoundorProcessorInfo, SoundorStreamSink,
     SoundorTransport,

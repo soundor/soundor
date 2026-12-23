@@ -268,6 +268,9 @@ mkdir -p ~/.vst3 && ln -sfn "$PWD/.soundor/dist/vst3/Acme Reverb.vst3" ~/.vst3/
   processor publishes; `role: 'bypass'` is VST3's bypass parameter;
   parameter groups are VST3 units.
 - **Native events.** The Rust controller publishes [typed events](/docs/api/native#events) to open editors.
+- **The controller's hooks.** The Rust controller hears of each
+  [editor](/docs/rust-controller#editors) the host attaches, resizes and
+  removes, of preset loads and of restores.
 - **MIDI.** Note on, note off and polyphonic pressure as VST3 events, control
   changes, pitch bend, channel pressure and program change through
   `IMidiMapping` (hidden parameters) and legacy MIDI CC output, at their sample
@@ -448,6 +451,9 @@ and the [Linux](/docs/contribute/linux-accessibility) and
   universal.
 - On Linux, the Rust controller's scheduled work runs while an editor is
   open, or with a host that lends its run loop to the controller.
+- VST3 does not say when a host hides the editor's window, nor whether it
+  will grant a size: an open editor counts as visible, and a refused resize
+  is silent.
 - Dynamic latency (`mode: 'dynamic'`) is reported as zero. Dynamic tail
   reports come from the [Rust processor](/docs/rust-processor#reporting-the-effect-tail-in-vst3).
 

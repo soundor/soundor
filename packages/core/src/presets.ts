@@ -286,6 +286,9 @@ function notSupported(message: string): Error {
  */
 export class Presets {
   readonly #listeners = new Set<() => void>();
+  readonly #loadListeners = new Set<(ref: PresetRef) => void>();
+  /** The last preset loaded, until its transaction commits. */
+  #loaded: PresetRef | undefined;
   readonly #off: (() => void)[] = [];
   readonly #factory: readonly Entry[];
   #list: readonly Preset[];
@@ -394,7 +397,25 @@ export class Presets {
         },
         label !== null,
       );
+      this.#loaded = wanted;
+      this.history.afterCommit(() => {
+        const loaded = this.#loaded;
+        this.#loaded = undefined;
+        if (loaded) for (const told of [...this.#loadListeners]) told(loaded);
+      });
     });
+  };
+  /**
+   * Calls `listener` after each successful {@link load}, once its values are
+   * in place: in a transaction, when that commits, with the last preset it
+   * loaded. Never for a restore, an undo or a save. For runtimes, which tell
+   * the Rust controller.
+   */
+  onLoaded = (listener: (ref: PresetRef) => void): (() => void) => {
+    this.#loadListeners.add(listener);
+    return () => {
+      this.#loadListeners.delete(listener);
+    };
   };
   /** The selection as documents save it: null for none. */
   saved = (): SavedPresetSelection | null =>
@@ -458,6 +479,7 @@ export class Presets {
   dispose(): void {
     for (const off of this.#off) off();
     this.#listeners.clear();
+    this.#loadListeners.clear();
   }
   #entries(): readonly Entry[] {
     return [...this.#factory, ...this.#user];

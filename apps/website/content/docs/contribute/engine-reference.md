@@ -2060,11 +2060,48 @@ resources are shared with the controller (an `Arc` of the processor's
 `ResourceSlots`, taken when the controller is created from the processor's
 handle), so publishing from a task never reaches a freed processor.
 
+**Editors and hooks.** The controller's hooks come from the runtime through
+three functions of the ABI: `soundor_controller_initialized`,
+`soundor_controller_editor` (opened, changed or closed, with a
+`SoundorEditorState`) and `soundor_controller_preset_loaded`.
+
+- `RustController::editorOpened()` numbers the editors (a counter per
+  controller, on the control thread) and keeps, by id, how to ask each for a
+  size, until `editorClosed()`. The host table's `requestEditorSize` looks
+  the id up, so a stale handle in Rust finds nothing: ids are all that
+  crosses, never a pointer to an editor.
+- `editor::Editor` registers itself (`Options::controller`), whatever the
+  plugin format: opened before it makes its `RuntimeHost`, so before any
+  UI code; closed by its `Registration`, a member made before the runtime and
+  so destroyed after it, also when construction fails. It compares its state
+  after placing and at the end of each frame, and tells what differs as one
+  change. A reload under `soundor dev` replaces the runtime, not the editor.
+- `Editor::requestSize()` is `requestEditorSize()`'s path
+  (`Surface::requestEditorSize()`); a request while no surface can take it
+  (the UI starting or reloading) waits for the next frame.
+- The Rust SDK (`editor.rs`) keeps the registry `ctx.editors()` reads. It
+  changes right before the hook that tells of the change, and works out which
+  of the three `changed` hooks to run. What the runtime tells during one of
+  the controller's calls is queued, consecutive changes of an editor as one,
+  and delivered by a later `run()`; no borrow is held while the host is
+  called.
+- `Presets::load()` tells `presetLoaded()` through
+  `StateHistory::afterCommit()`, which waits for the outermost transaction
+  and forgets a failed one. `@soundor/core` has the same two.
+- The web runtime's `WasmController` does what `RustController` does here,
+  with a queue of its own: a hook cannot enter the module during a call.
+
+A hook's failure goes to `ControllerServices::hookFailed()`, which logs it.
+`shutdown()` closes the editors still open, runs the controller's `shutdown`,
+then destroys it as above.
+
 **Tests.** `tests/native/RustControllerTests.cpp` runs the bridge on a C++
 controller behind the function table, through the generated
 `installController()` of the `soundor:native` fixture: every type both ways,
 the generated bindings' error messages, completions and the microtask
 checkpoint, cancellation when a context goes, the pump's budget, shutdown.
+`tests/editor/EditorTests.cpp` runs an `editor::Editor` with such a controller:
+the order of its hooks, size requests and closure.
 The VST3 runtime's test plugin runs a real Rust controller in the VST3 host; the SDK's own tests (`tests/controller.rs`, and the
 `compile_fail` examples of `src/compile_tests.rs`) cover the stores,
 `schedule()`'s races, shutdown and what the compiler refuses.

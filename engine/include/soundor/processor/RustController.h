@@ -40,6 +40,11 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
                                  SoundorWriter error) = nullptr;
         std::int32_t (*migrate)(std::uint32_t from, const std::uint8_t* document, std::size_t length,
                                 SoundorWriter out) = nullptr;
+        std::int32_t (*initialized)(void* handle, SoundorWriter error) = nullptr;
+        std::int32_t (*editor)(void* handle, std::uint32_t event, std::uint64_t id, const SoundorEditorState* state,
+                               SoundorWriter error) = nullptr;
+        std::int32_t (*presetLoaded)(void* handle, const std::uint8_t* preset, std::size_t length,
+                                     SoundorWriter error) = nullptr;
     };
 
     // The functions of the Rust library linked into this binary (what
@@ -47,9 +52,10 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
     // needs the library.
     inline RustControllerFunctions linkedRustController() noexcept
     {
-        return { &soundor_controller_info, &soundor_controller_create,   &soundor_controller_destroy,
-                 &soundor_controller_call, &soundor_controller_start,    &soundor_controller_cancel,
-                 &soundor_controller_run,  &soundor_controller_restored, &soundor_controller_migrate };
+        return { &soundor_controller_info,        &soundor_controller_create,   &soundor_controller_destroy,
+                 &soundor_controller_call,        &soundor_controller_start,    &soundor_controller_cancel,
+                 &soundor_controller_run,         &soundor_controller_restored, &soundor_controller_migrate,
+                 &soundor_controller_initialized, &soundor_controller_editor,   &soundor_controller_preset_loaded };
     }
 
     // What the plugin's migrate function made of a saved document.
@@ -186,6 +192,10 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
         // A presets operation (SoundorPresetOperation) with its JSON input:
         // its JSON result, empty for none.
         virtual std::string presets(std::uint32_t operation, std::string_view input) = 0;
+
+        // One of the controller's hooks failed (it panicked): nobody called
+        // it, so this is where to say so.
+        virtual void hookFailed(std::string_view message) noexcept { (void)message; }
     };
 
     // One plugin instance's Rust controller. Create, use and destroy it on the
@@ -243,6 +253,27 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
         // Does nothing, successfully, when the controller is not active.
         Outcome restored(std::string_view report);
 
+        // The controller's lifecycle, for its hooks, which run now, or, told
+        // during one of its own calls, from a later pump(). Their failures go
+        // to ControllerServices::hookFailed(). They do nothing when the
+        // controller is not active.
+
+        // The services are ready: call it once, before anything else.
+        void initialized();
+
+        // An editor opened: its id, unique in this controller and never used
+        // again. `request` asks for its size (logical pixels, whole ones), as
+        // the UI's requestEditorSize() does; it is called on the control
+        // thread until editorClosed().
+        using RequestEditorSize = std::function<SoundorEditorRequest(double width, double height)>;
+        std::uint64_t editorOpened(const SoundorEditorState& state, RequestEditorSize request);
+        // Its actual state, whenever it may have changed: only what did is told.
+        void editorChanged(std::uint64_t id, const SoundorEditorState& state);
+        void editorClosed(std::uint64_t id);
+
+        // A preset was loaded: its ref, {"source","id"} as JSON.
+        void presetLoaded(std::string_view preset);
+
         // Runs the controller's control queue, one item at a time (a
         // scheduled callback, or an async method's completion, delivered),
         // for at most `budget`, so that a busy controller never starves the
@@ -251,12 +282,16 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
         // called during another pump().
         bool pump(std::chrono::nanoseconds budget = std::chrono::milliseconds(4));
 
-        // Destroys the Rust controller: its queued callbacks never run, its
+        // Destroys the Rust controller, while its services still answer: its
+        // hooks for editors still open and its `shutdown` run, its queued callbacks never run, its
         // tasks are dropped and its worker joined, pending completions
         // discarded. Every later call fails. Idempotent; the destructor calls it.
         void shutdown() noexcept;
 
     private:
+        void told(std::int32_t status, const std::vector<std::uint8_t>& error);
+        void tellEditor(std::uint32_t event, std::uint64_t id, const SoundorEditorState* state);
+
         RustControllerFunctions abi;
         struct Events : js::EventSource
         {
@@ -272,5 +307,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
         ControllerContract described;
         std::uint64_t nextOperation = 0;
         std::map<std::uint64_t, Completion> completions;
+        std::uint64_t nextEditor = 0;
+        // The open editors.
+        std::map<std::uint64_t, RequestEditorSize> editors;
     };
 } // namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor

@@ -14,7 +14,9 @@
 //   none, given to the UI in its layout's coordinates;
 // - the pointer lock, the cursor, platform accessibility and, in debug
 //   builds, the DevTools bridge;
-// - the order of a frame (frame()).
+// - the order of a frame (frame());
+// - the editor in the plugin's Rust controller: opened, changed and closed as
+//   the native editor is, whatever becomes of its JavaScript.
 //
 // Everything runs on the editor's UI thread: the editor calls frame() about
 // 60 times a second (a timer, a VST3 host's IRunLoop), readInput() when the
@@ -25,6 +27,7 @@
 #include <soundor/editor/Layout.h>
 #include <soundor/input/Platform.h>
 #include <soundor/input/PointerLock.h>
+#include <soundor/processor/RustController.h>
 #include <soundor/render/Compositor.h>
 #include <soundor/runtime/RuntimeHost.h>
 #include <soundor/ui/Style.h>
@@ -159,6 +162,10 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::editor
             std::uint32_t background = 0xFF000000;
             // Where the CPU compositor presents; the editor shows it.
             render::RasterTarget* raster = nullptr;
+            // The plugin's Rust controller, told of this editor: opened
+            // before the UI's code runs, closed once everything of the Editor
+            // is gone. Null: none.
+            std::shared_ptr<processor::RustController> controller;
             // The runtime's options; the Editor adds the GPU device.
             RuntimeHost::Options runtime;
             // Not empty: `soundor dev`'s bundle directory, reloaded
@@ -196,6 +203,12 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::editor
 
         // The native input's descriptor became readable.
         void readInput();
+
+        // Asks for another editor size, in its logical pixels, as the UI's
+        // requestEditorSize() does and by its path: held to the editor's
+        // limits, and asked of the platform at the next frame, once.
+        SoundorEditorRequest requestSize(ui::Size wanted);
+
         // The native input's descriptor: -1 while there is none.
         [[nodiscard]] int inputDescriptor() const noexcept { return descriptor; }
         [[nodiscard]] input::PlatformInput* nativeInput() noexcept { return input.get(); }
@@ -223,6 +236,24 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::editor
         [[nodiscard]] RuntimeHost& runtime() noexcept;
 
     private:
+        // This editor in the Rust controller, closed when it goes.
+        struct Registration
+        {
+            std::shared_ptr<processor::RustController> controller;
+            std::uint64_t id = 0;
+            SoundorEditorState told {};
+
+            Registration() = default;
+            ~Registration();
+            Registration(const Registration&) = delete;
+            Registration& operator=(const Registration&) = delete;
+            Registration(Registration&&) = delete;
+            Registration& operator=(Registration&&) = delete;
+        };
+
+        // The editor as it is now, for the Rust controller.
+        [[nodiscard]] SoundorEditorState describe() const;
+        void tellController();
         void updateInput(const Platform::State& state);
         void stopInput(bool tellUi);
         void place(const Platform::State& state);
@@ -239,6 +270,10 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::editor
         [[nodiscard]] bool textInputFocused();
 
         Platform& platform;
+        // Before what the editor is made of, so it closes after that is gone.
+        Registration registration;
+        // A size asked for while no surface could take it (the UI starting).
+        std::optional<ui::Size> earlySize;
         // Without `runtime`, which the runtime took.
         Options options;
         js::LogSink logSink;

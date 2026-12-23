@@ -139,6 +139,8 @@ export async function startSoundorWebHost(
     // requestEditorSize() resizes it as the viewport's handle does.
     view.mount(shell.viewport);
     view.setEditorRequester((size) => shell.requestEditorSize(size));
+    // Open for the Rust controller before the UI's code, which may call it.
+    const closeEditor = controller.openEditor(view);
 
     const failed = (title: string, error: unknown): void => {
       shell.showMessage(
@@ -183,10 +185,12 @@ export async function startSoundorWebHost(
       reset: () => context.state.reset(),
       dispose: () => {
         context.state.store.resetGestures();
-        void context.state.flush();
         context.midi.dispose();
+        closeEditor();
         controller.dispose();
         context.controller = undefined;
+        // After the controller's shutdown, which may have changed the state.
+        void context.state.flush();
         audio.dispose();
         view.rootElement.remove();
         view.setEditorRequester(null);

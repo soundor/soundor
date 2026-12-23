@@ -364,7 +364,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
             return;
         }
         if (abi.info == nullptr || abi.create == nullptr || abi.destroy == nullptr || abi.call == nullptr
-            || abi.start == nullptr || abi.cancel == nullptr || abi.run == nullptr || abi.restored == nullptr)
+            || abi.start == nullptr || abi.cancel == nullptr || abi.run == nullptr || abi.restored == nullptr
+            || abi.initialized == nullptr || abi.editor == nullptr || abi.presetLoaded == nullptr)
         {
             problem = "The plugin's Rust crate is missing a function of the Soundor controller ABI.";
             return;
@@ -420,6 +421,23 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
                 catch (...)
                 {
                     return 0;
+                }
+            },
+            [](void* user, std::uint64_t editor, double width, double height) -> std::int32_t
+            {
+                auto& open = static_cast<RustController*>(user)->editors;
+                const auto found = open.find(editor);
+                if (found == open.end())
+                    return SOUNDOR_EDITOR_REQUEST_CLOSED;
+                try
+                {
+                    // A copy: the editor may close meanwhile.
+                    const auto request = found->second;
+                    return request ? request(width, height) : SOUNDOR_EDITOR_REQUEST_UNSUPPORTED;
+                }
+                catch (...)
+                {
+                    return SOUNDOR_EDITOR_REQUEST_UNSUPPORTED;
                 }
             },
         };
@@ -506,6 +524,62 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
         return outcomeOf(status, std::move(error));
     }
 
+    void RustController::told(std::int32_t status, const std::vector<std::uint8_t>& error)
+    {
+        if (status == SOUNDOR_CONTROLLER_OK)
+            return;
+        services.hookFailed(error.empty() ? std::string("the controller panicked") : text(error));
+    }
+
+    void RustController::initialized()
+    {
+        if (handle == nullptr)
+            return;
+        std::vector<std::uint8_t> error;
+        const std::int32_t status = abi.initialized(handle, writerInto(error));
+        told(status, error);
+    }
+
+    void RustController::tellEditor(std::uint32_t event, std::uint64_t id, const SoundorEditorState* state)
+    {
+        if (handle == nullptr)
+            return;
+        std::vector<std::uint8_t> error;
+        const std::int32_t status = abi.editor(handle, event, id, state, writerInto(error));
+        told(status, error);
+    }
+
+    std::uint64_t RustController::editorOpened(const SoundorEditorState& state, RequestEditorSize request)
+    {
+        const auto id = ++nextEditor;
+        // Before its hook, which may ask for a size.
+        editors.emplace(id, std::move(request));
+        tellEditor(SOUNDOR_EDITOR_OPENED, id, &state);
+        return id;
+    }
+
+    void RustController::editorChanged(std::uint64_t id, const SoundorEditorState& state)
+    {
+        if (editors.contains(id))
+            tellEditor(SOUNDOR_EDITOR_CHANGED, id, &state);
+    }
+
+    void RustController::editorClosed(std::uint64_t id)
+    {
+        if (editors.erase(id) > 0)
+            tellEditor(SOUNDOR_EDITOR_CLOSED, id, nullptr);
+    }
+
+    void RustController::presetLoaded(std::string_view preset)
+    {
+        if (handle == nullptr)
+            return;
+        std::vector<std::uint8_t> error;
+        const std::int32_t status = abi.presetLoaded(handle, reinterpret_cast<const std::uint8_t*>(preset.data()),
+                                                     preset.size(), writerInto(error));
+        told(status, error);
+    }
+
     bool RustController::pump(std::chrono::nanoseconds budget)
     {
         if (handle == nullptr || pumping)
@@ -542,6 +616,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
                     completion(std::move(outcome));
                 }
             }
+            else if (ran == SOUNDOR_CONTROLLER_RAN_HOOK_FAILED)
+                services.hookFailed(text(out));
             if (std::chrono::steady_clock::now() >= deadline)
                 return true;
         }

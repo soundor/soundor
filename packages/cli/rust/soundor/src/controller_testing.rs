@@ -11,9 +11,11 @@ use std::task::{Context, Poll, Wake, Waker};
 use std::thread::Thread;
 use std::time::{Duration, Instant};
 
-use crate::controller::{AsyncTaskContext, Instance, Ran, TaskContext};
+use crate::controller::{AsyncTaskContext, CallError, Event, Instance, Ran, TaskContext};
+use crate::editor::{Editor, EditorSize, EditorState, LayoutRect, ViewSize};
 use crate::host::{
     CONTROLLER_ABI_VERSION, HistoryAction, Host, SoundorControllerHost, SoundorWriter,
+    editor_request,
 };
 use crate::plugin::{
     METHODS, NativeMethods, PARAMETER_IDS, PRESETS, Parameters, ResourceSlots, STATE_DEFAULTS,
@@ -47,6 +49,11 @@ struct Services {
     history: Vec<HistoryAction>,
     presets: Vec<PresetRef>,
     selected: Option<PresetRef>,
+    // Loads the controller is still to be told of.
+    loads: std::collections::VecDeque<PresetRef>,
+    // The open editors, and whether each can be resized.
+    editors: Vec<(u64, bool)>,
+    resizes: Vec<(u64, f64, f64)>,
     // User presets: id and name.
     user: Vec<(String, String)>,
 }
@@ -132,6 +139,13 @@ impl TestHost {
         self.services().presets.clone()
     }
 
+    /// The sizes the controller asked of its editors, in order: each one's
+    /// id, width and height. Nothing resizes them:
+    /// [`TestController::update_editor`] answers, as a host would.
+    pub fn editor_requests(&self) -> Vec<(u64, f64, f64)> {
+        self.services().resizes.clone()
+    }
+
     /// How many times the controller asked to be run.
     pub fn wakes(&self) -> usize {
         self.wakes.load(Ordering::SeqCst)
@@ -151,6 +165,7 @@ impl TestHost {
             history: Some(history),
             presets: Some(presets),
             publish_event: None,
+            request_editor_size: Some(request_editor_size),
         }
     }
 
@@ -324,6 +339,25 @@ unsafe extern "C" fn history(user: *mut c_void, action: u32) -> i32 {
     }
 }
 
+unsafe extern "C" fn request_editor_size(
+    user: *mut c_void,
+    editor: u64,
+    width: f64,
+    height: f64,
+) -> i32 {
+    // SAFETY: as `wake`.
+    let host = unsafe { host(user) };
+    let mut services = host.services();
+    match services.editors.iter().find(|(id, _)| *id == editor) {
+        None => editor_request::CLOSED,
+        Some((_, false)) => editor_request::NOT_RESIZABLE,
+        Some((_, true)) => {
+            services.resizes.push((editor, width, height));
+            editor_request::OK
+        }
+    }
+}
+
 // The presets: loads are recorded and select the preset, without writing
 // its values; user presets are kept by name, without files.
 unsafe extern "C" fn presets(
@@ -431,6 +465,7 @@ fn preset_operation(
                 return Err(format!("Unknown preset '{}'", preset.id));
             }
             services.presets.push(preset.clone());
+            services.loads.push_back(preset.clone());
             services.selected = Some(preset);
             Ok(String::new())
         }
@@ -510,6 +545,69 @@ fn preset_operation(
     }
 }
 
+/// An editor of a [`TestController`], as its runtime would describe it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TestEditor {
+    /// Whether it is shown.
+    pub visible: bool,
+    /// Whether it has the keyboard focus.
+    pub focused: bool,
+    /// The editor's own size, and whether it takes size requests.
+    pub size: EditorSize,
+    /// The size its UI is laid out at.
+    pub view_size: ViewSize,
+}
+
+impl TestEditor {
+    /// A shown, resizable editor `width`×`height` in size, its view filling
+    /// it at a scale of 1.
+    pub fn new(width: f64, height: f64) -> Self {
+        let mut editor = Self {
+            visible: true,
+            focused: false,
+            size: EditorSize {
+                resizable: true,
+                ..EditorSize::default()
+            },
+            view_size: ViewSize {
+                scale: 1.0,
+                ..ViewSize::default()
+            },
+        };
+        editor.resize(width, height);
+        editor
+    }
+
+    /// Gives it another size, its view filling it.
+    pub fn resize(&mut self, width: f64, height: f64) {
+        self.size.width = width;
+        self.size.height = height;
+        self.view_size.width = width;
+        self.view_size.height = height;
+        self.view_size.safe_area = LayoutRect {
+            x: 0.0,
+            y: 0.0,
+            width,
+            height,
+        };
+    }
+
+    fn state(&self) -> EditorState {
+        EditorState {
+            visible: self.visible,
+            focused: self.focused,
+            size: self.size,
+            view_size: self.view_size,
+        }
+    }
+}
+
+impl Default for TestEditor {
+    fn default() -> Self {
+        Self::new(800.0, 600.0)
+    }
+}
+
 /// A plugin instance's controller, run as a runtime runs it, with a
 /// [`TestHost`]'s services.
 ///
@@ -527,6 +625,8 @@ fn preset_operation(
 pub struct TestController<C: NativeMethods> {
     // Dropped first: it calls into `host` until it is shut down.
     instance: Instance<C>,
+    editors: std::cell::RefCell<Vec<(u64, TestEditor)>>,
+    next_editor: std::cell::Cell<u64>,
     host: Box<TestHost>,
 }
 
@@ -550,7 +650,8 @@ impl Wake for Unpark {
 
 impl<C: NativeMethods> TestController<C> {
     /// A controller, with stores of their [`Default`], whose resources no
-    /// processor reads.
+    /// processor reads. Its [`initialized`](crate::Controller::initialized)
+    /// ran.
     pub fn new() -> Self {
         Self::with_resources(
             Arc::new(ResourceSlots::default()),
@@ -568,10 +669,92 @@ impl<C: NativeMethods> TestController<C> {
         let host = Box::new(TestHost::default());
         let services = Host::new(host.table()).expect("the test host's table");
         let wake = services.waker();
-        Self {
+        let controller = Self {
             instance: Instance::new(services, wake, slots, midi),
+            editors: Default::default(),
+            next_editor: std::cell::Cell::new(1),
             host,
+        };
+        told(controller.instance.initialized());
+        controller.tell_loads();
+        controller
+    }
+
+    // What the controller loaded meanwhile, told as a runtime tells of it:
+    // after the call, once for each load there was.
+    fn tell_loads(&self) {
+        let count = self.host.services().loads.len();
+        for _ in 0..count {
+            let load = self.host.services().loads.pop_front();
+            if let Some(preset) = load {
+                told(self.instance.notify(Event::PresetLoaded(preset)));
+            }
         }
+    }
+
+    /// Opens an editor, as the host does: its id. The controller's
+    /// [`editor_opened`](crate::Controller::editor_opened) runs.
+    pub fn open_editor(&self, editor: TestEditor) -> u64 {
+        let id = self.next_editor.replace(self.next_editor.get() + 1);
+        self.host
+            .services()
+            .editors
+            .push((id, editor.size.resizable));
+        self.editors.borrow_mut().push((id, editor));
+        told(
+            self.instance
+                .notify(Event::EditorOpened(id, editor.state())),
+        );
+        self.tell_loads();
+        id
+    }
+
+    /// Changes an open editor, as the host or the user does (it is resized,
+    /// hidden, focused): the hooks of what differs run, each once.
+    pub fn update_editor(&self, id: u64, change: impl FnOnce(&mut TestEditor)) {
+        let editor = {
+            let mut editors = self.editors.borrow_mut();
+            let (_, editor) = editors
+                .iter_mut()
+                .find(|(open, _)| *open == id)
+                .unwrap_or_else(|| panic!("no editor {id} is open"));
+            change(editor);
+            *editor
+        };
+        for (open, resizable) in &mut self.host.services().editors {
+            if *open == id {
+                *resizable = editor.size.resizable;
+            }
+        }
+        told(
+            self.instance
+                .notify(Event::EditorChanged(id, editor.state())),
+        );
+        self.tell_loads();
+    }
+
+    /// Closes an open editor, as the host does: the controller's
+    /// [`editor_closed`](crate::Controller::editor_closed) runs.
+    pub fn close_editor(&self, id: u64) {
+        self.editors.borrow_mut().retain(|(open, _)| *open != id);
+        self.host.services().editors.retain(|(open, _)| *open != id);
+        told(self.instance.notify(Event::EditorClosed(id)));
+        self.tell_loads();
+    }
+
+    /// The open editors, as [`TaskContext::editors`] returns them.
+    pub fn editors(&self) -> Vec<Editor> {
+        self.task(|ctx| ctx.editors())
+    }
+
+    /// Loads a preset as the UI does: recorded as the controller's own loads
+    /// are, without writing its values. Its
+    /// [`preset_loaded`](crate::Controller::preset_loaded) runs; not for an
+    /// unknown preset, whose load fails.
+    pub fn load_preset(&self, preset: &PresetRef) -> Result<(), String> {
+        preset_operation(&mut self.host.services(), 1, &preset.to_json())?;
+        self.tell_loads();
+        Ok(())
     }
 
     /// The runtime's services.
@@ -582,7 +765,9 @@ impl<C: NativeMethods> TestController<C> {
     /// Runs `body` as a synchronous native method runs, with a fresh
     /// [`TaskContext`]: `controller.task(|ctx| PluginController::reset(ctx))`.
     pub fn task<R>(&self, body: impl FnOnce(&mut TaskContext<'_, C>) -> R) -> R {
-        match self.instance.with_context(body) {
+        let result = self.instance.with_context(body);
+        self.tell_loads();
+        match result {
             Ok(value) => value,
             Err(error) => panic!("{}", error.message()),
         }
@@ -596,6 +781,7 @@ impl<C: NativeMethods> TestController<C> {
         if let Err(error) = self.instance.restored(report.to_json().as_bytes()) {
             panic!("{}", error.message());
         }
+        self.tell_loads();
     }
 
     /// An async method's context, as the runtime makes one for each call.
@@ -604,13 +790,15 @@ impl<C: NativeMethods> TestController<C> {
     }
 
     /// Runs what the control queue holds, one item at a time, until it is
-    /// empty: scheduled callbacks run, and async methods' completions are
+    /// empty: scheduled callbacks, and hooks that had to wait, run, and async methods' completions are
     /// discarded (see [`call_async`](Self::call_async)). Returns how many
     /// callbacks ran.
     pub fn run_until_idle(&self) -> usize {
         let mut ran = 0;
         while let Ok(item) = self.instance.run() {
+            self.tell_loads();
             match item {
+                Ran::HookFailed(message) => panic!("{message}"),
                 Ran::Nothing => break,
                 Ran::Task => ran += 1,
                 Ran::Completion { .. } => {}
@@ -652,9 +840,9 @@ impl<C: NativeMethods> TestController<C> {
     /// arguments encoded (`soundor::wire`): a synchronous method's encoded
     /// result, or its failure's message.
     pub fn call(&self, name: &str, args: &[u8]) -> Result<Vec<u8>, String> {
-        self.instance
-            .call(method(name), args)
-            .map_err(|error| error.message())
+        let result = self.instance.call(method(name), args);
+        self.tell_loads();
+        result.map_err(|error| error.message())
     }
 
     /// Starts the async native method `name` as the runtime does, on the
@@ -677,7 +865,10 @@ impl<C: NativeMethods> TestController<C> {
             .unwrap_or_else(|poison| poison.into_inner()) = Some(std::thread::current());
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
-            match self.instance.run() {
+            let ran = self.instance.run();
+            self.tell_loads();
+            match ran {
+                Ok(Ran::HookFailed(message)) => panic!("{message}"),
                 Ok(Ran::Completion {
                     operation: done,
                     result,
@@ -709,10 +900,17 @@ impl<C: NativeMethods> TestController<C> {
     }
 
     /// Shuts the controller down, as the runtime does when the plugin
-    /// instance is destroyed: queued callbacks never run, and tasks are
-    /// dropped.
+    /// instance is destroyed: the editors still open close, its
+    /// [`shutdown`](crate::Controller::shutdown) runs, queued callbacks never
+    /// run, and tasks are dropped.
     pub fn shutdown(&self) {
         self.instance.shutdown();
+    }
+}
+
+fn told(outcome: Result<(), CallError>) {
+    if let Err(error) = outcome {
+        panic!("{}", error.message());
     }
 }
 

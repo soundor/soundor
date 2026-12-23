@@ -25,7 +25,7 @@
 #include <cstdint>
 
 // The version every controller structure carries, as the SDK's host.rs has it.
-inline constexpr std::uint32_t SOUNDOR_CONTROLLER_ABI_VERSION = 4;
+inline constexpr std::uint32_t SOUNDOR_CONTROLLER_ABI_VERSION = 5;
 
 extern "C"
 {
@@ -56,6 +56,8 @@ extern "C"
         // An async method failed: its operation, its message written.
         SOUNDOR_CONTROLLER_RAN_FAILED = 3,
         SOUNDOR_CONTROLLER_RAN_REENTRANT = 4,
+        // A hook that had to wait for a call to end failed: its message written.
+        SOUNDOR_CONTROLLER_RAN_HOOK_FAILED = 5,
     };
 
     // Receives bytes the other side writes, copied before the call returns.
@@ -96,6 +98,47 @@ extern "C"
         SOUNDOR_PRESETS_EXPORT = 7,
     };
 
+    // What soundor_controller_editor tells of an editor.
+    enum SoundorEditorEvent : std::uint32_t
+    {
+        SOUNDOR_EDITOR_OPENED = 0,
+        // Its state is another, or the same.
+        SOUNDOR_EDITOR_CHANGED = 1,
+        // Its state is not read.
+        SOUNDOR_EDITOR_CLOSED = 2,
+    };
+
+    // SoundorControllerHost::requestEditorSize's answer.
+    enum SoundorEditorRequest : std::int32_t
+    {
+        // The host is going to be asked.
+        SOUNDOR_EDITOR_REQUEST_OK = 0,
+        SOUNDOR_EDITOR_REQUEST_NOT_RESIZABLE = 1,
+        SOUNDOR_EDITOR_REQUEST_CLOSED = 2,
+        // The runtime cannot resize its editors.
+        SOUNDOR_EDITOR_REQUEST_UNSUPPORTED = 3,
+    };
+
+    // An editor as soundor:ui has it: editorSize(), viewSize(), isVisible()
+    // and isFocused().
+    struct SoundorEditorState
+    {
+        double width;
+        double height;
+        double viewWidth;
+        double viewHeight;
+        double viewScale;
+        double safeX;
+        double safeY;
+        double safeWidth;
+        double safeHeight;
+        std::uint32_t resizable;
+        std::uint32_t visible;
+        std::uint32_t focused;
+
+        friend bool operator==(const SoundorEditorState&, const SoundorEditorState&) = default;
+    };
+
     // The runtime's services. Every callback but wake runs on the control
     // thread; wake runs on any, until soundor_controller_destroy returns.
     struct SoundorControllerHost
@@ -122,6 +165,9 @@ extern "C"
                                 SoundorWriter out);
         // Queues the event's wire-encoded fields. Nonzero if an editor took it.
         std::int32_t (*publishEvent)(void* user, std::uint32_t index, const std::uint8_t* data, std::size_t length);
+        // Asks for an editor's size, in its logical pixels, whole ones of at
+        // least 1, as requestEditorSize() does: a SoundorEditorRequest.
+        std::int32_t (*requestEditorSize)(void* user, std::uint64_t editor, double width, double height);
     };
 
     struct SoundorControllerInfo
@@ -152,6 +198,20 @@ extern "C"
     // receives. A soundor_controller_call status; a failure's message written.
     std::int32_t soundor_controller_restored(void* handle, const std::uint8_t* report, std::size_t length,
                                              SoundorWriter error);
+    // The services are ready: the controller's `initialized` runs, once,
+    // before anything else is asked of it. A soundor_controller_call status,
+    // as the hooks below; a failure's message written to `error`.
+    std::int32_t soundor_controller_initialized(void* handle, SoundorWriter error);
+    // A SoundorEditorEvent of editor `id`, which the engine numbers, never
+    // twice for a controller; `state` may be null when it closed. The hooks
+    // run now, or, told during one of the controller's own calls, from a
+    // later soundor_controller_run.
+    std::int32_t soundor_controller_editor(void* handle, std::uint32_t event, std::uint64_t id,
+                                           const SoundorEditorState* state, SoundorWriter error);
+    // A preset was loaded: `preset` is its ref's JSON. Its hook runs as an
+    // editor's do.
+    std::int32_t soundor_controller_preset_loaded(void* handle, const std::uint8_t* preset, std::size_t length,
+                                                  SoundorWriter error);
     // A saved document written with schema version `from`, rewritten by the
     // plugin's migrate function (`export!(..., migrate)`): OK with its JSON
     // written to `out`, FAILED with the reason, or ABSENT without one. No

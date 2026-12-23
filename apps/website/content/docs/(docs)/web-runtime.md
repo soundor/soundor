@@ -356,6 +356,11 @@ The AudioWorklet remains a separate execution context and WASM instance.
 Controller resource publications travel through MessagePort and are
 installed between audio callbacks, preserving block-boundary ownership.
 
+The page's plugin view is the controller's one
+[editor](/docs/rust-controller#editors): it opens before the UI loads, and
+closes with the host's `dispose()`, which then shuts the controller down.
+Closing the tab runs neither hook.
+
 See [Rust controller](/docs/rust-controller) for stores, scheduling,
 cancellation, browser limitations and migration from `WebNativeApi`.
 

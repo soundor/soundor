@@ -431,6 +431,18 @@ namespace soundor::vst3
             load();
         else
             manager.transaction(label, load, options.enabled);
+        loaded = preset;
+        manager.afterCommit(
+            [this]
+            {
+                if (const auto done = std::exchange(loaded, std::nullopt); done && presetLoaded)
+                    presetLoaded(*done);
+            });
+    }
+
+    std::string Presets::writeRef(const PresetRef& preset)
+    {
+        return json::write(refJson(preset));
     }
 
     bool Presets::matches(const Preset& preset) const

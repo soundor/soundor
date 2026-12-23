@@ -173,6 +173,10 @@ gets a `&mut TaskContext`, made for that one call:
 | `processor`    | `resources()`: the processor's audio resources, to publish                                                                                                                                                |
 | `plugin`       | `id` and `name`                                                                                                                                                                                           |
 
+Its methods `editors()`, `editor(id)`, `editor_count()`,
+`is_editor_visible()` and `is_editor_focused()` say which
+[editors](#editors) are open.
+
 These are the services the UI uses, not copies: a parameter set from Rust is
 told to the host and to every editor as the UI's edits are, a state change
 reaches the UI, History, the saved session and (for `audio: true` fields) the
@@ -304,12 +308,13 @@ plugin instance ─┬─ Processor           (audio thread)
                  └─ editors 0..n        (each its own JavaScript context)
 ```
 
-The VST3 runtime creates the controller with the plugin instance (its edit
-controller), after its parameters, state, History
-and presets, and shuts it down first when it is destroyed. Editors come and
+The controller belongs to the plugin instance, not to an editor. The VST3
+runtime creates it with the instance's edit controller, after its parameters,
+state, History and presets; the web runtime once per page. Editors come and
 go: opening one installs the controller's methods in its context, closing it
-leaves the controller and its stores as they are, and every editor of an
-instance calls the same controller.
+leaves the controller, its stores and the audio as they are, and every
+editor of an instance calls the same controller. It may live long before the
+first editor, long after the last, or without any.
 
 **Async calls belong to the editor that made them.** When its context goes
 (the editor closed, or reloaded in development), what it started is
@@ -325,25 +330,240 @@ callback runs after it, and no completion reaches JavaScript. An
 its `schedule()` then fails with `ShutDown`, and its resources reach no
 processor.
 
-**A restore** (the host loading a project) calls `Controller::restored` on
-the control thread, once the values are in place, with what restoring the
-saved document [replaced and ignored](/docs/api/state#restore-reports). A
-controller created after the restore gets the last report when it is. The
-default does nothing:
+### Hooks
+
+`Controller` has a function for each moment of this life. All are optional
+and do nothing by default:
+
+| Hook                                      | Runs                                                                                                       |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `initialized(ctx)`                        | once, when the context is first available, before any other hook or method; no editor is open              |
+| `restored(ctx, &RestoreReport)`           | after a saved document (a project) was restored, its values in place                                       |
+| `preset_loaded(ctx, &PresetRef)`          | after one of the plugin's presets was loaded, its values in place                                          |
+| `editor_opened(ctx, &Editor)`             | once per editor, before its UI's code runs; it is in `ctx.editors()`                                       |
+| `editor_visibility_changed(ctx, &Editor)` | an editor was shown or hidden, where the runtime can tell                                                  |
+| `editor_focus_changed(ctx, &Editor)`      | the keyboard focus entered or left an editor, not when it moves between its controls                       |
+| `editor_geometry_changed(ctx, &Editor)`   | an editor's actual size, view size, scale, safe area or `resizable` changed, whoever caused it             |
+| `editor_closed(ctx, &Editor)`             | once per editor, when it is gone from `ctx.editors()`; the argument has its last known properties          |
+| `shutdown(ctx)`                           | once, when the plugin instance is destroyed, after its editors closed, before tasks and stores are dropped |
+
+Every hook runs on the control thread, with a `TaskContext`, one at a time,
+in the order things happened, and never inside another call into the
+controller: what happens during one (a host that resizes the editor while
+the controller asks, a preset the controller loads itself) is told once that
+call ended. A hook that panics is logged; the others still run. In the
+browser a panic ends the controller, as in any of its code: WebAssembly
+cannot unwind.
+
+**`shutdown` must not wait.** The host's thread is held meanwhile, and
+nothing scheduled runs any more. Signal what must stop; the stores' own
+`Drop` frees the rest. Do not count on what it changes being saved: the host
+has already saved its project.
+
+**`restored` or `preset_loaded`.** A restore replaces the whole instance: the
+host loaded a project, or one of its own presets. Hosts may also restore a
+new instance's own state right after creating it, so `restored` often runs
+once at the start, and a controller created after a restore gets the last
+report. `preset_loaded` is one of [the plugin's presets](/docs/api/presets)
+loaded by the UI, the web host's page or the controller. One action never
+calls both: a restored project that selects a preset is a restore. A load
+that failed, a preset saved, parameters changed, undo and redo call neither.
+A load inside a [History transaction](/docs/api/history) is told when the
+transaction ends, once, with the last preset it loaded, and not when it
+fails. What `preset_loaded` changes is a new edit after the load, not part of
+its History entry.
+
+`restored` gets what restoring the saved document
+[replaced and ignored](/docs/api/state#restore-reports):
 
 ```rust
+fn restored(ctx: &mut TaskContext<Self>, report: &RestoreReport) {
+    // A project saved before `mix` existed: keep its sound dry.
+    if report.replaced.iter().any(|r| r.path == "parameters.mix") {
+        ctx.params.mix.set(0.0);
+    }
+}
+```
+
+## Editors
+
+`ctx.editors()` returns the open editors, in the order they opened. Each is
+an `Editor`:
+
+| Property    | What it is                                                                                                           |
+| ----------- | -------------------------------------------------------------------------------------------------------------------- |
+| `id`        | `u64`: its identity in this controller                                                                               |
+| `visible`   | whether it is shown, as `isVisible()` of [`soundor:ui`](/docs/api/ui)                                                |
+| `focused`   | whether the keyboard focus is in it, as `isFocused()`                                                                |
+| `size`      | `EditorSize { width, height, resizable }`: the editor's own size, as [`editorSize()`](/docs/api/ui#the-editors-size) |
+| `view_size` | `ViewSize { width, height, scale, safe_area }`: what the UI is laid out at, as `viewSize()`                          |
+
+An id is never used again: an editor closed and opened again is a new one.
+Ids are not saved, and two plugin instances may use the same ones.
+
+`ctx.editor(id)` finds one, `ctx.editor_count()` counts them, and
+`ctx.is_editor_visible()` and `ctx.is_editor_focused()` say whether any is.
+An instance usually has one editor, but write for any number: a host may open
+several, or open the next before the last is gone. "The last editor closed"
+is `ctx.editor_count() == 0` in `editor_closed`.
+
+An `Editor` is a **snapshot**, and a reference that keeps nothing alive. Its
+properties do not change under the code that holds it; `ctx.editor(id)` and
+the next hook have later ones. It may be kept in the local store, but owns
+neither the window nor the instance: once the editor closed, its requests
+fail with `EditorError::Closed`. It is not `Send`, and the processor cannot
+reach it.
+
+**Units.** `size` is in the editor's logical pixels, before display density.
+In an editor that lays out again (`resize: 'layout'`) the view has the same
+size; in one that scales, `view_size` stays near the config's size while
+`size` changes. `view_size.scale` is device pixels per view pixel, density
+and scaling together: `view_size.width * view_size.scale` is the width to
+render a bitmap at.
+
+### Asking for a size
+
+```rust
+editor.request_size(900, 600)?;
+```
+
+`request_size(width, height)` is
+[`requestEditorSize()`](/docs/api/ui#asking-for-a-size) from Rust, by the
+same path: in the editor's logical pixels, rounded, held to the config's
+limits, and asked of the host at the editor's next frame (the page's next
+render on the web). Of several requests before that, from Rust or from the
+UI, the last wins. It may be called in `editor_opened`.
+
+`Ok(())` says that the host is going to be asked, not that it agreed. It may
+give the editor that size, another one, or refuse, and the editor's `size`
+stays the old one until it does. The size it then has reaches
+`editor_geometry_changed`; when the host refuses, nothing changed and no hook
+runs. The errors are those known at once:
+
+| `EditorError`  | Why                                                                                    |
+| -------------- | -------------------------------------------------------------------------------------- |
+| `InvalidSize`  | a side is not a finite number of at least one pixel                                    |
+| `NotResizable` | the editor's `size.resizable` is false: the config fixes it, or its page owns its size |
+| `Closed`       | the editor closed, or the plugin instance shut down                                    |
+| `Unsupported`  | the runtime cannot resize its editors                                                  |
+
+Editors open and close, move, show and take the focus as the host and the
+user decide: the controller hears of it, and cannot ask for it.
+
+### Work only an editor needs
+
+An analysis that only feeds a display can stop while nobody looks. This
+controller runs one for as long as an editor is visible, lets it go when the
+last one closes, remembers a size per preset, and prepares a bitmap at the
+sharpest editor's scale:
+
+```rust
+use soundor::prelude::*;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+#[derive(Default)]
+pub struct LocalStore {
+    /// The size the user last gave the editor, by preset id.
+    sizes: HashMap<String, (f64, f64)>,
+    preset: Option<String>,
+    background: Vec<u8>,
+    background_scale: f64,
+}
+
+#[derive(Default)]
+pub struct SharedStore {
+    /// Read by the analysis, on the worker, between its steps.
+    analysing: AtomicBool,
+}
+
+pub struct PluginController;
+
+impl PluginController {
+    fn update_analysis(ctx: &mut TaskContext<Self>) {
+        let wanted = ctx.is_editor_visible();
+        ctx.store.shared.analysing.store(wanted, Ordering::Relaxed);
+    }
+
+    fn update_background(ctx: &mut TaskContext<Self>) {
+        let editors = ctx.editors();
+        let scale = editors.iter().map(|e| e.view_size.scale).fold(1.0, f64::max);
+        if scale != ctx.store.local.background_scale {
+            ctx.store.local.background = render_background(scale);
+            ctx.store.local.background_scale = scale;
+        }
+    }
+}
+
 impl Controller for PluginController {
     type Local = LocalStore;
     type Shared = SharedStore;
 
-    fn restored(ctx: &mut TaskContext<'_, Self>, report: &RestoreReport) {
-        // A project saved before `mix` existed: keep its sound dry.
-        if report.replaced.iter().any(|r| r.path == "parameters.mix") {
-            ctx.params.mix.set(0.0);
+    fn initialized(ctx: &mut TaskContext<Self>) {
+        ctx.store.local.sizes.insert("wide".into(), (1200.0, 600.0));
+    }
+
+    fn editor_opened(ctx: &mut TaskContext<Self>, _editor: &Editor) {
+        Self::update_analysis(ctx);
+        Self::update_background(ctx);
+    }
+
+    fn editor_visibility_changed(ctx: &mut TaskContext<Self>, _editor: &Editor) {
+        Self::update_analysis(ctx);
+    }
+
+    fn editor_geometry_changed(ctx: &mut TaskContext<Self>, editor: &Editor) {
+        if let Some(preset) = ctx.store.local.preset.clone() {
+            let size = (editor.size.width, editor.size.height);
+            ctx.store.local.sizes.insert(preset, size);
         }
+        Self::update_background(ctx);
+    }
+
+    fn editor_closed(ctx: &mut TaskContext<Self>, _editor: &Editor) {
+        // The other editors, if any, still want it.
+        Self::update_analysis(ctx);
+        if ctx.editor_count() == 0 {
+            ctx.store.local.background = Vec::new();
+            ctx.store.local.background_scale = 0.0;
+        }
+    }
+
+    fn preset_loaded(ctx: &mut TaskContext<Self>, preset: &PresetRef) {
+        ctx.store.local.preset = Some(preset.id.clone());
+        let Some(&(width, height)) = ctx.store.local.sizes.get(&preset.id) else {
+            return;
+        };
+        for editor in ctx.editors() {
+            // A fixed editor cannot, and keeps its size.
+            let _ = editor.request_size(width, height);
+        }
+    }
+
+    fn shutdown(ctx: &mut TaskContext<Self>) {
+        ctx.store.shared.analysing.store(false, Ordering::Relaxed);
     }
 }
 ```
+
+The audio does not depend on any of this: stop what is for display only.
+`editor_closed` comes from the editor itself, not from the UI's code, so it
+also runs when the JavaScript failed or never started. Nothing resets by
+itself when an editor closes or a preset loads: state, parameters and the
+stores stay as they are.
+
+### In each runtime
+
+|                | VST3                                                                  | Web                                                                     |
+| -------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| An editor is   | the plugin's view, from the host attaching it to removing it          | the page's plugin view, one per host, from its start to its `dispose()` |
+| `visible`      | true while it is open: VST3 does not say when a host hides its window | whether the page's tab is visible                                       |
+| `focused`      | the keyboard focus is in the editor's window                          | the page has the focus                                                  |
+| A size request | `IPlugFrame::resizeView()`; a refusal is not reported to the plugin   | resizes the host page's viewport; `NotResizable` in `?embed`            |
+| Not told       | a process the host kills                                              | a tab closed or navigated away: neither `editor_closed` nor `shutdown`  |
+
+`soundor dev` reloading the UI in a VST3 editor does not close it: it is the
+same editor, with the same id.
 
 ## Types
 
@@ -458,9 +678,28 @@ fn publishes_the_wavetable() {
 `controller.host()` reads what the controller did to the parameters, state
 (as JSON), History and presets; `call()` and `call_async()` call a method by
 name as the runtime does, with encoded arguments; `restored(&report)` runs
-`Controller::restored` as a restore does; `cancel()` and
-`shutdown()` do what an editor closing and the plugin's destruction do. The
-UI's own tests mock the methods with
+`Controller::restored` as a restore does, and `load_preset(&preset)`
+`preset_loaded`; `cancel()` and
+`shutdown()` do what an editor closing and the plugin's destruction do. Editors are the test's to open:
+
+```rust
+use soundor::testing::{TestController, TestEditor};
+
+#[test]
+fn analyses_while_an_editor_is_visible() {
+    let controller = TestController::<PluginController>::new(); // initialized ran
+    let analysing = || controller.task(|ctx| ctx.store.shared.analysing.load(Ordering::Relaxed));
+    let id = controller.open_editor(TestEditor::new(800.0, 600.0));
+    assert!(analysing());
+    controller.load_preset(&PresetRef::factory("wide")).unwrap();
+    assert_eq!(controller.host().editor_requests(), [(id, 1200.0, 600.0)]);
+    controller.update_editor(id, |editor| editor.resize(1100.0, 600.0)); // the host's answer
+    controller.close_editor(id);
+    assert!(!analysing());
+}
+```
+
+The UI's own tests mock the methods with
 [`mockNative`](/docs/testing/mock-native).
 
 ## Under the hood

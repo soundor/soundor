@@ -79,6 +79,7 @@ mod controller;
 pub mod controller_ffi;
 mod controller_testing;
 mod document;
+mod editor;
 mod error;
 mod executor;
 #[doc(hidden)]
@@ -119,6 +120,7 @@ pub use controller::{
     ProcessorHandle, ReadOnlyParameter, SharedStore, StateField, TaskContext, TaskStore,
 };
 pub use document::Document;
+pub use editor::{Editor, EditorError, EditorSize, LayoutRect, ViewSize};
 pub use error::Error;
 #[cfg(not(target_arch = "wasm32"))]
 pub use executor::{Unblock, unblock};
@@ -147,11 +149,11 @@ pub mod config {
 /// What a plugin's module usually imports: `use soundor::prelude::*;`.
 pub mod prelude {
     pub use crate::{
-        ActiveLayout, AsyncTaskContext, Audio, Controller, Document, Error, MidiError, MidiEvent,
-        MidiMessage, MidiSource, NativeMethods, Parameters, PrepareContext, PresetRef,
-        ProcessContext, Processor, Publish, ResourcePublishers, Resources, RestoreReport,
-        ScheduleError, StateArray, StateSnapshot, Streams, TaskContext, Transport, choices, events,
-        types,
+        ActiveLayout, AsyncTaskContext, Audio, Controller, Document, Editor, EditorError, Error,
+        MidiError, MidiEvent, MidiMessage, MidiSource, NativeMethods, Parameters, PrepareContext,
+        PresetRef, ProcessContext, Processor, Publish, ResourcePublishers, Resources,
+        RestoreReport, ScheduleError, StateArray, StateSnapshot, Streams, TaskContext, Transport,
+        choices, events, types,
     };
 }
 

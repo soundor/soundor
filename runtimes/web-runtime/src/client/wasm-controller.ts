@@ -1,4 +1,5 @@
 /** One plugin's Rust controller, in its own main-thread WASM instance. */
+import type { EditorSize, ViewSize } from '@soundor/engine/web';
 import {
   presetOperation,
   stateFieldValue,
@@ -32,6 +33,13 @@ interface Exports {
   soundor_web_controller_cancel(handle: number, operation: number): void;
   soundor_web_controller_resources(handle: number): void;
   soundor_web_controller_restored(handle: number): number;
+  soundor_web_controller_initialized(handle: number): number;
+  soundor_web_controller_editor(
+    handle: number,
+    event: number,
+    editor: number,
+  ): number;
+  soundor_web_controller_preset_loaded(handle: number): number;
   soundor_web_controller_midi_enabled(): number;
   soundor_web_controller_midi_active(handle: number, active: number): void;
   soundor_web_controller_midi_take(handle: number): void;
@@ -40,6 +48,52 @@ interface Exports {
 interface Pending {
   resolve(bytes: Uint8Array): void;
   reject(error: Error): void;
+}
+
+/** An editor as the page has it: what `soundor:ui` reports of it. */
+export interface EditorView {
+  editorSize(): EditorSize;
+  size(): ViewSize;
+  isVisible(): boolean;
+  isFocused(): boolean;
+  /** Asks for a size, as the UI's requestEditorSize(); null: it cannot. */
+  requestEditorSize(width: number, height: number): object | null;
+  subscribeEditorSize(listener: () => void): () => void;
+  subscribeSize(listener: () => void): () => void;
+  subscribeVisibility(listener: () => void): () => void;
+  subscribeFocus(listener: () => void): () => void;
+}
+
+/** SoundorEditorEvent. */
+const EDITOR_OPENED = 0;
+const EDITOR_CHANGED = 1;
+const EDITOR_CLOSED = 2;
+/** SoundorEditorRequest. */
+const REQUEST_OK = 0;
+const REQUEST_NOT_RESIZABLE = 1;
+const REQUEST_CLOSED = 2;
+const REQUEST_UNSUPPORTED = 3;
+
+/** SoundorEditorState, as float64s. */
+function editorState(view: EditorView): Uint8Array {
+  const editor = view.editorSize();
+  const { width, height, scale, safeArea } = view.size();
+  return new Uint8Array(
+    new Float64Array([
+      editor.width,
+      editor.height,
+      width,
+      height,
+      scale,
+      safeArea.x,
+      safeArea.y,
+      safeArea.width,
+      safeArea.height,
+      Number(editor.resizable),
+      Number(view.isVisible()),
+      Number(view.isFocused()),
+    ]).buffer,
+  );
 }
 
 export class WasmController {
@@ -63,7 +117,12 @@ export class WasmController {
   #busy = false;
   #queued = false;
   #serviceResult = new Uint8Array();
-  #offRestored: (() => void) | undefined;
+  readonly #off: (() => void)[] = [];
+  /** Hooks to run, in order: those told during a call wait for its end. */
+  readonly #hooks: (() => void)[] = [];
+  /** The open editors, by id: never one used before. */
+  readonly #editors = new Map<number, EditorView>();
+  #lastEditor = 0;
 
   constructor(
     module: WebAssembly.Module,
@@ -102,6 +161,9 @@ export class WasmController {
         'cancel',
         'resources',
         'restored',
+        'initialized',
+        'editor',
+        'preset_loaded',
       ];
       const missing = required.filter(
         (name) =>
@@ -162,12 +224,27 @@ export class WasmController {
         throw new Error('Could not initialize Rust controller stores');
       }
       this.#channel.port1.onmessage = () => this.#pump();
+      // Before anything else it hears of.
+      this.#tell(
+        () => this.#wasm.soundor_web_controller_initialized(this.#handle),
+        new Uint8Array(),
+      );
       // The state was restored before the controller existed: it hears of
       // that restore now, and of each later one when it happens.
       const store = context.state.store;
       const last = store.lastRestore();
       if (last !== null) this.restored(last);
-      this.#offRestored = store.onRestored((report) => this.restored(report));
+      this.#off.push(
+        store.onRestored((report) => this.restored(report)),
+        context.state.presets.onLoaded((ref) =>
+          this.#tell(
+            () => this.#wasm.soundor_web_controller_preset_loaded(this.#handle),
+            new TextEncoder().encode(
+              JSON.stringify({ source: ref.source, id: ref.id }),
+            ),
+          ),
+        ),
+      );
       // Resource delivery is separate from method completion, including when
       // an async method publishes before awaiting its next operation.
     } catch (error) {
@@ -238,6 +315,47 @@ export class WasmController {
     }
   }
 
+  /**
+   * An editor opened: the controller hears of it now, of what changes in it,
+   * and that it closed when the returned function is called.
+   */
+  openEditor(view: EditorView): () => void {
+    const id = ++this.#lastEditor;
+    const tell = (event: number, state: Uint8Array) =>
+      this.#tell(
+        () => this.#wasm.soundor_web_controller_editor(this.#handle, event, id),
+        state,
+      );
+    // The view and the editor say their new sizes one after the other: told
+    // together, once both did.
+    let changed = false;
+    const flush = () => {
+      if (!changed) return;
+      changed = false;
+      tell(EDITOR_CHANGED, editorState(view));
+    };
+    const change = () => {
+      if (!changed) queueMicrotask(flush);
+      changed = true;
+    };
+    const off = [
+      view.subscribeEditorSize(change),
+      view.subscribeSize(change),
+      view.subscribeVisibility(change),
+      view.subscribeFocus(change),
+    ];
+    // Last: its hook may ask for a size, which may change at once.
+    this.#editors.set(id, view);
+    tell(EDITOR_OPENED, editorState(view));
+    return () => {
+      if (!this.#editors.has(id)) return;
+      for (const stop of off) stop();
+      flush();
+      this.#editors.delete(id);
+      tell(EDITOR_CLOSED, new Uint8Array());
+    };
+  }
+
   /** Cancels the calls of a disposed UI context without destroying stores. */
   cancelCalls(): void {
     this.#generation++;
@@ -296,8 +414,13 @@ export class WasmController {
   dispose(): void {
     if (this.#closed) return;
     if (this.#busy) throw new Error('Reentrant Rust controller destruction');
+    // What it was still to hear, before its shutdown; a trap there disposes.
+    this.#runHooks();
+    if (this.#closed) return;
     this.#closed = true;
-    this.#offRestored?.();
+    for (const off of this.#off) off();
+    this.#hooks.length = 0;
+    this.#editors.clear();
     this.#closePorts();
     for (const pending of this.#pending.values())
       pending.reject(new Error('The plugin instance shut down'));
@@ -307,12 +430,45 @@ export class WasmController {
     try {
       if (!this.#trapped)
         this.#wasm.soundor_web_controller_destroy(this.#handle);
+    } catch (error) {
+      // Its shutdown() panicked, which traps: the instance is gone anyway.
+      console.error(error);
     } finally {
       this.#exports = undefined;
       if (this.context.controller === this) this.context.controller = undefined;
     }
   }
 
+  /** Runs a hook of the controller with `input`: now, or after the call in progress. */
+  #tell(hook: () => number, input: Uint8Array): void {
+    if (this.#closed) return;
+    this.#hooks.push(() => {
+      const ptr = this.#wasm.soundor_web_controller_input(
+        this.#handle,
+        input.length,
+      );
+      new Uint8Array(this.#wasm.memory.buffer, ptr, input.length).set(input);
+      if (hook() !== 0)
+        throw new Error(
+          `A hook of the Rust controller failed: ${new TextDecoder().decode(this.#output())}`,
+        );
+    });
+    if (this.#busy) this.#wake();
+    else this.#runHooks();
+  }
+  /** The hooks waiting now; what they cause waits for the next turn. */
+  #runHooks(): void {
+    for (const hook of this.#hooks.splice(0)) {
+      // A trap disposes the instance.
+      if (this.#closed) return;
+      try {
+        this.#invoke(hook);
+      } catch (error) {
+        // Nobody called it: reported, not thrown.
+        console.error(error);
+      }
+    }
+  }
   #closePorts(): void {
     this.#channel.port1.close();
     this.#channel.port2.close();
@@ -362,6 +518,7 @@ export class WasmController {
   }
   #pump(): void {
     this.#queued = false;
+    this.#runHooks();
     if (this.#closed) return;
     // One WASM turn per event-loop task: self-waking futures cannot starve
     // rendering, input or other plugin instances through a microtask loop.
@@ -380,6 +537,12 @@ export class WasmController {
               new Error(new TextDecoder().decode(this.#output())),
             );
         }
+        if (status === 5)
+          console.error(
+            new Error(
+              `A hook of the Rust controller failed: ${new TextDecoder().decode(this.#output())}`,
+            ),
+          );
         if (status === 4)
           throw new Error('Reentrant Rust controller execution');
         return status !== 0;
@@ -456,6 +619,17 @@ export class WasmController {
         );
         return Number(this.publishEvent(index, value));
       }
+      if (op === 7) {
+        const editor = this.#editors.get(index);
+        if (editor === undefined) return REQUEST_CLOSED;
+        const size = new DataView(memory, ptr, length);
+        return editor.requestEditorSize(
+          size.getFloat64(0, true),
+          size.getFloat64(8, true),
+        ) === null
+          ? REQUEST_NOT_RESIZABLE
+          : REQUEST_OK;
+      }
       if (op === 0) {
         const p = parameters.list[index]!;
         const value = p.get();
@@ -514,6 +688,7 @@ export class WasmController {
       return this.#serviceResult.length;
     } catch (error) {
       if (op === 6) return 0;
+      if (op === 7) return REQUEST_UNSUPPORTED;
       if (op === 0) return NaN;
       if (op === 1 || op === 4) return -1;
       this.#serviceResult = new TextEncoder().encode(

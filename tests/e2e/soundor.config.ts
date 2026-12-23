@@ -73,6 +73,13 @@ export default defineSoundorConfig({
     methods: {
       // Synchronous, with the controller's local store.
       reverse: { args: { text: 'string' }, returns: 'string' },
+      // The controller's lifecycle hooks so far, and a size asked of its
+      // editors.
+      hooks: { returns: 'string' },
+      askSize: {
+        args: { width: 'float32', height: 'float32' },
+        returns: 'string',
+      },
       // Async: counted on the control thread, settled later.
       countLater: { returns: 'int32', async: true },
     },

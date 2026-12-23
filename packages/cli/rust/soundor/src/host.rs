@@ -7,10 +7,11 @@
 use std::ffi::c_void;
 use std::sync::{Arc, Mutex};
 
+use crate::editor::EditorError;
 use crate::error::Error;
 
 /// The version of the controller's ABI, which every structure carries.
-pub const CONTROLLER_ABI_VERSION: u32 = 4;
+pub const CONTROLLER_ABI_VERSION: u32 = 5;
 
 /// Receives bytes one side writes for the other: the reader copies them
 /// before the call returns, so neither side frees the other's memory.
@@ -70,6 +71,24 @@ pub struct SoundorControllerHost {
     pub publish_event: Option<
         unsafe extern "C" fn(user: *mut c_void, index: u32, data: *const u8, length: usize) -> i32,
     >,
+    /// Asks for editor `editor` to be `width`×`height` of its logical
+    /// pixels, whole ones of at least 1, as the UI's `requestEditorSize()`
+    /// does: an [`editor_request`] status.
+    pub request_editor_size: Option<
+        unsafe extern "C" fn(user: *mut c_void, editor: u64, width: f64, height: f64) -> i32,
+    >,
+}
+
+/// What `request_editor_size` answers.
+pub mod editor_request {
+    /// The host is going to be asked.
+    pub const OK: i32 = 0;
+    /// The editor's size cannot be asked for.
+    pub const NOT_RESIZABLE: i32 = 1;
+    /// No such editor is open.
+    pub const CLOSED: i32 = 2;
+    /// The runtime cannot resize its editors.
+    pub const UNSUPPORTED: i32 = 3;
 }
 
 /// What `history` is asked.
@@ -115,6 +134,7 @@ impl SoundorWriter {
 
 /// The host's services, on the control thread. Not `Send`: it holds the
 /// runtime's pointer.
+#[derive(Clone)]
 pub(crate) struct Host {
     table: SoundorControllerHost,
 }
@@ -223,6 +243,24 @@ impl Host {
             Ok(text(out))
         } else {
             Err(Error::new(text(out)))
+        }
+    }
+
+    pub fn request_editor_size(
+        &self,
+        editor: u64,
+        width: f64,
+        height: f64,
+    ) -> Result<(), EditorError> {
+        let Some(request) = self.table.request_editor_size else {
+            return Err(EditorError::Unsupported);
+        };
+        // SAFETY: as `parameter`.
+        match unsafe { request(self.table.user, editor, width, height) } {
+            editor_request::OK => Ok(()),
+            editor_request::NOT_RESIZABLE => Err(EditorError::NotResizable),
+            editor_request::CLOSED => Err(EditorError::Closed),
+            _ => Err(EditorError::Unsupported),
         }
     }
 

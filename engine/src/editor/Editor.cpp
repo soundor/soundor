@@ -56,6 +56,17 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::editor
         runtimeOptions.gpuDevice = gpuDevice;
         // What this Editor logs goes where the runtime's log goes.
         logSink = runtimeOptions.runtime.log;
+        // Open for the Rust controller before the UI's code, which may call it.
+        if (options.controller != nullptr)
+        {
+            last = platform.state();
+            where = editor::place(options.layout, last.size);
+            registration.told = describe();
+            registration.controller = std::move(options.controller);
+            registration.id = registration.controller->editorOpened(
+                registration.told, [this](double width, double height)
+                { return requestSize({ static_cast<float>(width), static_cast<float>(height) }); });
+        }
         if (! options.bundleDirectory.empty())
             session = std::make_unique<DevSession>(
                 DevSession::Options { .host = std::move(runtimeOptions), .bundleDirectory = options.bundleDirectory });
@@ -99,6 +110,55 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::editor
         gpuDevice.reset();
     }
 
+    // ── The Rust controller ──────────────────────────────────────────────────
+
+    Editor::Registration::~Registration()
+    {
+        if (controller != nullptr)
+            controller->editorClosed(id);
+    }
+
+    SoundorEditorState Editor::describe() const
+    {
+        const auto view = where.layoutSize();
+        const auto safe = where.safeArea.value_or(ui::Rect { 0, 0, view.width, view.height });
+        return { .width = last.size.width,
+                 .height = last.size.height,
+                 .viewWidth = view.width,
+                 .viewHeight = view.height,
+                 .viewScale = last.pixelScale * where.zoom,
+                 .safeX = safe.x,
+                 .safeY = safe.y,
+                 .safeWidth = safe.width,
+                 .safeHeight = safe.height,
+                 .resizable = options.canRequestSize ? 1U : 0U,
+                 .visible = last.visible ? 1U : 0U,
+                 .focused = focused() ? 1U : 0U };
+    }
+
+    void Editor::tellController()
+    {
+        if (registration.controller == nullptr)
+            return;
+        const auto now = describe();
+        if (now == registration.told)
+            return;
+        registration.told = now;
+        registration.controller->editorChanged(registration.id, now);
+    }
+
+    SoundorEditorRequest Editor::requestSize(ui::Size wanted)
+    {
+        if (! options.canRequestSize)
+            return SOUNDOR_EDITOR_REQUEST_NOT_RESIZABLE;
+        // The surface takes it once it is there and placed: while the UI
+        // starts, or soundor dev reloads it, the next frame hands it over.
+        auto* const running = session != nullptr ? session->running() : host.get();
+        if (running == nullptr || ! running->surface().requestEditorSize(wanted))
+            earlySize = wanted;
+        return SOUNDOR_EDITOR_REQUEST_OK;
+    }
+
     RuntimeHost& Editor::runtime() noexcept
     {
         return session != nullptr ? session->host() : *host;
@@ -119,6 +179,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::editor
         updateInput(state);
         // Every frame, so a reloaded UI (soundor dev) gets the size at once.
         place(state);
+        if (const auto wanted = std::exchange(earlySize, std::nullopt))
+            (void)runtime().surface().requestEditorSize(*wanted);
         tickRuntime();
         // At most one a frame, whatever asked for it (input included): a fast
         // pointer's every event would resize the host's window, and take the
@@ -140,6 +202,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::editor
         updateCompositor(state);
         if (needsRender())
             render();
+        tellController();
     }
 
     bool Editor::needsRender()
@@ -158,6 +221,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::editor
         // Where the editor now is, for the native input.
         updateInput(state);
         place(state);
+        tellController();
         // On the CPU, the editor shows the last complete frame until the next
         // one, at the new size, settled the UI's code. The GPU compositor
         // presents over the view instead: present now, not on the next frame.
