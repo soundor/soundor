@@ -135,6 +135,12 @@ namespace soundor::vst3
         for (std::size_t i = 0; i < plugin.parameters.size(); ++i)
             parameterEditors.push_back(std::make_unique<ParameterEditor>(plugin, i, *this, stateHistory));
         factoryPresets = std::make_unique<Presets>(plugin, parameterEditors, *stateStore, stateHistory);
+        factoryPresets->onLoaded(
+            [this](const PresetRef& preset)
+            {
+                if (controller != nullptr)
+                    controller->presetLoaded(Presets::writeRef(preset));
+            });
         factoryPresets->onSelectionChanged([this] { sendPreset(); });
         // The user's preset files, in their documents.
         if (auto folder = PresetFolder::forPlugin(plugin); ! folder.empty())
@@ -367,8 +373,23 @@ namespace soundor::vst3
                                                         processor::linkedRustController(), *this, handle);
         if (controller->present() && ! controller->active())
             log("Soundor: " + controller->error());
-        else if (stateStore->lastRestore().first > 0)
+        // Before anything else it hears of.
+        controller->initialized();
+        if (controller->active() && stateStore->lastRestore().first > 0)
             tellRestored();
+    }
+
+    void Controller::hookFailed(std::string_view message) noexcept
+    {
+        try
+        {
+            log("Soundor: a hook of the Rust controller failed: " + std::string(message));
+        }
+        catch (...)
+        {
+            // Nothing to say it with.
+            return;
+        }
     }
 
     void Controller::tellRestored()

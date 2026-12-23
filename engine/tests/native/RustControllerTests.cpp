@@ -90,6 +90,7 @@ namespace
         {
             std::uint64_t operation = 0; // 0: a scheduled task
             bool ok = true;
+            bool hookFailed = false;
             std::vector<std::uint8_t> bytes;
         };
 
@@ -101,6 +102,10 @@ namespace
         int tasks = 0;
         bool hadProcessor = false;
         std::vector<std::string> restores;
+        // The hooks told, in order.
+        std::vector<std::string> hooks;
+        // What requestEditorSize answered.
+        std::vector<std::int32_t> requested;
 
         [[nodiscard]] const std::string& name(std::uint32_t method) const { return contract.methods.at(method).name; }
     };
@@ -287,6 +292,11 @@ namespace
             return SOUNDOR_CONTROLLER_RAN_NOTHING;
         Fake::Item item = std::move(self.queue.front());
         self.queue.pop_front();
+        if (item.hookFailed)
+        {
+            send(out, item.bytes.data(), item.bytes.size());
+            return SOUNDOR_CONTROLLER_RAN_HOOK_FAILED;
+        }
         if (item.operation == 0)
         {
             ++self.tasks;
@@ -310,9 +320,45 @@ namespace
         return SOUNDOR_CONTROLLER_OK;
     }
 
+    std::int32_t fakeInitialized(void* handle, SoundorWriter)
+    {
+        fake(handle).hooks.emplace_back("initialized");
+        return SOUNDOR_CONTROLLER_OK;
+    }
+
+    std::optional<double> widthAskedOnOpen;
+
+    std::int32_t fakeEditor(void* handle, std::uint32_t event, std::uint64_t id, const SoundorEditorState* state,
+                            SoundorWriter error)
+    {
+        Fake& self = fake(handle);
+        const char* const names[] = { "opened", "changed", "closed" };
+        std::string line = std::string(names[event]) + " " + std::to_string(id);
+        if (state != nullptr)
+            line += " " + std::to_string(static_cast<int>(state->width));
+        self.hooks.push_back(line);
+        if (event == SOUNDOR_EDITOR_OPENED && widthAskedOnOpen)
+            self.requested.push_back(self.host.requestEditorSize(self.host.user, id, *widthAskedOnOpen, 10));
+        if (event == SOUNDOR_EDITOR_CLOSED)
+            self.requested.push_back(self.host.requestEditorSize(self.host.user, id, 10, 10));
+        if (state != nullptr && state->width == 666)
+        {
+            send(error, "panicked: editor");
+            return SOUNDOR_CONTROLLER_PANICKED;
+        }
+        return SOUNDOR_CONTROLLER_OK;
+    }
+
+    std::int32_t fakePresetLoaded(void* handle, const std::uint8_t* preset, std::size_t length, SoundorWriter)
+    {
+        fake(handle).hooks.push_back("preset " + std::string(reinterpret_cast<const char*>(preset), length));
+        return SOUNDOR_CONTROLLER_OK;
+    }
+
     processor::RustControllerFunctions functions()
     {
-        return { fakeInfo, fakeCreate, fakeDestroy, fakeCall, fakeStart, fakeCancel, fakeRun, fakeRestored };
+        return { fakeInfo, fakeCreate,   fakeDestroy, fakeCall,        fakeStart,  fakeCancel,
+                 fakeRun,  fakeRestored, nullptr,     fakeInitialized, fakeEditor, fakePresetLoaded };
     }
 
     struct Services final : processor::ControllerServices
@@ -329,7 +375,10 @@ namespace
         bool history(HistoryAction) override { return false; }
         std::string presets(std::uint32_t, std::string_view) override { return {}; }
 
+        void hookFailed(std::string_view message) noexcept override { failures.emplace_back(message); }
+
         int wakes = 0;
+        std::vector<std::string> failures;
         std::vector<double> parameters { 0, 0 };
     };
 
@@ -495,6 +544,72 @@ TEST_SUITE("Rust controller")
         CHECK(panicked.message.find("restored") != std::string::npos);
         controller.shutdown();
         CHECK(controller.restored(report).ok);
+    }
+
+    TEST_CASE("the lifecycle's hooks reach the controller, editors numbered once")
+    {
+        exported() = {};
+        Services services;
+        RustController controller(descriptor(), functions(), services, nullptr);
+        controller.initialized();
+        const SoundorEditorState small { .width = 300, .height = 200 };
+        std::vector<double> asked;
+        const auto request = [&](double width, double)
+        {
+            asked.push_back(width);
+            return SOUNDOR_EDITOR_REQUEST_OK;
+        };
+        widthAskedOnOpen = 640;
+        const auto first = controller.editorOpened(small, request);
+        const auto second =
+            controller.editorOpened(small, [](double, double) { return SOUNDOR_EDITOR_REQUEST_NOT_RESIZABLE; });
+        const auto third = controller.editorOpened(small, {});
+        widthAskedOnOpen.reset();
+        controller.editorChanged(first, { .width = 640 });
+        controller.editorClosed(first);
+        controller.editorClosed(first);
+        controller.editorChanged(first, small);
+        controller.editorClosed(second);
+        const auto fourth = controller.editorOpened(small, request);
+        controller.presetLoaded(R"({"source":"user","id":"a"})");
+        CHECK(first == 1);
+        CHECK(second == 2);
+        CHECK(third == 3);
+        CHECK(fourth == 4);
+        CHECK(asked == std::vector<double> { 640 });
+        CHECK(last->hooks
+              == std::vector<std::string> { "initialized", "opened 1 300", "opened 2 300", "opened 3 300",
+                                            "changed 1 640", "closed 1", "closed 2", "opened 4 300",
+                                            R"(preset {"source":"user","id":"a"})" });
+        CHECK(last->requested
+              == std::vector<std::int32_t> { SOUNDOR_EDITOR_REQUEST_OK, SOUNDOR_EDITOR_REQUEST_NOT_RESIZABLE,
+                                             SOUNDOR_EDITOR_REQUEST_UNSUPPORTED, SOUNDOR_EDITOR_REQUEST_CLOSED,
+                                             SOUNDOR_EDITOR_REQUEST_CLOSED });
+        CHECK(services.failures.empty());
+        controller.editorChanged(fourth, { .width = 666 });
+        CHECK(services.failures == std::vector<std::string> { "panicked: editor" });
+
+        // An editor that outlives the controller tells nobody.
+        controller.shutdown();
+        controller.editorChanged(fourth, small);
+        controller.editorClosed(fourth);
+        controller.editorClosed(controller.editorOpened(small, request));
+        controller.initialized();
+        controller.presetLoaded("{}");
+        CHECK(services.failures.size() == 1);
+    }
+
+    TEST_CASE("a waiting hook that fails is reported, and the queue goes on")
+    {
+        Fixture f;
+        Fake::Item failing;
+        failing.hookFailed = true;
+        failing.bytes = { 'n', 'o' };
+        last->queue.push_back(failing);
+        last->queue.push_back({});
+        CHECK_FALSE(f.controller->pump());
+        CHECK(f.services.failures == std::vector<std::string> { "no" });
+        CHECK(last->tasks == 1);
     }
 
     TEST_CASE("JavaScript calls synchronous methods, values converted both ways")

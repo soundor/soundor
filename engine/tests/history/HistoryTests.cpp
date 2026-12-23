@@ -140,3 +140,39 @@ TEST_CASE("History eviction and subscriptions distinguish entries from no-ops")
     small.edit(b.id, []() -> Value { return 1.0; }, Options(true));
     CHECK(! small.canUndo());
 }
+TEST_CASE("What waits for a commit runs once the outermost transaction is in place, or never")
+{
+    StateHistory history;
+    Number a("a");
+    history.registerField(a);
+    std::vector<double> seen;
+    const auto look = [&]
+    {
+        CHECK(! history.inTransaction());
+        seen.push_back(a.value);
+    };
+    history.afterCommit(look);
+    CHECK(seen == std::vector<double> { 0 });
+    history.transaction("Outer",
+                        [&]
+                        {
+                            history.transaction("Inner",
+                                                [&]
+                                                {
+                                                    history.edit(a.id, []() -> Value { return 1.0; });
+                                                    history.afterCommit(look);
+                                                });
+                            history.edit(a.id, []() -> Value { return 2.0; });
+                            CHECK(seen.size() == 1);
+                        });
+    CHECK(seen == std::vector<double> { 0, 2 });
+    CHECK_THROWS(history.transaction("Fails",
+                                     [&]
+                                     {
+                                         history.afterCommit(look);
+                                         throw std::runtime_error("no");
+                                     }));
+    // Also when nothing changed.
+    history.transaction("Same", [&] { history.afterCommit(look); });
+    CHECK(seen == std::vector<double> { 0, 2, 2 });
+}

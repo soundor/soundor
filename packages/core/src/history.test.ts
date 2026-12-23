@@ -267,3 +267,28 @@ it('records a gesture completed by a synchronous field subscriber', () => {
   history.undo();
   expect(a.get()).toBe(0);
 });
+
+it('what waits for a commit runs once the outermost transaction is in place, or never', () => {
+  const { history, a } = setup();
+  const seen: unknown[] = [];
+  const look = () => seen.push(a.get());
+  history.afterCommit(look);
+  history.transaction('Outer', () => {
+    history.transaction('Inner', () => {
+      a.set(1);
+      history.afterCommit(look);
+    });
+    a.set(2);
+    expect(seen).toHaveLength(1);
+  });
+  expect(seen).toEqual([0, 2]);
+  expect(() =>
+    history.transaction('Fails', () => {
+      history.afterCommit(look);
+      throw new Error('no');
+    }),
+  ).toThrow('no');
+  // Also when nothing changed.
+  history.transaction('Same', () => history.afterCommit(look));
+  expect(seen).toEqual([0, 2, 2]);
+});

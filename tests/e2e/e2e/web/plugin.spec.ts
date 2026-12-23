@@ -171,3 +171,27 @@ test("the host's preset selector loads a factory preset and follows the plugin's
   await expect(preset.locator('option:checked')).toHaveText('Unity (modified)');
   expect(errors).toEqual([]);
 });
+
+test("the Rust controller hears of the page's editor, its size and preset loads", async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+  await openPlugin(page);
+  const hooks = async () => {
+    await page.getByRole('button', { name: 'Hooks', exact: true }).click();
+    return byDebugId(page, 'lifecycle').textContent();
+  };
+  await expect.poll(hooks).toBe('initialized; opened 1 of 1');
+
+  await page.getByRole('button', { name: 'Ask size', exact: true }).click();
+  await expect(byDebugId(page, 'lifecycle')).toHaveText('asked');
+  await expect(byDebugId(page, 'view.size')).toHaveText('900×600');
+  await page.getByRole('button', { name: 'Quiet invert', exact: true }).click();
+
+  await expect
+    .poll(hooks)
+    .toBe(
+      'initialized; opened 1 of 1; size 900x600 view 900x600; loaded quiet-invert',
+    );
+  expect(errors).toEqual([]);
+});

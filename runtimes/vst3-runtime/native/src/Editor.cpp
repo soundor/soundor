@@ -231,6 +231,7 @@ namespace soundor::vst3
         result.canRequestSize =
             editor.resizable
             && (static_cast<float>(editor.minWidth) < maxWidth || static_cast<float>(editor.minHeight) < maxHeight);
+        result.controller = controller->rustController();
         result.background = editor.background;
         result.raster = &window->raster();
         result.name = definition.name;

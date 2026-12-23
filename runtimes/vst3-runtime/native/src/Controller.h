@@ -95,6 +95,7 @@ namespace soundor::vst3
         void setState(std::uint32_t index, std::string_view json) override;
         bool history(HistoryAction action) override;
         std::string presets(std::uint32_t operation, std::string_view input) override;
+        void hookFailed(std::string_view message) noexcept override;
 
         // For the editor.
         [[nodiscard]] platform::HostSnapshot hostSnapshot() const;

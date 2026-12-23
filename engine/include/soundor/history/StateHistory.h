@@ -95,6 +95,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::history
             std::string label;
             std::map<std::string, Value> values;
             std::exception_ptr failure;
+            std::vector<std::function<void()>> committed;
         };
 
     public:
@@ -270,44 +271,26 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::history
                     changed(changedStacks);
                 });
         }
+        // Calls `callback` once what was edited so far is in place: now, or
+        // when the transaction in progress committed; never when it failed.
+        void afterCommit(std::function<void()> callback)
+        {
+            {
+                const std::lock_guard lock(controlMutex);
+                if (active)
+                {
+                    active->committed.push_back(std::move(callback));
+                    return;
+                }
+            }
+            callback();
+        }
         template <class Callback>
         void transaction(std::string name, Callback&& callback, bool record = true)
         {
-            const std::lock_guard lock(controlMutex);
-            static_assert(std::is_void_v<std::invoke_result_t<Callback>>,
-                          "History transactions require a synchronous void callback");
-            if (active)
-            {
-                guard([&] { std::forward<Callback>(callback)(); });
-                if (active->failure)
-                    throw TransactionAbortedError(active->failure);
-                return;
-            }
-            Transaction transaction { std::move(name), {}, {} };
-            if (transaction.label.empty())
-                throw std::invalid_argument("transaction label must not be empty");
-            active = &transaction;
-            try
-            {
-                std::forward<Callback>(callback)();
-                if (transaction.failure)
-                    throw TransactionAbortedError(transaction.failure);
-                std::vector<Change> changes;
-                changes.reserve(transaction.values.size());
-                for (const auto& [id, after] : transaction.values)
-                {
-                    auto before = field(id).read();
-                    if (before != after)
-                        changes.push_back({ id, std::move(before), after });
-                }
-                active = nullptr;
-                commit(changes, record ? std::optional(transaction.label) : std::nullopt);
-            }
-            catch (...)
-            {
-                active = nullptr;
-                throw;
-            }
+            // Outside the lock, and the transaction: they may edit.
+            for (const auto& committed : transact(std::move(name), std::forward<Callback>(callback), record))
+                committed();
         }
         [[nodiscard]] bool inTransaction() const noexcept
         {
@@ -351,6 +334,47 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::history
         }
 
     private:
+        // The transaction, and what afterCommit() left to call after it.
+        template <class Callback>
+        std::vector<std::function<void()>> transact(std::string name, Callback&& callback, bool record)
+        {
+            const std::lock_guard lock(controlMutex);
+            static_assert(std::is_void_v<std::invoke_result_t<Callback>>,
+                          "History transactions require a synchronous void callback");
+            if (active)
+            {
+                guard([&] { std::forward<Callback>(callback)(); });
+                if (active->failure)
+                    throw TransactionAbortedError(active->failure);
+                return {};
+            }
+            Transaction transaction { std::move(name), {}, {}, {} };
+            if (transaction.label.empty())
+                throw std::invalid_argument("transaction label must not be empty");
+            active = &transaction;
+            try
+            {
+                std::forward<Callback>(callback)();
+                if (transaction.failure)
+                    throw TransactionAbortedError(transaction.failure);
+                std::vector<Change> changes;
+                changes.reserve(transaction.values.size());
+                for (const auto& [id, after] : transaction.values)
+                {
+                    auto before = field(id).read();
+                    if (before != after)
+                        changes.push_back({ id, std::move(before), after });
+                }
+                active = nullptr;
+                commit(changes, record ? std::optional(transaction.label) : std::nullopt);
+                return std::move(transaction.committed);
+            }
+            catch (...)
+            {
+                active = nullptr;
+                throw;
+            }
+        }
         [[nodiscard]] Field& field(const std::string& id) const
         {
             const auto it = fields.find(id);

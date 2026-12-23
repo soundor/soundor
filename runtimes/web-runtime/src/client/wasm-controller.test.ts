@@ -20,7 +20,7 @@ import {
   streams,
   parameters,
 } from './processor/fixture/build';
-import { WasmController } from './wasm-controller';
+import { WasmController, type EditorView } from './wasm-controller';
 
 let module: WebAssembly.Module;
 let bytes: Uint8Array<ArrayBuffer>;
@@ -304,4 +304,150 @@ it('rejects stale parameter identities even when their counts match', () => {
   expect(() => new WasmController(module, context)).toThrow(
     'instance contract differs',
   );
+});
+
+/** An editor whose page a test changes. */
+function editorView(width = 800): EditorView & {
+  asked: number[][];
+  answer: object | null;
+  set(change: {
+    width?: number;
+    view?: number;
+    visible?: boolean;
+    focused?: boolean;
+  }): void;
+  readonly listeners: number;
+} {
+  const now = { width, view: width / 2, visible: true, focused: false };
+  const listeners = new Set<() => void>();
+  const subscribe = (listener: () => void) => {
+    const entry = () => listener();
+    listeners.add(entry);
+    return () => {
+      listeners.delete(entry);
+    };
+  };
+  const view = {
+    asked: [] as number[][],
+    answer: {} as object | null,
+    get listeners() {
+      return listeners.size;
+    },
+    set(change: Partial<typeof now>) {
+      // One word at a time, as the page's view says them.
+      for (const [key, value] of Object.entries(change)) {
+        Object.assign(now, { [key]: value });
+        for (const listener of [...listeners]) listener();
+      }
+    },
+    editorSize: () => ({ width: now.width, height: 600, resizable: true }),
+    size: () => ({
+      width: now.view,
+      height: 300,
+      scale: 2,
+      safeArea: { x: 0, y: 0, width: now.view, height: 300 },
+    }),
+    isVisible: () => now.visible,
+    isFocused: () => now.focused,
+    requestEditorSize(w: number, h: number) {
+      view.asked.push([w, h]);
+      return view.answer;
+    },
+    subscribeEditorSize: subscribe,
+    subscribeSize: subscribe,
+    subscribeVisibility: subscribe,
+    subscribeFocus: subscribe,
+  };
+  return view;
+}
+/** The hooks the fixture's controller heard since the last look. */
+const hooks = (a: ReturnType<typeof instance>) =>
+  (a.call('describe', 0.5, 0n, []) as string).split('; ');
+
+it("runs the editors' hooks, each change once and a resize whole", async () => {
+  const a = instance();
+  const first = editorView();
+  const second = editorView();
+  const closeFirst = a.controller.openEditor(first);
+  const closeSecond = a.controller.openEditor(second);
+  expect(hooks(a)).toEqual(['initialized', 'opened 1 of 1', 'opened 2 of 2']);
+  first.set({ view: 500, width: 1000 });
+  second.set({ focused: true, visible: false });
+  await Promise.resolve();
+  expect(hooks(a).sort()).toEqual([
+    'focused 2 true',
+    'geometry 1 1000x600 view 500x300@2',
+    'visible 2 false',
+  ]);
+  // The same again: nothing to tell.
+  first.set({ view: 500, width: 1000 });
+  await Promise.resolve();
+  expect(hooks(a)).toEqual(['']);
+  closeFirst();
+  closeFirst();
+  expect(first.listeners).toBe(0);
+  expect(hooks(a)).toEqual(['closed 1 of 1 1000 Err(Closed)']);
+  closeSecond();
+  // Never numbered as one before it.
+  a.controller.openEditor(editorView());
+  expect(hooks(a)).toEqual(['closed 2 of 0 800 Err(Closed)', 'opened 3 of 1']);
+});
+it('asks the page for a size, and tells the controller when it cannot', async () => {
+  const a = instance();
+  const view = editorView(300);
+  // Resized at once, inside the controller's hook.
+  const ask = view.requestEditorSize.bind(view);
+  view.requestEditorSize = (width, height) => {
+    view.set({ width: width - 100 });
+    return ask(width, height);
+  };
+  a.controller.openEditor(view);
+  expect(view.asked).toEqual([[900, 600]]);
+  await vi.waitFor(() => expect(a.call('increment')).toBeGreaterThan(0));
+  const fixed = editorView(300);
+  fixed.answer = null;
+  a.controller.openEditor(fixed);
+  expect(hooks(a)).toEqual([
+    'initialized',
+    'opened 1 of 1 Ok(())',
+    'geometry 1 800x600 view 150x300@2',
+    'opened 2 of 2 Err(NotResizable)',
+  ]);
+});
+it('tells the controller of preset loads, after its own call when it made them', async () => {
+  const a = instance();
+  const { presets, store } = a.context.state;
+  const warm = { source: 'factory', id: 'warm' } as const;
+  hooks(a);
+  presets.load(warm, { history: true });
+  expect(hooks(a)).toEqual(['preset warm']);
+  a.context.parameters.history.undo();
+  a.context.parameters.list[0]!.set(0.75);
+  store.fields['tags']!.set(['x']);
+  expect(() => presets.load({ source: 'factory', id: 'none' })).toThrow(
+    "Unknown factory preset 'none'",
+  );
+  expect(hooks(a)).toEqual(['']);
+  store.history.transaction('Both', () => {
+    presets.load(warm);
+    presets.load(warm);
+  });
+  expect(hooks(a)).toEqual(['preset warm']);
+  // Made by the controller: told once its call ended.
+  a.call('reset');
+  await vi.waitFor(() => expect(hooks(a)).toEqual(['preset warm']));
+});
+it('shuts the controller down once, its open editors closed first', () => {
+  const a = instance();
+  const close = a.controller.openEditor(editorView());
+  a.controller.dispose();
+  expect(a.context.state.store.fields['tags']!.get()).toEqual([
+    'shutdown',
+    '0',
+  ]);
+  a.context.state.store.fields['tags']!.set([]);
+  a.controller.dispose();
+  close();
+  a.context.state.presets.load({ source: 'factory', id: 'warm' });
+  expect(a.context.state.store.fields['tags']!.get()).toEqual([]);
 });

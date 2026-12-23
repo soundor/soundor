@@ -7,6 +7,9 @@ import type { WebHostOptions } from './index';
 vi.mock('soundor:internal/processor', () => ({ default: 'AGFzbQEAAAA=' }));
 vi.mock('./wasm-controller', () => ({
   WasmController: class {
+    openEditor() {
+      return () => {};
+    }
     dispose() {}
   },
 }));

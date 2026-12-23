@@ -673,6 +673,27 @@ macro_rules! __export_wasm_controller {
             pub extern "C" fn soundor_web_controller_restored(pointer: *mut Handle) -> i32 {
                 handle(pointer).restored()
             }
+            /// The controller's `initialized`, once: 0, or 1 with the
+            /// failure's message as the output, as the hooks below.
+            #[unsafe(no_mangle)]
+            pub extern "C" fn soundor_web_controller_initialized(pointer: *mut Handle) -> i32 {
+                handle(pointer).initialized()
+            }
+            /// An editor opened (0), changed (1) or closed (2): its state is
+            /// the input.
+            #[unsafe(no_mangle)]
+            pub extern "C" fn soundor_web_controller_editor(
+                pointer: *mut Handle,
+                event: u32,
+                editor: u32,
+            ) -> i32 {
+                handle(pointer).editor(event, editor)
+            }
+            /// A preset was loaded: its ref's JSON is the input.
+            #[unsafe(no_mangle)]
+            pub extern "C" fn soundor_web_controller_preset_loaded(pointer: *mut Handle) -> i32 {
+                handle(pointer).preset_loaded()
+            }
             /// 1 when the plugin has a `migrate` function.
             #[unsafe(no_mangle)]
             pub extern "C" fn soundor_web_migrate_present() -> u32 {

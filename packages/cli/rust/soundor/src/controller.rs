@@ -20,14 +20,16 @@
 //! creation to its destruction, whether or not an editor is open.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::future::Future;
 use std::marker::PhantomData;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::pin::Pin;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
+use crate::editor::{Editor, EditorState, Editors};
 use crate::error::{Error, panic_message};
 use crate::executor::{Executor, Task, TaskFuture};
 use crate::host::{HistoryAction, Host, Wake};
@@ -76,6 +78,93 @@ pub trait Controller: 'static {
     /// Receives one ordered bounded batch. Override together with MIDI_INPUT.
     /// A reset batch means discard MIDI learn/active-note analysis state.
     fn midi(_ctx: &mut TaskContext<'_, Self>, _batch: crate::midi::MidiBatch)
+    where
+        Self: Sized,
+    {
+    }
+
+    /// Called once, when the controller was created and its context is
+    /// available, before any other of its hooks and methods: prepare what
+    /// the controller keeps. No editor is open yet, and a saved document is
+    /// restored later or, when it already was, told by
+    /// [`restored`](Self::restored) right after. Does nothing by default.
+    fn initialized(_ctx: &mut TaskContext<'_, Self>)
+    where
+        Self: Sized,
+    {
+    }
+
+    /// Called once, when the plugin instance is being destroyed, while the
+    /// context still works: after every editor closed, before async tasks
+    /// are dropped and the stores with them. Tell what must end that it
+    /// does; what the stores own is freed by its own `Drop`. It must not
+    /// wait: nothing scheduled runs any more, and the host's thread is held
+    /// meanwhile. Do not count on what it changes being saved: the host has
+    /// already saved its project. Does nothing by default.
+    fn shutdown(_ctx: &mut TaskContext<'_, Self>)
+    where
+        Self: Sized,
+    {
+    }
+
+    /// Called after a preset was loaded, by the UI, the host page or the
+    /// controller itself: its values are in place, and it is the selection
+    /// ([`PresetsAccess::selection`] has its name, and
+    /// [`list`](PresetsAccess::list) its metadata). A load inside a History
+    /// transaction counts once the transaction ended, and not if it failed.
+    ///
+    /// Not called for a load that failed, a preset saved, undo and redo, or
+    /// a restored project, even one that selects a preset: that is
+    /// [`restored`](Self::restored). What it changes is an edit like any
+    /// other, recorded in History after the load. Loading a preset here
+    /// calls it again. Does nothing by default.
+    fn preset_loaded(_ctx: &mut TaskContext<'_, Self>, _preset: &PresetRef)
+    where
+        Self: Sized,
+    {
+    }
+
+    /// Called once for each editor that opens, before its UI's code runs:
+    /// it is in [`TaskContext::editors`], with the size it opens at, and
+    /// takes requests. Does nothing by default.
+    fn editor_opened(_ctx: &mut TaskContext<'_, Self>, _editor: &Editor)
+    where
+        Self: Sized,
+    {
+    }
+
+    /// Called once for each editor that closed, by the runtime, whatever
+    /// became of its JavaScript: it is no longer in
+    /// [`TaskContext::editors`], `editor` is as last known, and requests to
+    /// it fail. The controller and the audio go on, with
+    /// [`editor_count`](TaskContext::editor_count) editors left. Does
+    /// nothing by default.
+    fn editor_closed(_ctx: &mut TaskContext<'_, Self>, _editor: &Editor)
+    where
+        Self: Sized,
+    {
+    }
+
+    /// Called when an editor was shown or hidden, where the runtime can
+    /// tell. A hidden editor is still open. Does nothing by default.
+    fn editor_visibility_changed(_ctx: &mut TaskContext<'_, Self>, _editor: &Editor)
+    where
+        Self: Sized,
+    {
+    }
+
+    /// Called when the keyboard focus entered or left an editor; not when it
+    /// moves between its controls. Does nothing by default.
+    fn editor_focus_changed(_ctx: &mut TaskContext<'_, Self>, _editor: &Editor)
+    where
+        Self: Sized,
+    {
+    }
+
+    /// Called when an editor's actual geometry changed, whoever asked: its
+    /// size, whether it can be resized, its view's size, scale or safe
+    /// area. Does nothing by default.
+    fn editor_geometry_changed(_ctx: &mut TaskContext<'_, Self>, _editor: &Editor)
     where
         Self: Sized,
     {
@@ -191,7 +280,37 @@ pub struct TaskContext<'a, C: Controller> {
     pub midi: crate::midi::MidiSender,
     /// The plugin's identity.
     pub plugin: PluginInfo,
+    editors: &'a Rc<Editors>,
     _control_thread: PhantomData<*const ()>,
+}
+
+/// The plugin instance's open editors. What changes of them during a call
+/// shows after it, with the hook that tells of it.
+impl<C: Controller> TaskContext<'_, C> {
+    /// Every open editor, in the order they opened.
+    pub fn editors(&self) -> Vec<Editor> {
+        self.editors.list()
+    }
+
+    /// The editor `id`, while it is open.
+    pub fn editor(&self, id: u64) -> Option<Editor> {
+        self.editors.get(id)
+    }
+
+    /// How many editors are open.
+    pub fn editor_count(&self) -> usize {
+        self.editors.count()
+    }
+
+    /// Whether at least one editor is visible.
+    pub fn is_editor_visible(&self) -> bool {
+        self.editors.any(|editor| editor.visible)
+    }
+
+    /// Whether at least one editor has the keyboard focus.
+    pub fn is_editor_focused(&self) -> bool {
+        self.editors.any(|editor| editor.focused)
+    }
 }
 
 /// The plugin's History, from the control thread.
@@ -614,6 +733,17 @@ pub(crate) enum Ran {
         operation: u64,
         result: Result<Vec<u8>, String>,
     },
+    /// A hook that had to wait ran, and failed; its message.
+    HookFailed(String),
+}
+
+/// What the runtime tells the controller, for its hooks.
+#[derive(Debug)]
+pub(crate) enum Event {
+    PresetLoaded(PresetRef),
+    EditorOpened(u64, EditorState),
+    EditorChanged(u64, EditorState),
+    EditorClosed(u64),
 }
 
 /// One plugin instance's controller: its stores, its control queue and its
@@ -624,6 +754,11 @@ pub(crate) struct Instance<C: NativeMethods> {
     host: Host,
     operations: RefCell<HashMap<u64, Arc<Task>>>,
     shut_down: Cell<bool>,
+    initialized: Cell<bool>,
+    editors: Rc<Editors>,
+    // Events whose hooks are still to run: they came during a call.
+    events: RefCell<VecDeque<Event>>,
+    wake: Wake,
     midi: RefCell<Option<crate::midi::MidiReceiver>>,
 }
 
@@ -668,11 +803,15 @@ impl<C: NativeMethods> Instance<C> {
             core: Arc::new(Core {
                 shared: C::Shared::default(),
                 control: ControlQueue::new(wake.clone()),
-                executor: Executor::new(wake),
+                executor: Executor::new(wake.clone()),
                 processor: ProcessorHandle::new(slots),
                 midi: sender,
             }),
             local: RefCell::new(C::Local::default()),
+            editors: Editors::new(host.clone()),
+            events: RefCell::new(VecDeque::new()),
+            wake,
+            initialized: Cell::new(false),
             host,
             operations: RefCell::new(HashMap::new()),
             shut_down: Cell::new(false),
@@ -709,6 +848,7 @@ impl<C: NativeMethods> Instance<C> {
             processor: &self.core.processor,
             midi: self.core.midi.clone(),
             plugin: PluginInfo::CURRENT,
+            editors: &self.editors,
             _control_thread: PhantomData,
         };
         catch_unwind(AssertUnwindSafe(|| body(&mut ctx)))
@@ -728,6 +868,96 @@ impl<C: NativeMethods> Instance<C> {
             .and_then(|text| crate::restore::RestoreReport::from_json(text).ok())
             .ok_or_else(|| CallError::Failed("malformed restore report".into()))?;
         self.with_context(|ctx| C::restored(ctx, &report))
+    }
+
+    /// The controller's [`initialized`](Controller::initialized), the first
+    /// time.
+    pub fn initialized(&self) -> Result<(), CallError> {
+        if self.initialized.replace(true) {
+            return Ok(());
+        }
+        self.with_context(C::initialized)
+    }
+
+    /// Runs `event`'s hooks: now, or when the runtime told of it during one
+    /// of the controller's own calls (a host that resizes an editor before
+    /// it answers the request), at the control thread's next opportunity.
+    /// Events keep their order either way.
+    pub fn notify(&self, event: Event) -> Result<(), CallError> {
+        if self.shut_down.get() {
+            return Err(CallError::ShutDown);
+        }
+        {
+            let mut events = self.events.borrow_mut();
+            match (events.back_mut(), &event) {
+                // Still to be told: once, as it is now.
+                (Some(Event::EditorChanged(last, known)), Event::EditorChanged(id, state))
+                    if last == id =>
+                {
+                    *known = *state;
+                }
+                _ => events.push_back(event),
+            }
+        }
+        if self.local.try_borrow_mut().is_err() {
+            self.wake.wake();
+            return Ok(());
+        }
+        self.deliver()
+    }
+
+    /// Runs the hooks of the events there are; one they cause waits for the
+    /// next [`run`](Self::run). Every hook runs, and the first failure is
+    /// returned.
+    fn deliver(&self) -> Result<(), CallError> {
+        let count = self.events.borrow().len();
+        let mut outcome = Ok(());
+        for _ in 0..count {
+            let result = self.deliver_next();
+            outcome = outcome.and(result);
+        }
+        outcome
+    }
+
+    // The registry changes first, and no borrow of it is held by a hook.
+    fn deliver_next(&self) -> Result<(), CallError> {
+        let Some(event) = self.events.borrow_mut().pop_front() else {
+            return Ok(());
+        };
+        match event {
+            Event::PresetLoaded(preset) => self.with_context(|ctx| C::preset_loaded(ctx, &preset)),
+            Event::EditorOpened(id, state) => {
+                let editor = self.editors.insert(id, state).ok_or_else(|| {
+                    CallError::Failed(format!("the runtime opened editor {id} twice"))
+                })?;
+                self.with_context(|ctx| C::editor_opened(ctx, &editor))
+            }
+            Event::EditorChanged(id, state) => {
+                let Some((editor, changes)) = self.editors.update(id, state) else {
+                    return Ok(());
+                };
+                type Hook<C> = fn(&mut TaskContext<'_, C>, &Editor);
+                let hooks: [(bool, Hook<C>); 3] = [
+                    (changes.visibility, C::editor_visibility_changed),
+                    (changes.focus, C::editor_focus_changed),
+                    (changes.geometry, C::editor_geometry_changed),
+                ];
+                let mut outcome = Ok(());
+                for (changed, hook) in hooks {
+                    if changed {
+                        let result = self.with_context(|ctx| hook(ctx, &editor));
+                        outcome = outcome.and(result);
+                    }
+                }
+                outcome
+            }
+            Event::EditorClosed(id) => {
+                let Some(editor) = self.editors.remove(id) else {
+                    return Ok(());
+                };
+                self.with_context(|ctx| C::editor_closed(ctx, &editor))
+            }
+        }
     }
 
     /// Starts an async method as `operation`, whose completion
@@ -763,14 +993,20 @@ impl<C: NativeMethods> Instance<C> {
         }
     }
 
-    /// Runs the next item of the control queue: a scheduled callback, or an
-    /// async method's completion, which the runtime then delivers.
+    /// Runs the next item of the control thread's: an event's hooks that had
+    /// to wait, processor MIDI, a scheduled callback, or an async method's completion, which the runtime then delivers.
     pub fn run(&self) -> Result<Ran, CallError> {
         if self.shut_down.get() {
             return Ok(Ran::Nothing);
         }
         if self.local.try_borrow_mut().is_err() {
             return Err(CallError::Reentrant);
+        }
+        if !self.events.borrow().is_empty() {
+            return Ok(match self.deliver_next() {
+                Ok(()) => Ran::Task,
+                Err(error) => Ran::HookFailed(error.message()),
+            });
         }
         let batch = self
             .midi
@@ -814,13 +1050,25 @@ impl<C: NativeMethods> Instance<C> {
         }
     }
 
-    /// Invalidates every queued callback (their futures fail with
+    /// Tells the controller of the editors still open, and of its end, then
+    /// invalidates every queued callback (their futures fail with
     /// [`ScheduleError::ShutDown`]), drops every task on the worker, and
     /// waits for it. Afterwards nothing of the controller runs again.
     pub fn shutdown(&self) {
-        if self.shut_down.replace(true) {
+        if self.shut_down.get() {
             return;
         }
+        // A failed hook has told its own part; nobody is left to be told.
+        let _ = self.deliver();
+        for editor in self.editors.list() {
+            let _ = self.notify(Event::EditorClosed(editor.id));
+        }
+        if self.initialized.get() {
+            let _ = self.with_context(C::shutdown);
+        }
+        self.shut_down.set(true);
+        self.editors.shut_down();
+        self.events.borrow_mut().clear();
         if let Some(live) = &self.core.midi.lifetime {
             live.store(false, std::sync::atomic::Ordering::Release);
         }

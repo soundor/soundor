@@ -151,4 +151,5 @@ runs it (its stores, control queue, worker and dispatch) on a `TestHost` that
 stands in for the runtime's parameters, state, History and presets.
 `TestController::for_processor(&processor)` shares a `TestProcessor`'s
 resources, so what the controller publishes is what the next `process()`
-reads. See [Testing](/docs/rust-controller#testing) in the controller guide.
+reads. It also opens, changes and closes editors (`TestEditor`), for the
+controller's lifecycle hooks. See [Testing](/docs/rust-controller#testing) in the controller guide.

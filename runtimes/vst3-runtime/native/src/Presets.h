@@ -87,6 +87,10 @@ namespace soundor::vst3
         void restored(const std::optional<std::string>& saved);
         // Called when the saved selection changes (not after a restore).
         void onSelectionChanged(std::function<void()> callback) { selectionChanged = std::move(callback); }
+        // Called after each load(), once its values are in place: in a
+        // transaction, when that commits, with the last preset it loaded.
+        // Never for a restore, an undo or a save.
+        void onLoaded(std::function<void(const PresetRef&)> callback) { presetLoaded = std::move(callback); }
         // The user's preset files, read now; without them (never called, or a
         // null folder), there are no user presets.
         void useFolder(std::unique_ptr<PresetFolder> folder, const StateSchema& schema, Migrate migrate = {});
@@ -124,6 +128,8 @@ namespace soundor::vst3
 
         // A preset ref from {"source","id"}; throws std::invalid_argument.
         [[nodiscard]] static PresetRef readRef(const json::Value& value);
+        // {"source","id"}, as JSON.
+        [[nodiscard]] static std::string writeRef(const PresetRef& preset);
 
     private:
         struct SelectionField;
@@ -148,6 +154,9 @@ namespace soundor::vst3
         history::StateHistory& manager;
         std::unique_ptr<SelectionField> selection;
         std::function<void()> selectionChanged;
+        std::function<void(const PresetRef&)> presetLoaded;
+        // The last preset loaded, until its transaction commits.
+        std::optional<PresetRef> loaded;
         std::uint64_t revision = 0;
         std::unique_ptr<PresetFolder> files;
         const StateSchema* schema = nullptr;

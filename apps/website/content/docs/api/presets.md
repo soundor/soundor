@@ -254,6 +254,9 @@ A controller's user preset calls change the list at once; the file is
 written by the time they return natively, and right after in the browser.
 A controller cannot import files.
 
+Its [`preset_loaded`](/docs/rust-controller#hooks) hook runs after each load,
+whoever loaded the preset: not after a save, an undo or a restored project.
+
 Snapshot checks run on the control thread, never in the audio callback; the
 processor reads its parameters as usual.
 

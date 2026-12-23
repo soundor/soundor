@@ -45,6 +45,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE
         void reload();
 
         [[nodiscard]] RuntimeHost& host() noexcept { return *current; }
+        // The same; null while a reload replaces it (its UI is starting).
+        [[nodiscard]] RuntimeHost* running() noexcept { return current.get(); }
         // The build currently running ("" before the first build).
         [[nodiscard]] const std::string& buildId() const noexcept { return loadedBuild; }
         [[nodiscard]] unsigned reloadCount() const noexcept { return reloads; }

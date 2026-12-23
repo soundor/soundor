@@ -96,6 +96,9 @@ build's UI directory and log file.
   on macOS and Windows, where hosts lend none, always (`Timer`: a
   `CFRunLoopTimer` in the main run loop's common modes, a message-only
   window's `WM_TIMER`).
+  It hears of each editor from the engine's `editor::Editor`, which
+  `Editor` gives it to: opened when the host attaches the view, closed in
+  `removed()`, or in the controller's `terminate()`, before its own shutdown.
 - **Component and controller never assume they share a process.** The
   component's state is the whole state; the controller learns it through
   `setComponentState`, and sends every state change back (message

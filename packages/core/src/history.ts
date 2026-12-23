@@ -49,6 +49,7 @@ interface Gesture {
 interface Transaction {
   readonly label: string;
   readonly values: Map<string, unknown>;
+  readonly committed: (() => void)[];
   failed: boolean;
   cause: unknown;
 }
@@ -223,12 +224,33 @@ export class StateHistory {
       this.notify(changed);
     });
   };
+  /**
+   * Calls `callback` once what was edited so far is in place: now, or when
+   * the transaction in progress committed; never when it failed.
+   */
+  afterCommit(callback: () => void): void {
+    if (this.#transaction) this.#transaction.committed.push(callback);
+    else callback();
+  }
   transaction<T>(
     name: string,
     callback: () => T & (T extends PromiseLike<unknown> ? never : unknown),
     record = true,
   ): T {
     const outer = this.#transaction;
+    const committed: (() => void)[] = outer?.committed ?? [];
+    const value = this.#transact(name, callback, record, outer, committed);
+    // Outside the transaction: they may edit.
+    if (!outer) for (const done of committed) done();
+    return value;
+  }
+  #transact<T>(
+    name: string,
+    callback: () => T,
+    record: boolean,
+    outer: Transaction | undefined,
+    committed: (() => void)[],
+  ): T {
     try {
       if (
         typeof name !== 'string' ||
@@ -241,6 +263,7 @@ export class StateHistory {
       const txn = outer ?? {
         label: name,
         values: new Map<string, unknown>(),
+        committed,
         failed: false,
         cause: undefined,
       };

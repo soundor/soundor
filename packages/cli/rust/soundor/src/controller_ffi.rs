@@ -20,13 +20,15 @@ use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
-use crate::controller::{CallError, Instance, Ran};
+use crate::controller::{CallError, Event, Instance, Ran};
+use crate::editor::{EditorSize, EditorState, LayoutRect, ViewSize};
 use crate::ffi::Handle;
 use crate::host::Host;
 pub use crate::host::{
-    CONTROLLER_ABI_VERSION, HistoryAction, SoundorControllerHost, SoundorWriter,
+    CONTROLLER_ABI_VERSION, HistoryAction, SoundorControllerHost, SoundorWriter, editor_request,
 };
 use crate::plugin::{DESCRIPTOR, METHODS, NativeMethods, ResourceSlots};
+use crate::presets::parse_ref;
 use crate::processor::Processor;
 
 /// What the controller was built from.
@@ -88,6 +90,72 @@ pub mod ran {
     pub const FAILED: i32 = 3;
     /// Called during one of the controller's own calls.
     pub const REENTRANT: i32 = 4;
+    /// A hook that had to wait ran and failed: its message written.
+    pub const HOOK_FAILED: i32 = 5;
+}
+
+/// What `soundor_controller_editor` tells of an editor.
+pub mod editor_event {
+    /// It opened.
+    pub const OPENED: u32 = 0;
+    /// Its state is another, or the same.
+    pub const CHANGED: u32 = 1;
+    /// It closed; its state is not read.
+    pub const CLOSED: u32 = 2;
+}
+
+/// An editor, as its runtime has it: `soundor:ui`'s `editorSize()`,
+/// `viewSize()`, `isVisible()` and `isFocused()`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SoundorEditorState {
+    pub width: f64,
+    pub height: f64,
+    pub view_width: f64,
+    pub view_height: f64,
+    pub view_scale: f64,
+    pub safe_x: f64,
+    pub safe_y: f64,
+    pub safe_width: f64,
+    pub safe_height: f64,
+    pub resizable: u32,
+    pub visible: u32,
+    pub focused: u32,
+}
+
+impl From<&SoundorEditorState> for EditorState {
+    fn from(state: &SoundorEditorState) -> Self {
+        Self {
+            visible: state.visible != 0,
+            focused: state.focused != 0,
+            size: EditorSize {
+                width: state.width,
+                height: state.height,
+                resizable: state.resizable != 0,
+            },
+            view_size: ViewSize {
+                width: state.view_width,
+                height: state.view_height,
+                scale: state.view_scale,
+                safe_area: LayoutRect {
+                    x: state.safe_x,
+                    y: state.safe_y,
+                    width: state.safe_width,
+                    height: state.safe_height,
+                },
+            },
+        }
+    }
+}
+
+/// The controller's event for an editor's, or `None` for an unknown one.
+pub(crate) fn editor_event_of(event: u32, id: u64, state: &SoundorEditorState) -> Option<Event> {
+    match event {
+        editor_event::OPENED => Some(Event::EditorOpened(id, state.into())),
+        editor_event::CHANGED => Some(Event::EditorChanged(id, state.into())),
+        editor_event::CLOSED => Some(Event::EditorClosed(id)),
+        _ => None,
+    }
 }
 
 fn code(error: &CallError) -> i32 {
@@ -160,7 +228,9 @@ pub unsafe fn create<P: Processor, C: NativeMethods>(
     .unwrap_or(std::ptr::null_mut())
 }
 
-/// `soundor_controller_destroy`: shuts the controller down (its queued
+/// `soundor_controller_destroy`: shuts the controller down (its hooks for
+/// editors still open and its `shutdown` run, with the host's callbacks still
+/// valid; then its queued
 /// callbacks never run, its tasks are dropped, its worker joined) and frees
 /// it.
 ///
@@ -303,6 +373,10 @@ pub unsafe fn run<C: NativeMethods>(
                 }
             }
         }
+        Ok(Ok(Ran::HookFailed(message))) => {
+            out.send(message.as_bytes());
+            ran::HOOK_FAILED
+        }
         Ok(Err(_)) => ran::REENTRANT,
     }
 }
@@ -335,6 +409,91 @@ pub unsafe fn restored<C: NativeMethods>(
         }
         Err(_) => status::PANICKED,
     }
+}
+
+/// A hook's outcome as a status, its failure's message written to `error`.
+fn told(error: SoundorWriter, hook: impl FnOnce() -> Result<(), CallError>) -> i32 {
+    match catch_unwind(AssertUnwindSafe(hook)) {
+        Ok(Ok(())) => status::OK,
+        Ok(Err(failure)) => {
+            error.send(failure.message().as_bytes());
+            code(&failure)
+        }
+        Err(_) => status::PANICKED,
+    }
+}
+
+/// `soundor_controller_initialized`: the runtime's services are ready; the
+/// controller's [`initialized`](crate::Controller::initialized) runs, once,
+/// before anything else is asked of it. `destroy` then runs its
+/// [`shutdown`](crate::Controller::shutdown).
+///
+/// # Safety
+///
+/// `handle` came from [`create`].
+pub unsafe fn initialized<C: NativeMethods>(
+    handle: *mut ControllerHandle<C>,
+    error: SoundorWriter,
+) -> i32 {
+    // SAFETY: as the caller promises.
+    let Some(handle) = (unsafe { handle.as_ref() }) else {
+        return status::INVALID;
+    };
+    told(error, || handle.instance.initialized())
+}
+
+/// `soundor_controller_editor`: an [`editor_event`] of the editor `id`,
+/// which the runtime's engine numbered, never twice for one controller. The
+/// hooks it calls run before this returns, or when it is told during one of
+/// the controller's own calls, from a later `soundor_controller_run`.
+///
+/// # Safety
+///
+/// `handle` came from [`create`]; `state` is valid, or null for
+/// [`editor_event::CLOSED`].
+pub unsafe fn editor<C: NativeMethods>(
+    handle: *mut ControllerHandle<C>,
+    event: u32,
+    id: u64,
+    state: *const SoundorEditorState,
+    error: SoundorWriter,
+) -> i32 {
+    // SAFETY: as the caller promises.
+    let (Some(handle), state) = (unsafe { handle.as_ref() }, unsafe { state.as_ref() }) else {
+        return status::INVALID;
+    };
+    if state.is_none() && event != editor_event::CLOSED {
+        return status::INVALID;
+    }
+    let Some(event) = editor_event_of(event, id, state.unwrap_or(&SoundorEditorState::default()))
+    else {
+        return status::INVALID;
+    };
+    told(error, || handle.instance.notify(event))
+}
+
+/// `soundor_controller_preset_loaded`: a preset was loaded, `preset` its
+/// ref's JSON. Its hook runs as [`editor`]'s do.
+///
+/// # Safety
+///
+/// `handle` came from [`create`]; `preset` is valid for `length` bytes.
+pub unsafe fn preset_loaded<C: NativeMethods>(
+    handle: *mut ControllerHandle<C>,
+    preset: *const u8,
+    length: usize,
+    error: SoundorWriter,
+) -> i32 {
+    // SAFETY: as the caller promises.
+    let Some(handle) = (unsafe { handle.as_ref() }) else {
+        return status::INVALID;
+    };
+    // SAFETY: as the caller promises.
+    let preset = String::from_utf8_lossy(unsafe { bytes(preset, length) });
+    told(error, || {
+        let preset = parse_ref(&preset).map_err(|e| CallError::Failed(e.message().to_owned()))?;
+        handle.instance.notify(Event::PresetLoaded(preset))
+    })
 }
 
 /// `soundor_controller_migrate`: `json`, a saved document written with
@@ -381,6 +540,15 @@ pub struct ControllerExports {
     pub cancel: unsafe extern "C" fn(*mut c_void, u64),
     pub run: unsafe extern "C" fn(*mut c_void, *mut u64, SoundorWriter) -> i32,
     pub restored: unsafe extern "C" fn(*mut c_void, *const u8, usize, SoundorWriter) -> i32,
+    pub initialized: unsafe extern "C" fn(*mut c_void, SoundorWriter) -> i32,
+    pub editor: unsafe extern "C" fn(
+        *mut c_void,
+        u32,
+        u64,
+        *const SoundorEditorState,
+        SoundorWriter,
+    ) -> i32,
+    pub preset_loaded: unsafe extern "C" fn(*mut c_void, *const u8, usize, SoundorWriter) -> i32,
     pub migrate: unsafe extern "C" fn(u32, *const u8, usize, SoundorWriter) -> i32,
 }
 
@@ -388,14 +556,16 @@ pub struct ControllerExports {
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __export_controller {
-    (@symbols $present:expr, $create:expr, $destroy:expr, $call:expr, $start:expr, $cancel:expr, $run:expr, $restored:expr, $migrate:expr) => {
+    (@symbols $present:expr, $create:expr, $destroy:expr, $call:expr, $start:expr, $cancel:expr, $run:expr, $restored:expr, $initialized:expr, $editor:expr, $preset_loaded:expr, $migrate:expr) => {
         /// The controller's ABI, as `soundor::export!` defines it.
         #[doc(hidden)]
         #[cfg(not(target_family = "wasm"))]
         pub mod __soundor_controller_exports {
             use super::*;
             use ::std::ffi::c_void;
-            use $crate::ffi::controller::{SoundorControllerHost, SoundorControllerInfo, SoundorWriter};
+            use $crate::ffi::controller::{
+                SoundorControllerHost, SoundorControllerInfo, SoundorEditorState, SoundorWriter,
+            };
 
             /// Fills in what the controller was built from.
             ///
@@ -495,6 +665,44 @@ macro_rules! __export_controller {
             }
 
             /// # Safety
+            /// See `soundor::ffi::controller::initialized`.
+            #[unsafe(no_mangle)]
+            pub unsafe extern "C" fn soundor_controller_initialized(
+                handle: *mut c_void,
+                error: SoundorWriter,
+            ) -> i32 {
+                // SAFETY: as the caller promises.
+                unsafe { ($initialized)(handle, error) }
+            }
+
+            /// # Safety
+            /// See `soundor::ffi::controller::editor`.
+            #[unsafe(no_mangle)]
+            pub unsafe extern "C" fn soundor_controller_editor(
+                handle: *mut c_void,
+                event: u32,
+                id: u64,
+                state: *const SoundorEditorState,
+                error: SoundorWriter,
+            ) -> i32 {
+                // SAFETY: as the caller promises.
+                unsafe { ($editor)(handle, event, id, state, error) }
+            }
+
+            /// # Safety
+            /// See `soundor::ffi::controller::preset_loaded`.
+            #[unsafe(no_mangle)]
+            pub unsafe extern "C" fn soundor_controller_preset_loaded(
+                handle: *mut c_void,
+                preset: *const u8,
+                length: usize,
+                error: SoundorWriter,
+            ) -> i32 {
+                // SAFETY: as the caller promises.
+                unsafe { ($preset_loaded)(handle, preset, length, error) }
+            }
+
+            /// # Safety
             /// See `soundor::ffi::controller::migrate`.
             #[unsafe(no_mangle)]
             pub unsafe extern "C" fn soundor_controller_migrate(
@@ -518,6 +726,9 @@ macro_rules! __export_controller {
                     cancel: soundor_controller_cancel,
                     run: soundor_controller_run,
                     restored: soundor_controller_restored,
+                    initialized: soundor_controller_initialized,
+                    editor: soundor_controller_editor,
+                    preset_loaded: soundor_controller_preset_loaded,
                     migrate: soundor_controller_migrate,
                 }
             }
@@ -554,6 +765,18 @@ macro_rules! __export_controller {
             |handle: *mut c_void, report: *const u8, length: usize, error: SoundorWriter| -> i32 {
                 // SAFETY: as above.
                 unsafe { $crate::ffi::controller::restored::<$controller>(handle.cast(), report, length, error) }
+            },
+            |handle: *mut c_void, error: SoundorWriter| -> i32 {
+                // SAFETY: as above.
+                unsafe { $crate::ffi::controller::initialized::<$controller>(handle.cast(), error) }
+            },
+            |handle: *mut c_void, event: u32, id: u64, state: *const SoundorEditorState, error: SoundorWriter| -> i32 {
+                // SAFETY: as above.
+                unsafe { $crate::ffi::controller::editor::<$controller>(handle.cast(), event, id, state, error) }
+            },
+            |handle: *mut c_void, preset: *const u8, length: usize, error: SoundorWriter| -> i32 {
+                // SAFETY: as above.
+                unsafe { $crate::ffi::controller::preset_loaded::<$controller>(handle.cast(), preset, length, error) }
             },
             $migrate
         );

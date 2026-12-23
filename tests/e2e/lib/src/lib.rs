@@ -42,10 +42,12 @@ impl Processor for PluginProcessor {
     }
 }
 
-/// What the controller keeps between calls: how often countLater ran.
+/// What the controller keeps between calls: how often countLater ran, and
+/// the lifecycle's hooks as they ran.
 #[derive(Default)]
 pub struct LocalStore {
     count: i32,
+    hooks: Vec<String>,
 }
 
 pub struct PluginController;
@@ -53,12 +55,61 @@ pub struct PluginController;
 impl Controller for PluginController {
     type Local = LocalStore;
     type Shared = ();
+
+    fn initialized(ctx: &mut TaskContext<Self>) {
+        ctx.store.local.hooks.push("initialized".into());
+    }
+
+    fn restored(ctx: &mut TaskContext<Self>, _: &RestoreReport) {
+        ctx.store.local.hooks.push("restored".into());
+    }
+
+    fn preset_loaded(ctx: &mut TaskContext<Self>, preset: &PresetRef) {
+        ctx.store.local.hooks.push(format!("loaded {}", preset.id));
+    }
+
+    fn editor_opened(ctx: &mut TaskContext<Self>, editor: &Editor) {
+        let line = format!("opened {} of {}", editor.id, ctx.editor_count());
+        ctx.store.local.hooks.push(line);
+    }
+
+    fn editor_closed(ctx: &mut TaskContext<Self>, editor: &Editor) {
+        let line = format!("closed {}, {} open", editor.id, ctx.editor_count());
+        ctx.store.local.hooks.push(line);
+    }
+
+    fn editor_geometry_changed(ctx: &mut TaskContext<Self>, editor: &Editor) {
+        let (size, view) = (editor.size, editor.view_size);
+        ctx.store.local.hooks.push(format!(
+            "size {}x{} view {}x{}",
+            size.width, size.height, view.width, view.height
+        ));
+    }
 }
 
 impl NativeMethods for PluginController {
     /// The text backwards, by characters: strings cross both ways intact.
     fn reverse(_ctx: &mut TaskContext<Self>, text: String) -> String {
         text.chars().rev().collect()
+    }
+
+    /// The lifecycle's hooks so far (not the focus's and the visibility's,
+    /// which are the desktop's to decide).
+    fn hooks(ctx: &mut TaskContext<Self>) -> String {
+        ctx.store.local.hooks.join("; ")
+    }
+
+    /// Asks every open editor for a size.
+    fn ask_size(ctx: &mut TaskContext<Self>, width: f32, height: f32) -> String {
+        let answers = ctx
+            .editors()
+            .iter()
+            .map(|editor| match editor.request_size(width, height) {
+                Ok(()) => "asked".to_owned(),
+                Err(error) => error.to_string(),
+            })
+            .collect::<Vec<_>>();
+        answers.join("; ")
     }
 
     /// Counts on the control thread, from an async task, and tells the UI

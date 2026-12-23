@@ -443,6 +443,8 @@ TEST_CASE("presets: loads, the saved selection, restores and the Rust controller
     Presets presets(*plugin, editors, store, history);
     int changes = 0;
     presets.onSelectionChanged([&] { ++changes; });
+    std::vector<std::string> loads;
+    presets.onLoaded([&](const PresetRef& preset) { loads.push_back(Presets::writeRef(preset)); });
 
     // The defaults match no preset: none is selected.
     CHECK(presets.snapshot() == Presets::Selection {});
@@ -467,6 +469,26 @@ TEST_CASE("presets: loads, the saved selection, restores and the Rust controller
     CHECK(values.plains[0] == 1);
     CHECK_THROWS_AS(presets.load({ "user", "up" }), std::invalid_argument);
     CHECK_THROWS_AS(presets.load({ "factory", "down" }), std::invalid_argument);
+    // Told of the load that worked: not of the edits, the undo or the failures.
+    CHECK(loads == std::vector<std::string> { R"({"source":"factory","id":"up"})" });
+    // In a transaction, once it is in place; never when it fails.
+    CHECK_THROWS(history.transaction("Fails",
+                                     [&]
+                                     {
+                                         presets.load({ "factory", "up" });
+                                         throw std::runtime_error("no");
+                                     }));
+    CHECK(loads.size() == 1);
+    history.transaction("Both",
+                        [&]
+                        {
+                            presets.load({ "factory", "up" });
+                            presets.load({ "factory", "up" });
+                            CHECK(loads.size() == 1);
+                        });
+    CHECK(loads.size() == 2);
+    presets.restored(std::string("null"));
+    values.plains[0] = 1;
 
     // A restore selects what the document saved, even a preset that is not
     // in the list any more; without one, the values' match.
@@ -479,8 +501,8 @@ TEST_CASE("presets: loads, the saved selection, restores and the Rust controller
     values.plains[0] = 2;
     presets.restored(std::nullopt);
     CHECK(presets.snapshot().selected == std::optional<PresetRef>(PresetRef { "factory", "up" }));
-    // The load and its undo changed the saved selection; restores are no edit.
-    CHECK(changes == 2);
+    // The loads and the undo changed the saved selection; restores are no edit.
+    CHECK(changes == 3);
 
     // The Rust controller's operations.
     CHECK(presets.operation(SOUNDOR_PRESETS_LIST, "") == presets.listJson());

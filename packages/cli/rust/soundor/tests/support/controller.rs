@@ -8,6 +8,8 @@ pub struct LocalStore {
     pub midi: Vec<MidiEvent>,
     pub midi_resets: usize,
     pub midi_thread: Option<std::thread::ThreadId>,
+    /// The lifecycle's hooks, as `describe` with the id 0 tells them.
+    pub hooks: Vec<String>,
 }
 pub struct PluginController;
 impl Controller for PluginController {
@@ -25,6 +27,56 @@ impl Controller for PluginController {
         ctx.state
             .tags
             .set(report.ignored.iter().take(4).cloned().collect::<Vec<_>>());
+    }
+    fn initialized(ctx: &mut TaskContext<Self>) {
+        ctx.store.local.hooks.push("initialized".into());
+    }
+    fn preset_loaded(ctx: &mut TaskContext<Self>, preset: &PresetRef) {
+        ctx.store.local.hooks.push(format!("preset {}", preset.id));
+    }
+    // An editor 300 wide when it opens asks for another size.
+    fn editor_opened(ctx: &mut TaskContext<Self>, editor: &Editor) {
+        let mut line = format!("opened {} of {}", editor.id, ctx.editor_count());
+        if editor.size.width == 300.0 {
+            line += &format!(" {:?}", editor.request_size(900, 600));
+        }
+        ctx.store.local.hooks.push(line);
+    }
+    fn editor_closed(ctx: &mut TaskContext<Self>, editor: &Editor) {
+        let (count, request) = (ctx.editor_count(), editor.request_size(900, 600));
+        ctx.store.local.hooks.push(format!(
+            "closed {} of {count} {} {request:?}",
+            editor.id, editor.size.width
+        ));
+    }
+    fn editor_visibility_changed(ctx: &mut TaskContext<Self>, editor: &Editor) {
+        ctx.store
+            .local
+            .hooks
+            .push(format!("visible {} {}", editor.id, editor.visible));
+    }
+    fn editor_focus_changed(ctx: &mut TaskContext<Self>, editor: &Editor) {
+        ctx.store
+            .local
+            .hooks
+            .push(format!("focused {} {}", editor.id, editor.focused));
+    }
+    fn editor_geometry_changed(ctx: &mut TaskContext<Self>, editor: &Editor) {
+        ctx.store.local.hooks.push(format!(
+            "geometry {} {}x{} view {}x{}@{}",
+            editor.id,
+            editor.size.width,
+            editor.size.height,
+            editor.view_size.width,
+            editor.view_size.height,
+            editor.view_size.scale
+        ));
+    }
+    // Where the host can still read it.
+    fn shutdown(ctx: &mut TaskContext<Self>) {
+        ctx.state
+            .tags
+            .set(vec!["shutdown".to_owned(), ctx.editor_count().to_string()]);
     }
     type Local = LocalStore;
     type Shared = std::sync::atomic::AtomicU32;
@@ -45,6 +97,9 @@ impl NativeMethods for PluginController {
         }
     }
     fn describe(ctx: &mut TaskContext<Self>, gain: f32, id: u64, tags: Vec<String>) -> String {
+        if id == 0 {
+            return std::mem::take(&mut ctx.store.local.hooks).join("; ");
+        }
         ctx.params.gain.set(gain);
         ctx.state.tags.set(tags.clone());
         format!("{id}: {} [{}]", ctx.params.gain.get(), tags.join(","))

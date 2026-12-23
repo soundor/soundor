@@ -2,6 +2,7 @@ import { StyleSheet, Text, View, useViewSize } from '@soundor/react';
 import { plugin } from 'soundor:host';
 
 import { Controls } from '../controls/controls';
+import { Lifecycle } from '../native/lifecycle';
 import { NativePanel } from '../native/native-panel';
 import { Drawing } from '../rendering/drawing';
 import { Swatches } from '../rendering/swatches';
@@ -26,6 +27,7 @@ export function App() {
         <Text debugId="view.size" style={text.muted}>
           {`${Math.round(width)}×${Math.round(height)}`}
         </Text>
+        <Lifecycle />
       </View>
       <Swatches />
       <Controls />

@@ -1,7 +1,8 @@
 //! Browser controller adapter: scalar exports and owned byte buffers rather
 //! than C ABI structures, function pointers or pointers to processor objects.
 #![cfg(target_arch = "wasm32")]
-use crate::controller::{Instance, Ran};
+use crate::controller::{CallError, Event, Instance, Ran};
+use crate::controller_ffi::{SoundorEditorState, editor_event_of};
 use crate::host::{CONTROLLER_ABI_VERSION, Host, SoundorControllerHost, SoundorWriter};
 use crate::plugin::{DESCRIPTOR, NativeMethods, ResourceSlots, WEB_INSTANCE_DESCRIPTOR};
 use std::ffi::c_void;
@@ -66,6 +67,16 @@ unsafe extern "C" fn presets(
 unsafe extern "C" fn publish_event(_: *mut c_void, index: u32, data: *const u8, len: usize) -> i32 {
     unsafe { service(6, index, data, len) as i32 }
 }
+unsafe extern "C" fn request_editor_size(
+    _: *mut c_void,
+    editor: u64,
+    width: f64,
+    height: f64,
+) -> i32 {
+    let size = [width, height];
+    // The browser numbers editors from 1, as operations.
+    unsafe { service(7, editor as u32, size.as_ptr().cast(), 16) as i32 }
+}
 fn host() -> Host {
     Host::new(SoundorControllerHost {
         size: std::mem::size_of::<SoundorControllerHost>() as u32,
@@ -79,6 +90,7 @@ fn host() -> Host {
         history: Some(history),
         presets: Some(presets),
         publish_event: Some(publish_event),
+        request_editor_size: Some(request_editor_size),
     })
     .expect("browser host")
 }
@@ -199,7 +211,59 @@ impl<C: NativeMethods> Handle<C> {
                 self.output = error.message().as_bytes().to_vec();
                 4
             }
+            Ok(Ran::HookFailed(message)) => {
+                self.output = message.into_bytes();
+                5
+            }
         }
+    }
+    fn told(&mut self, outcome: Result<(), CallError>) -> i32 {
+        match outcome {
+            Ok(()) => 0,
+            Err(error) => {
+                self.output = error.message().into_bytes();
+                1
+            }
+        }
+    }
+    /// The controller's `initialized`, once.
+    pub fn initialized(&mut self) -> i32 {
+        let outcome = self.instance.initialized();
+        self.told(outcome)
+    }
+    /// An editor's event; its state is the input, twelve float64s in
+    /// `SoundorEditorState`'s order (none when it closed).
+    pub fn editor(&mut self, event: u32, editor: u32) -> i32 {
+        let mut values = [0.0; 12];
+        for (value, bytes) in values.iter_mut().zip(self.input.chunks_exact(8)) {
+            *value = f64::from_le_bytes(bytes.try_into().unwrap());
+        }
+        let flag = |value: f64| u32::from(value != 0.0);
+        let state = SoundorEditorState {
+            width: values[0],
+            height: values[1],
+            view_width: values[2],
+            view_height: values[3],
+            view_scale: values[4],
+            safe_x: values[5],
+            safe_y: values[6],
+            safe_width: values[7],
+            safe_height: values[8],
+            resizable: flag(values[9]),
+            visible: flag(values[10]),
+            focused: flag(values[11]),
+        };
+        let outcome = editor_event_of(event, u64::from(editor), &state)
+            .ok_or_else(|| CallError::Failed("unknown editor event".into()))
+            .and_then(|event| self.instance.notify(event));
+        self.told(outcome)
+    }
+    /// A preset was loaded: its ref's JSON is the input.
+    pub fn preset_loaded(&mut self) -> i32 {
+        let outcome = crate::presets::parse_ref(&String::from_utf8_lossy(&self.input))
+            .map_err(|error| CallError::Failed(error.message().to_owned()))
+            .and_then(|preset| self.instance.notify(Event::PresetLoaded(preset)));
+        self.told(outcome)
     }
     /// A saved document was restored: its report's JSON is the input.
     pub fn restored(&mut self) -> i32 {
