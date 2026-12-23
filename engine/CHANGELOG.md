@@ -1,5 +1,21 @@
 # @soundor/engine
 
+## 0.15.0
+
+### Minor Changes
+
+- [#511](https://github.com/soundor/soundor/pull/511) [`da14c5d`](https://github.com/soundor/soundor/commit/da14c5d994ce6960aaf5b683624e440d68e064ca) Thanks [@dm-balakin](https://github.com/dm-balakin)! - `openFiles({ types, multiple })` of `soundor:fs` lets the user pick files for the plugin to read, in the system's window (the browser's, on the web): each has a `name`, a `size`, `text()` and `bytes()`, never a path. It works in response to user input only, resolves to `null` when the user cancelled, and rejects with a `TypeError` when a file is of none of `types`. A file that changed or went since it was picked, or is larger than 1 GiB, rejects with a `NotReadableError` when read. In tests, `testHost.answerOpenFiles()` says what the user picks, and the Driver's `answerFileWindow()` takes several paths.
+
+- [#510](https://github.com/soundor/soundor/pull/510) [`e34642b`](https://github.com/soundor/soundor/commit/e34642b6ec940b19c144dbf03e6289e5c485f991) Thanks [@dm-balakin](https://github.com/dm-balakin)! - `saveFile({ name, data })` of `soundor:fs` asks the user where to save a file and writes it there: in the system's window natively (`NSSavePanel`, Windows' Save As dialog, the desktop portal's or else zenity's or kdialog's on Linux), as a download in the browser. It works in response to user input only, and resolves to the file's name, or to `null` when the user cancelled. In tests, `testHost.savedFiles()` lists the files and `testHost.answerSaveFile()` says what the user does; the Driver's and `launchPlugin()`'s `answerFileWindow()` answer the window of a real plugin.
+
+- [#508](https://github.com/soundor/soundor/pull/508) [`d466545`](https://github.com/soundor/soundor/commit/d466545cd1aa1076e76cbc543841ceebe83a6714) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Add `ellipsizeMode` to `Text` (and to a text node's style): with `'tail'`, a text that does not fit its `numberOfLines` ends with "…", cut between characters at the same place in every runtime. The node's `text` and its accessible name stay whole. `'clip'`, the default, cuts without a sign, as before.
+
+### Patch Changes
+
+- [#509](https://github.com/soundor/soundor/pull/509) [`9ee8d0a`](https://github.com/soundor/soundor/commit/9ee8d0a4fc0970b75c594eadb6e0d69641f9e668) Thanks [@dm-balakin](https://github.com/dm-balakin)! - A scroll view as long as its content no longer shows a scrollbar at fractional editor scales, where rounding to device pixels leaves it one shorter: scroll indicators and `useScrollbar` now count an overflow of more than one device pixel at the view's scale, instead of half a logical pixel.
+
+- [#506](https://github.com/soundor/soundor/pull/506) [`8ce18be`](https://github.com/soundor/soundor/commit/8ce18be83266973a16468c16e4c65183a7b87c45) Thanks [@dm-balakin](https://github.com/dm-balakin)! - On the web, a `menuitem` whose `accessibilityState` has `checked` is exposed as ARIA `menuitemcheckbox` with `aria-checked`, so screen readers say whether it is ticked, as they already do in the VST3 runtime. Menu items without `checked` stay `menuitem`.
+
 ## 0.14.0
 
 ### Minor Changes
