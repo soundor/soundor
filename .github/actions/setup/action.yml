@@ -19,18 +19,26 @@ runs:
         printf 'Acquire::http::Timeout "15";\nAcquire::Retries "5";\n' |
           sudo tee /etc/apt/apt.conf.d/90-soundor-ci > /dev/null
 
-    # What a macOS job builds with, not whatever the runner image defaults to.
-    # Moving past 16.4 needs the Metal toolchain too: xcodebuild
-    # -downloadComponent MetalToolchain (it left Xcode in 26), for ANGLE.
+    # Pin the Xcode version used for macOS builds and native dependency caches.
     - name: Select Xcode
       if: runner.os == 'macOS'
       shell: bash
       run: |
-        xcode=16.4
+        xcode=26.6
         developer="/Applications/Xcode_$xcode.app/Contents/Developer"
         [ -d "$developer" ] || { echo "::error::This runner has no Xcode $xcode"; exit 1; }
         echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"
         echo "SOUNDOR_XCODE=$xcode" >> "$GITHUB_ENV"
+
+    # ANGLE needs the Metal toolchain, which Xcode 26 installs separately.
+    - name: Ensure the Metal toolchain is available
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        if ! xcrun --sdk macosx metal -v; then
+          xcodebuild -downloadComponent metalToolchain
+          xcrun --sdk macosx metal -v
+        fi
 
     - name: Setup Node.js
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
