@@ -136,7 +136,9 @@ extern "C"
         std::uint32_t visible;
         std::uint32_t focused;
 
-        friend bool operator==(const SoundorEditorState&, const SoundorEditorState&) = default;
+        // A member, as a friend here would have C linkage, which clashes with
+        // the operator== the Windows SDK declares for GUID.
+        bool operator==(const SoundorEditorState&) const = default;
     };
 
     // The runtime's services. Every callback but wake runs on the control
