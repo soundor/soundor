@@ -683,7 +683,7 @@ namespace soundor::vst3::modules
         if (view == nullptr || ctx.halted())
             return;
         const auto& schema = view->controller.schema();
-        for (const auto& event : view->controller.store().drain())
+        for (const auto& event : view->controller.store().drain(view->session))
         {
             const auto field = event.restored ? std::string() : event.field;
             std::vector<const StateListener*> entries;

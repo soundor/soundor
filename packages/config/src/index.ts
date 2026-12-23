@@ -46,6 +46,7 @@ export {
   PARAMETER_ACCESS,
   PARAMETER_TYPES,
   inPreset,
+  resetsWithPreset,
   semanticsInputs,
 } from './parameters';
 export type {
@@ -173,7 +174,10 @@ export { loadUserSettings, parseUserSettings, userConfigPath } from './user';
 export type { DevToolsSettings, UserSettings, UserConfigOptions } from './user';
 
 export type {
+  PresetBehavior,
   StateDeclaration,
   StateDeclarations,
+  StateLifetime,
+  StatePolicy,
   StateValue,
 } from '@soundor/core';

@@ -13,6 +13,7 @@
     "frequency",
     "trim"
   ],
+  "resetParameters": [],
   "userPresets": {
     "extension": ".preset.json"
   },

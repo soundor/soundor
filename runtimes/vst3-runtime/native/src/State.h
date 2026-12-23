@@ -1,6 +1,6 @@
 #pragma once
 
-// Persistent state (`soundor:state`), driven by the plugin's descriptor rather
+// State (`soundor:state`), driven by the plugin's descriptor rather
 // than by generated code:
 //
 // - StateSchema checks a value against its field's type and writes it as
@@ -70,6 +70,13 @@ namespace soundor::vst3
     public:
         explicit StateSchema(const Plugin& plugin);
 
+        // Which fields: every one, or those documents save (the persistent ones).
+        enum class Scope
+        {
+            All,
+            Saved,
+        };
+
         [[nodiscard]] std::size_t size() const noexcept { return fields.size(); }
         [[nodiscard]] const StateField& field(std::size_t index) const { return fields.at(index); }
         [[nodiscard]] std::optional<std::size_t> indexOf(std::string_view name) const noexcept;
@@ -86,7 +93,7 @@ namespace soundor::vst3
         [[nodiscard]] const json::Value* declaredType(std::string_view name) const noexcept;
 
         // The default values, canonical, by field name.
-        [[nodiscard]] std::map<std::string, std::string> defaults() const;
+        [[nodiscard]] std::map<std::string, std::string> defaults(Scope scope = Scope::All) const;
 
         // The audio snapshot of `values` (canonical JSON by field name):
         // audioSize() bytes laid out as the processor's StateSnapshot.
@@ -101,12 +108,16 @@ namespace soundor::vst3
         // their maxLength truncated. Each replacement, and every field and
         // struct member not declared, goes in `report`. Throws only when
         // `state` is not an object or a value is over the resource limits.
-        [[nodiscard]] std::map<std::string, std::string> read(const json::Value* state, RestoreReport& report) const;
+        // Fields out of `scope` are not the document's: ignored, as those not
+        // declared, and not returned.
+        [[nodiscard]] std::map<std::string, std::string> read(const json::Value* state, RestoreReport& report,
+                                                              Scope scope = Scope::Saved) const;
         // A type's zero value: false, 0, "", an enum's first value, null, [],
         // or a struct of them.
         [[nodiscard]] json::Value zero(const json::Value& type) const;
         // Canonical values as the document's "state" object.
-        [[nodiscard]] json::Value write(const std::map<std::string, std::string>& values) const;
+        [[nodiscard]] json::Value write(const std::map<std::string, std::string>& values,
+                                        Scope scope = Scope::Saved) const;
 
     private:
         // `value` repaired as a `type`, replacements nested in it reported;
@@ -139,7 +150,17 @@ namespace soundor::vst3
         StateStore& operator=(StateStore&&) = delete;
 
         [[nodiscard]] history::StateHistory& historyManager() { return history; }
-        void initialize(const std::string& name, std::string value, Validator validate);
+        // A field, at its default.
+        void initialize(const std::string& name, std::string value, Validator validate,
+                        Lifetime lifetime = Lifetime::Persistent);
+
+        // The instance's first editor opened: its editor state, at the
+        // defaults, takes writes until endEditorSession().
+        void beginEditorSession();
+        // The last editor closed: editor state goes back to its defaults,
+        // outside History and whatever transaction or gesture was in
+        // progress, and stays there until the next session.
+        void endEditorSession();
 
         // Owner zero is native code (the Rust controller); others are UI
         // contexts. Cleanup removes only an owner's own contribution.
@@ -172,9 +193,10 @@ namespace soundor::vst3
             // A restore's number, as lastRestore() counts them.
             std::uint64_t restore = 0;
         };
+        // A UI context: each has every event from connect() on, its own.
         Session connect();
         void disconnect(Session owner);
-        std::vector<Event> drain();
+        std::vector<Event> drain(Session owner);
 
     private:
         struct Notification
@@ -184,6 +206,7 @@ namespace soundor::vst3
         };
         struct HistoryField;
         void deliverPrepared() noexcept;
+        void resetEditorState();
 
         history::StateHistory& history;
         std::map<std::string, std::unique_ptr<HistoryField>> historyFields;
@@ -197,8 +220,9 @@ namespace soundor::vst3
         std::string lastReport;
         bool notifyingNative = false;
         std::deque<Event> nativeEvents;
-        bool connected = false;
-        std::list<Event> events;
+        std::map<Session, std::list<Event>> events; // by connected session
+        Values editorDefaults;                      // of the fields of Lifetime::Editor
+        bool editorSession = false;
         std::list<Notification> preparedNotifications;
         bool deliveringPrepared = false;
     };

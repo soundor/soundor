@@ -359,7 +359,10 @@ installed between audio callbacks, preserving block-boundary ownership.
 The page's plugin view is the controller's one
 [editor](/docs/rust-controller#editors): it opens before the UI loads, and
 closes with the host's `dispose()`, which then shuts the controller down.
-Closing the tab runs neither hook.
+Closing the tab runs neither hook. State with
+[`lifetime: 'editor'`](/docs/api/state#editor-state) follows the same editor, so a
+page has one session; `'instance'` state lives as long as the page. Neither is
+saved: both start from their defaults after a reload.
 
 See [Rust controller](/docs/rust-controller) for stores, scheduling,
 cancellation, browser limitations and migration from `WebNativeApi`.

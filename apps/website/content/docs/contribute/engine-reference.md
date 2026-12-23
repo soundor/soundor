@@ -1948,7 +1948,7 @@ main thread posts and the worklet processes: no DOM, no UI engine, no
 posts.
 
 **State** (`processor::AudioState`, `include/soundor/processor/AudioState.h`).
-The persistent state fields declared with `audio: true` reach the processor
+The state fields declared with `audio: true`, of any lifetime, reach the processor
 as one binary snapshot of `stateSize` bytes, laid out as a C struct
 (`describeAudioState()` in `@soundor/core`: the fields in name order, each
 array a `uint32` length then `maxLength` elements), which the SDK reads as its
@@ -1965,7 +1965,8 @@ snapshots in between are coalesced. The three slots are allocated with it and
 freed with it, after audio stops, so nothing is reclaimed on the audio thread.
 The VST3 adapter's processor owns one: each change of an audio field (a set,
 History, a restore, a preset) is encoded with every audio field's committed
-value, so a snapshot is coherent across the fields of one commit, and
+value, so a snapshot is coherent across the fields of one commit (a lifetime or
+preset reset is one like any other), and
 snapshots are published in commit order (`tests/processor/AudioStateTests.cpp`
 checks tearing and order with concurrent writers). In the browser the page encodes the same layout
 (`writeAudioState()`) once per batch of changes and posts it; the worklet's
@@ -2076,6 +2077,13 @@ three functions of the ABI: `soundor_controller_initialized`,
   so destroyed after it, also when construction fails. It compares its state
   after placing and at the end of each frame, and tells what differs as one
   change. A reload under `soundor dev` replaces the runtime, not the editor.
+- **Editor sessions** come from the same registry, not from the UI: the first
+  `editorOpened()` calls `ControllerServices::editorSessionStarted()` before
+  the controller hears of the editor, and the last `editorClosed()` calls
+  `editorSessionEnded()`, where the runtime's state store resets the state of
+  `lifetime: 'editor'` and publishes it, before the controller's
+  `editor_closed`. The SDK stamps each async task with the session it started
+  in, and refuses its later writes of editor state (`schedule.rs`, `host.rs`).
 - `Editor::requestSize()` is `requestEditorSize()`'s path
   (`Surface::requestEditorSize()`); a request while no surface can take it
   (the UI starting or reloading) waits for the next frame.

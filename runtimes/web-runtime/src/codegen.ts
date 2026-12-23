@@ -11,6 +11,7 @@ import {
 import {
   describeNativeApi,
   inPreset,
+  resetsWithPreset,
   initialBusLayout,
   resolveEditor,
   SoundorError,
@@ -139,6 +140,9 @@ export function webManifest(config: ResolvedSoundorConfig): WebManifest {
       ? {}
       : { presets: JSON.parse(stateJson(config.presets)) }),
     presetParameters: config.parameters.filter(inPreset).map((p) => p.id),
+    resetParameters: config.parameters
+      .filter(resetsWithPreset)
+      .map((p) => p.id),
     userPresets: {
       extension: config.userPresets?.extension ?? '.preset.json',
     },

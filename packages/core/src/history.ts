@@ -26,6 +26,14 @@ export class TransactionAbortedError extends SoundorError {
 export interface HistoryField {
   readonly id: string;
   readonly label: string;
+  /**
+   * What entries hold of it: its every recorded edit (`'always'`, the
+   * default), only edits that ask for History themselves (`'explicit'`, so
+   * not those a recorded transaction happens to make), or nothing
+   * (`'never'`: asking is an error). Edits outside History leave redo alone
+   * when the field is not `'always'` in it.
+   */
+  readonly recording?: 'always' | 'explicit' | 'never';
   read(): unknown;
   equal(a: unknown, b: unknown): boolean;
   prepare(value: unknown): { install(): void; notify(): void };
@@ -49,6 +57,8 @@ interface Gesture {
 interface Transaction {
   readonly label: string;
   readonly values: Map<string, unknown>;
+  /** The fields of explicit recording an edit asked to record. */
+  readonly asked: Set<string>;
   readonly committed: (() => void)[];
   failed: boolean;
   cause: unknown;
@@ -128,7 +138,7 @@ export class StateHistory {
   edit(id: string, compute: () => unknown, options?: HistoryOptions): void {
     this.operation(() => {
       const field = this.field(id);
-      const recording = historyLabel(options, `Change ${field.label}`);
+      const recording = this.recording(field, options);
       const gesture = this.#gestures.get(id);
       if (this.#transaction && gesture?.label !== null && gesture !== undefined)
         throw new Error(`Field '${id}' belongs to a History gesture`);
@@ -137,6 +147,7 @@ export class StateHistory {
       if (field.equal(before, value)) return;
       if (this.#transaction) {
         this.#transaction.values.set(id, value);
+        if (recording !== null) this.#transaction.asked.add(id);
         return;
       }
       const changes = [{ id, before, after: value }];
@@ -147,7 +158,8 @@ export class StateHistory {
           changes,
           gesture?.label ? null : recording,
           undefined,
-          Boolean(gesture?.label),
+          Boolean(gesture?.label) ||
+            (recording === null && (field.recording ?? 'always') !== 'always'),
         );
       } catch (error) {
         if (gesture) gesture.edited = wasEdited;
@@ -160,7 +172,7 @@ export class StateHistory {
       if (this.#transaction)
         throw new Error('Cannot begin a gesture inside a transaction');
       const field = this.field(id);
-      const recording = historyLabel(options, `Change ${field.label}`);
+      const recording = this.recording(field, options);
       const gesture = this.#gestures.get(id);
       if (gesture) {
         gesture.depth++;
@@ -204,6 +216,15 @@ export class StateHistory {
   }
   cancelGesture(id: string): void {
     this.#gestures.delete(id);
+  }
+  /**
+   * Forgets what is in progress of a field: its gesture, and its value in
+   * the current transaction, which then commits without it.
+   */
+  discard(id: string): void {
+    this.#gestures.delete(id);
+    this.#transaction?.values.delete(id);
+    this.#transaction?.asked.delete(id);
   }
   /** Cancel unfinished recordings on editor teardown; committed entries survive. */
   cancelGestures(): void {
@@ -263,6 +284,7 @@ export class StateHistory {
       const txn = outer ?? {
         label: name,
         values: new Map<string, unknown>(),
+        asked: new Set<string>(),
         committed,
         failed: false,
         cause: undefined,
@@ -276,7 +298,19 @@ export class StateHistory {
           .map(([id, after]) => ({ id, before: this.field(id).read(), after }))
           .filter((c) => !this.field(c.id).equal(c.before, c.after));
         this.#transaction = undefined;
-        this.commit(changes, record ? txn.label : null);
+        this.commit(
+          changes,
+          record ? txn.label : null,
+          undefined,
+          false,
+          (id) => {
+            const recording = this.field(id).recording ?? 'always';
+            return (
+              recording === 'always' ||
+              (recording === 'explicit' && txn.asked.has(id))
+            );
+          },
+        );
       }
       return value;
     } catch (error) {
@@ -329,6 +363,18 @@ export class StateHistory {
       });
     });
   }
+  /** The label an edit or gesture of `field` asks to be recorded with, or null. */
+  private recording(
+    field: HistoryField,
+    options: HistoryOptions | undefined,
+  ): string | null {
+    const label = historyLabel(options, `Change ${field.label}`);
+    if (label !== null && field.recording === 'never')
+      throw new TypeError(
+        `${field.label} is editor state, which History never records`,
+      );
+    return label;
+  }
   private field(id: string): HistoryField {
     const field = this.#fields.get(id);
     if (!field) throw new Error(`Unknown History field '${id}'`);
@@ -357,15 +403,17 @@ export class StateHistory {
     name: string | null,
     updateStacks?: () => void,
     preserveRedo = false,
+    recorded: (id: string) => boolean = () => true,
   ): void {
     const actual = changes.filter(
       (c) => !this.field(c.id).equal(c.before, c.after),
     );
     const prepared = actual.map((c) => this.field(c.id).prepare(c.after));
+    const history = actual.filter((c) => recorded(c.id));
     const next =
-      name && actual.length ? this.append(this.entry(name, actual)) : null;
+      name && history.length ? this.append(this.entry(name, history)) : null;
     const clearRedo =
-      actual.length > 0 &&
+      history.length > 0 &&
       !preserveRedo &&
       updateStacks === undefined &&
       this.#redo.length > 0;

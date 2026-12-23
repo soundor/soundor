@@ -229,7 +229,7 @@ namespace soundor::vst3
         }
         if (std::strcmp(message->getMessageID(), "soundor.state") != 0)
             return AudioEffect::notify(message);
-        // The controller's persistent state changed (the UI, the Rust
+        // The controller's state changed (the UI, the Rust
         // controller, a preset, History): its values, whole.
         const void* data = nullptr;
         uint32 size = 0;
@@ -241,11 +241,11 @@ namespace soundor::vst3
             // The controller sends every field, canonical: anything to
             // repair means the message is not the controller's.
             RestoreReport report;
-            auto state = schema.read(&received, report);
+            auto state = schema.read(&received, report, StateSchema::Scope::All);
             if (! report.replaced.empty() || ! report.ignored.empty())
                 throw std::invalid_argument("the values do not match the state's declarations");
-            edited.store(true, std::memory_order_relaxed);
-            applyState(state);
+            if (applyState(state))
+                edited.store(true, std::memory_order_relaxed);
         }
         catch (const std::exception& error)
         {
@@ -855,12 +855,22 @@ namespace soundor::vst3
         return processor::migrateDocument(processor::linkedRustController(), from, document);
     }
 
-    void Processor::applyState(const std::map<std::string, std::string>& state)
+    bool Processor::applyState(const std::map<std::string, std::string>& state)
     {
         const std::lock_guard guard(stateLock);
-        stateValues = state;
+        bool saved = false;
+        for (const auto& field : definition.state)
+        {
+            const auto next = state.find(field.name);
+            if (next == state.end())
+                continue;
+            auto& current = stateValues[field.name];
+            saved = saved || (field.lifetime == Lifetime::Persistent && current != next->second);
+            current = next->second;
+        }
         if (definition.audioStateSize > 0)
             audioState.publishWith([&](std::span<std::byte> out) { schema.writeAudio(stateValues, out); });
+        return saved;
     }
 
     tresult PLUGIN_API Processor::setState(IBStream* state)

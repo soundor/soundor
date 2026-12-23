@@ -72,6 +72,51 @@ it('leaves what presets do not carry, and does not count it as a change', () => 
   r.dispose();
 });
 
+it("resets what `preset: 'reset'` declares with each load, in its undo entry", () => {
+  const config = resolveConfig({
+    plugin: { id: 'test.resets', name: 'Resets' },
+    runtimes: [],
+    schema: {
+      parameters: {
+        gain: { type: 'float32', min: 0, max: 1, default: 0.5 },
+        trim: { type: 'float32', min: 0, max: 1, default: 0, preset: 'reset' },
+        output: { type: 'float32', min: 0, max: 1, default: 0, preset: false },
+      },
+      state: {
+        solo: { type: 'int32', default: 0, preset: 'reset' },
+        delta: {
+          type: 'boolean',
+          default: false,
+          lifetime: 'editor',
+          preset: 'reset',
+        },
+      },
+    },
+    presets: [{ id: 'init', name: 'Init' }],
+  });
+  const r = createTestRuntime({
+    schemaVersion: 1,
+    parameters: config.parameters,
+    state: describeState(config.state),
+    presets: JSON.parse(stateJson(config.presets)),
+  });
+  const { trim, output } = r.parameters.byId;
+  const { solo, delta } = r.state.fields;
+  trim!.set(0.5);
+  output!.set(0.25);
+  solo!.set(2);
+  delta!.set(true);
+  expect(r.presets.getSnapshot().modified).toBe(false);
+  // The selected preset again: a load like any other.
+  r.presets.load(factory('init'), { history: true });
+  expect([trim!.get(), output!.get()]).toEqual([0, 0.25]);
+  expect([solo!.get(), delta!.get()]).toEqual([0, false]);
+  r.history.undo();
+  expect([trim!.get(), solo!.get()]).toEqual([0.5, 2]);
+  expect(delta!.get()).toBe(false);
+  r.dispose();
+});
+
 it('loads one coherent snapshot with opt-in undo and redo, including selection', () => {
   const r = fixture();
   const gain = r.parameters.byId.gain!;

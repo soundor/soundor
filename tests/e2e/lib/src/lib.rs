@@ -7,8 +7,8 @@ use soundor::prelude::*;
 /// How many samples of each block the `scope` stream carries.
 pub const SCOPE: usize = 64;
 
-/// output = input × gain × level, inverted in `invert` mode, untouched when
-/// bypassed. Publishes the block's peak (`peak`) and its first samples of
+/// output = input × gain × level × trim, inverted in `invert` mode, untouched
+/// when bypassed; with `delta`, what that takes away from the input. Publishes the block's peak (`peak`) and its first samples of
 /// the left channel (`scope`). Memoryless, so any block size plays the same.
 #[derive(Default)]
 pub struct PluginProcessor;
@@ -17,9 +17,12 @@ impl Processor for PluginProcessor {
     fn prepare(&mut self, _ctx: &PrepareContext) {}
 
     fn process(&mut self, ctx: &mut ProcessContext) {
-        let mut factor = ctx.params.gain * ctx.state.level;
+        let mut factor = ctx.params.gain * ctx.state.level * ctx.params.trim;
         if ctx.params.mode == Mode::Invert {
             factor = -factor;
+        }
+        if ctx.state.delta {
+            factor = 1.0 - factor;
         }
         let bypass = ctx.params.bypass;
         let mut peak = 0.0f32;
@@ -76,6 +79,8 @@ impl Controller for PluginController {
     fn editor_closed(ctx: &mut TaskContext<Self>, editor: &Editor) {
         let line = format!("closed {}, {} open", editor.id, ctx.editor_count());
         ctx.store.local.hooks.push(line);
+        // Its state is over before this hook runs.
+        assert!(ctx.editor_count() > 0 || !ctx.state.delta.get());
     }
 
     fn editor_geometry_changed(ctx: &mut TaskContext<Self>, editor: &Editor) {

@@ -12,7 +12,7 @@ the same errors, typed from the project's `soundor.config.ts`.
 | ---------------------------------------------- | -------------------------------------------------------------------------------- |
 | [`@soundor/react`](/docs/primitives#rendering) | Rendering, hooks and styles; the [primitives](/docs/primitives).                 |
 | [`soundor:parameters`](/docs/api/parameters)   | The plugin's parameters, shared with the audio and the host.                     |
-| [`soundor:state`](/docs/api/state)             | Persistent typed values shared with native code.                                 |
+| [`soundor:state`](/docs/api/state)             | Typed values shared with native code, saved or not.                              |
 | [`soundor:presets`](/docs/api/presets)         | Factory preset catalog, synchronous loading, and selection tracking.             |
 | [`soundor:history`](/docs/api/history)         | Opt-in undo/redo for parameter and state edits.                                  |
 | [`soundor:env`](/docs/api/env)                 | Explicit public build-time configuration and mode flags.                         |

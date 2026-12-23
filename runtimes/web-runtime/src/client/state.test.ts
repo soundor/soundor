@@ -24,6 +24,8 @@ function application(
     {
       selected: { type: 'string?', default: null },
       bands: { type: 'Band[]', default: [] },
+      scratch: { type: 'int32', default: 0, lifetime: 'instance' },
+      solo: { type: 'int32', default: 0, lifetime: 'editor' },
     },
     { types: { Band: { struct: { gain: 'float64' } } } },
   );
@@ -227,6 +229,24 @@ describe('standalone persistence', () => {
     expect(seen).toEqual(['field', 'restored']);
     await a.flush();
   });
+});
+
+it('saves persistent state only', async () => {
+  const a = application();
+  await a.ready;
+  a.store.beginEditorSession();
+  a.store.fields.selected!.set('Warm');
+  a.store.fields.scratch!.set(1);
+  a.store.fields.solo!.set(1);
+  await a.flush();
+  const text = String(await saved(a.manifest.plugin.id));
+  expect(JSON.parse(text).state).toEqual({ selected: 'Warm', bands: [] });
+  // Restored into the running instance, it keeps the rest.
+  const report = a.restore(
+    readSnapshot(text.replace('"state":{', '"state":{"scratch":9,"solo":9,')),
+  );
+  expect(report.ignored).toEqual(['state.scratch', 'state.solo']);
+  expect(a.store.snapshot()).toMatchObject({ scratch: 1, solo: 1 });
 });
 
 it('keeps gestures transient while updates and saves remain immediate', async () => {

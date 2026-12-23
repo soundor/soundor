@@ -88,6 +88,15 @@ namespace soundor::vst3
         std::uint32_t background = 0xFF000000;
     };
 
+    // How long a state field keeps its value: with the project, as long as the
+    // plugin instance, or from its first editor to its last.
+    enum class Lifetime
+    {
+        Persistent,
+        Instance,
+        Editor,
+    };
+
     struct StateField
     {
         std::string name;
@@ -95,6 +104,7 @@ namespace soundor::vst3
         std::string defaultJson; // canonical
         std::optional<std::size_t> maxLength;
         bool audio = false;
+        Lifetime lifetime = Lifetime::Persistent;
     };
 
     // A field of the audio state snapshot (describeAudioState()).
@@ -166,6 +176,9 @@ namespace soundor::vst3
         // What presets carry: parameters by index, state fields by name.
         std::vector<std::size_t> presetParameters;
         std::vector<std::string> presetState;
+        // What a preset load sets back to its default, which presets do not carry.
+        std::vector<std::size_t> presetResetParameters;
+        std::vector<std::string> presetResetState;
         // The user's preset files' extension (".preset.json").
         std::string presetExtension = ".preset.json";
         std::vector<Stream> streams;

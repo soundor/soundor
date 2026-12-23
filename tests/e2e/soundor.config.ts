@@ -52,12 +52,31 @@ export default defineSoundorConfig({
         default: false,
         role: 'bypass',
       },
+      // Scales the output too. A preset load sets it back to 1.
+      trim: {
+        type: 'float32',
+        label: 'Trim',
+        min: 0,
+        max: 1,
+        default: 1,
+        preset: 'reset',
+      },
     },
     // `note` is the UI's, saved with the session; `level` the processor's too.
-    // Both are in presets, which carry no state otherwise.
+    // Both are in presets, which carry no state otherwise. `takes` lasts as
+    // long as the instance, and `delta`, which makes the processor play what
+    // it changes, as long as an editor is open.
     state: {
       note: { type: 'string', default: '', preset: true },
       level: { type: 'float32', default: 1, audio: true, preset: true },
+      takes: { type: 'int32', default: 0, lifetime: 'instance' },
+      delta: {
+        type: 'boolean',
+        default: false,
+        audio: true,
+        lifetime: 'editor',
+        preset: 'reset',
+      },
     },
   },
   presets: [

@@ -95,6 +95,8 @@ namespace soundor::vst3
         void setState(std::uint32_t index, std::string_view json) override;
         bool history(HistoryAction action) override;
         std::string presets(std::uint32_t operation, std::string_view input) override;
+        void editorSessionStarted() noexcept override;
+        void editorSessionEnded() noexcept override;
         void hookFailed(std::string_view message) noexcept override;
 
         // For the editor.
@@ -130,7 +132,8 @@ namespace soundor::vst3
     private:
         [[nodiscard]] Vst::Parameter* parameterAt(std::size_t index);
         void markChanged(std::size_t index);
-        void sendState();
+        // `saved`: whether what changed is part of the project.
+        void sendState(bool saved);
         void sendPreset();
         void ensureRustController();
         // Hands the last restore's report to the Rust controller.

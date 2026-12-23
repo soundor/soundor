@@ -424,6 +424,11 @@ namespace soundor::vst3
                     parameters[index]->set(plain, inner);
             for (const auto& [field, json] : found->state)
                 state.set(field, json, inner);
+            for (const auto index : definition.presetResetParameters)
+                parameters[index]->set(definition.parameters[index].info.defaultValue, inner);
+            for (const auto& field : definition.state)
+                if (std::ranges::find(definition.presetResetState, field.name) != definition.presetResetState.end())
+                    state.set(field.name, field.defaultJson, inner);
             manager.edit(selection->id, [&]() -> history::Value { return text; }, inner);
         };
         // One snapshot, applied together: one History entry when recorded.

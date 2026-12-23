@@ -626,3 +626,98 @@ fn opening_and_closing_many_times_keeps_nothing() {
         assert_eq!((last.id, last.size.width), (1000, 800.0));
     });
 }
+
+const NO_EDITOR: &str = "state.soloBand: editor state keeps its default while no editor is open";
+
+#[test]
+fn editor_state_lasts_from_the_first_editor_to_the_last() {
+    let controller = controller();
+    let solo = |controller: &TestController<PluginController>| {
+        controller.task(|ctx| ctx.state.solo_band.get())
+    };
+    controller.task(|ctx| {
+        assert_eq!(
+            ctx.state.solo_band.try_set(2).unwrap_err().message(),
+            NO_EDITOR
+        );
+        // Its default is what it has.
+        ctx.state.solo_band.try_set(None).unwrap();
+        ctx.state.scratch.set(7);
+    });
+    let a = controller.open_editor(TestEditor::default());
+    controller.task(|ctx| ctx.state.solo_band.set(2));
+    let b = controller.open_editor(TestEditor::default());
+    controller.close_editor(a);
+    assert_eq!(solo(&controller), Some(2));
+    controller.update_editor(b, |editor| editor.visible = false);
+    assert_eq!(solo(&controller), Some(2));
+    controller.close_editor(b);
+    assert_eq!(solo(&controller), None);
+    // Instance state goes on; neither is in History.
+    controller.task(|ctx| {
+        assert_eq!(ctx.state.scratch.get(), 7);
+        assert!(!ctx.history.can_undo());
+    });
+}
+
+#[test]
+fn a_late_task_does_not_reach_a_later_editor_session() {
+    let controller = controller();
+    let a = controller.open_editor(TestEditor::default());
+    let ctx = controller.async_context();
+    let write = |ctx: &AsyncTaskContext<PluginController>, band: i32| {
+        controller
+            .block_on(ctx.schedule(move |ctx| {
+                ctx.state.scratch.set(band);
+                ctx.state
+                    .solo_band
+                    .try_set(band)
+                    .map_err(|error| error.message().to_owned())
+            }))
+            .unwrap()
+    };
+    write(&ctx, 1).unwrap();
+    // Another editor joins the session: the task may go on.
+    let b = controller.open_editor(TestEditor::default());
+    controller.close_editor(a);
+    write(&ctx, 2).unwrap();
+    controller.close_editor(b);
+    let over = "the editor session this task was started in is over";
+    assert_eq!(write(&ctx, 3).unwrap_err(), over);
+    controller.open_editor(TestEditor::default());
+    assert_eq!(write(&ctx.clone(), 4).unwrap_err(), over);
+    controller.task(|ctx| {
+        assert_eq!(ctx.state.solo_band.get(), None);
+        // Only editor state is the session's.
+        assert_eq!(ctx.state.scratch.get(), 4);
+    });
+    write(&controller.async_context(), 5).unwrap();
+}
+
+#[test]
+fn a_preset_load_resets_what_the_config_says() {
+    let controller = controller();
+    controller.open_editor(TestEditor::default());
+    let change = |ctx: &mut TaskContext<PluginController>| {
+        ctx.params.steps.set(3);
+        ctx.params.gain.set(0.5);
+        ctx.state.delta.set(true);
+        ctx.state.solo_band.set(1);
+        ctx.state.scratch.set(9);
+    };
+    for _ in 0..2 {
+        controller.task(change);
+        controller.load_preset(&PresetRef::factory("warm")).unwrap();
+        controller.task(|ctx| {
+            assert_eq!(ctx.params.steps.get(), 0);
+            assert!(!ctx.state.delta.get());
+            assert_eq!(ctx.state.solo_band.get(), None);
+            assert_eq!(ctx.state.scratch.get(), 9);
+        });
+    }
+    controller.task(change);
+    controller
+        .load_preset(&PresetRef::factory("gone"))
+        .unwrap_err();
+    controller.task(|ctx| assert_eq!(ctx.params.steps.get(), 3));
+}

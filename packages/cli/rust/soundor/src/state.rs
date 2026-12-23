@@ -1,4 +1,4 @@
-//! The persistent state the audio processing reads (`ctx.state`): the fields
+//! The state the audio processing reads (`ctx.state`): the fields
 //! soundor.config declares with `audio: true`, as one snapshot.
 //!
 //! The runtime keeps the snapshot up to date from the plugin's state, outside
@@ -24,6 +24,19 @@
 
 use std::fmt;
 use std::ops::Deref;
+
+/// How long a state field keeps its value (soundor.config's `lifetime`).
+// A config's fields may have one lifetime only.
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StateLifetime {
+    /// Saved with the host's project.
+    Persistent,
+    /// As long as the plugin instance.
+    Instance,
+    /// From the first editor that opens to the last that closes.
+    Editor,
+}
 
 /// An array field, of up to `N` elements: its storage holds `N`, of which
 /// the first [`len`](<[T]>::len) are the value. It reads as a slice.

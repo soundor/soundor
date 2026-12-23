@@ -1,5 +1,6 @@
 import {
   cleanRestore,
+  persistentField,
   StateStore,
   Presets,
   projectDocument,
@@ -55,6 +56,9 @@ export class ApplicationState {
         ...(manifest.presetParameters === undefined
           ? {}
           : { presetParameters: manifest.presetParameters }),
+        ...(manifest.resetParameters === undefined
+          ? {}
+          : { resetParameters: manifest.resetParameters }),
         restorable: parameters.restorable,
         files: browserPresetFiles(manifest.plugin.id),
         plugin: {
@@ -73,8 +77,9 @@ export class ApplicationState {
       this.#preserved = undefined;
       this.schedule();
     };
-    for (const field of Object.values(this.store.fields))
-      field.subscribe(changed);
+    for (const field of this.store.schema.fields)
+      if (persistentField(field))
+        this.store.fields[field.name]!.subscribe(changed);
     for (const parameter of parameters.list) parameter.subscribe(changed);
     // Selecting a preset whose values the plugin already has changes no
     // value, but the saved selection.
@@ -101,7 +106,7 @@ export class ApplicationState {
       parameters: Object.fromEntries(
         this.parameters.list.map((p) => [p.id, p.get()]),
       ),
-      state: this.store.snapshot(),
+      state: this.store.saved(),
     });
   }
   /**

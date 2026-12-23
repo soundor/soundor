@@ -18,9 +18,10 @@ import {
 
 /**
  * A factory preset: values for what presets carry, the parameters (except
- * those with `preset: false`, the bypass parameter and read-only ones) and the
- * state fields with `preset: true`. Omitted ones use their config defaults;
- * a load leaves everything else as it is.
+ * those with `preset: false` or `'reset'`, the bypass parameter and read-only
+ * ones) and the state fields with `preset: true`. Omitted ones use their
+ * config defaults; a load resets what is declared `preset: 'reset'` and leaves
+ * everything else as it is.
  */
 export interface FactoryPresetDeclaration {
   /** Stable identity, independent of the display name and program index. */
@@ -118,8 +119,11 @@ export function resolvePresets(
         fail(at, 'a read-only parameter is never in presets');
       else if (parameter.role === 'bypass')
         fail(at, 'the bypass parameter is never in presets');
-      else if (parameter.preset === false)
-        fail(at, `'${key}' declares preset: false, so presets do not carry it`);
+      else if (parameter.preset !== undefined)
+        fail(
+          at,
+          `'${key}' declares preset: ${parameter.preset === 'reset' ? "'reset'" : 'false'}, so presets do not carry it`,
+        );
     }
     for (const p of parameters.filter(inPreset)) {
       const v =

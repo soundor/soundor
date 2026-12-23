@@ -18,11 +18,12 @@ use crate::host::{
     editor_request,
 };
 use crate::plugin::{
-    METHODS, NativeMethods, PARAMETER_IDS, PRESETS, Parameters, ResourceSlots, STATE_DEFAULTS,
-    STATE_FIELDS, STATE_MAX_LENGTHS,
+    METHODS, NativeMethods, PARAMETER_IDS, PRESETS, Parameters, RESET_PARAMETERS, RESET_STATE,
+    ResourceSlots, STATE_DEFAULTS, STATE_FIELDS, STATE_LIFETIMES, STATE_MAX_LENGTHS,
 };
 use crate::presets::{PresetRef, PresetSource};
 use crate::processor::Processor;
+use crate::state::StateLifetime;
 use crate::testing::TestProcessor;
 
 /// What the controller changed, as [`TestHost`] records it for undo.
@@ -62,7 +63,9 @@ struct Services {
 /// their config defaults, constrained to their ranges), the persistent
 /// state (as state JSON, checked against each field's `maxLength`), a
 /// History of their edits, and the factory presets (whose loads it
-/// records, without applying them). Its C table is what a native runtime
+/// records: they set back what is declared `preset: 'reset'`, without
+/// applying the preset's values). Editor state (`lifetime: 'editor'`) lasts
+/// as long as the [`TestController`] has an editor open. Its C table is what a native runtime
 /// passes, so the controller reaches it as it reaches a runtime's.
 pub struct TestHost {
     services: Mutex<Services>,
@@ -118,7 +121,8 @@ impl TestHost {
         self.services().state[index_of(&STATE_FIELDS, name, "state field")].clone()
     }
 
-    /// Sets state field `name` from its JSON, as a restored session would.
+    /// Sets state field `name` from its JSON, unchecked and not in History,
+    /// as a restored session would for persistent state.
     pub fn set_state_json(&self, name: &str, json: &str) {
         self.services().state[index_of(&STATE_FIELDS, name, "state field")] = json.to_owned();
     }
@@ -166,6 +170,17 @@ impl TestHost {
             presets: Some(presets),
             publish_event: None,
             request_editor_size: Some(request_editor_size),
+        }
+    }
+
+    /// Editor state back to its defaults, as a runtime sets it before the
+    /// first editor and after the last.
+    fn reset_editor_state(&self) {
+        let mut services = self.services();
+        for (index, lifetime) in STATE_LIFETIMES.iter().enumerate() {
+            if *lifetime == StateLifetime::Editor {
+                services.state[index] = STATE_DEFAULTS[index].to_owned();
+            }
         }
     }
 
@@ -292,7 +307,24 @@ unsafe extern "C" fn state_set(
         }
     }
     let mut services = host.services();
+    let lifetime = STATE_LIFETIMES[index];
+    if lifetime == StateLifetime::Editor
+        && services.editors.is_empty()
+        && crate::json::parse(json) != crate::json::parse(STATE_DEFAULTS[index])
+    {
+        error.send(
+            format!(
+                "state.{}: editor state keeps its default while no editor is open",
+                STATE_FIELDS[index]
+            )
+            .as_bytes(),
+        );
+        return 1;
+    }
     let before = std::mem::replace(&mut services.state[index], json.to_owned());
+    if lifetime != StateLifetime::Persistent {
+        return 0;
+    }
     services.undo.push(Change::State {
         index,
         before,
@@ -358,8 +390,8 @@ unsafe extern "C" fn request_editor_size(
     }
 }
 
-// The presets: loads are recorded and select the preset, without writing
-// its values; user presets are kept by name, without files.
+// The presets: loads are recorded, select the preset and reset what they
+// reset, without writing the preset's values; user presets are kept by name, without files.
 unsafe extern "C" fn presets(
     user: *mut c_void,
     operation: u32,
@@ -463,6 +495,14 @@ fn preset_operation(
             let preset = preset()?;
             if name(services, &preset).is_none() {
                 return Err(format!("Unknown preset '{}'", preset.id));
+            }
+            let mut defaults = vec![0.0; PARAMETER_IDS.len()];
+            Parameters::default().write(&mut defaults);
+            for index in RESET_PARAMETERS {
+                services.parameters[*index] = defaults[*index];
+            }
+            for index in RESET_STATE {
+                services.state[*index] = STATE_DEFAULTS[*index].to_owned();
             }
             services.presets.push(preset.clone());
             services.loads.push_back(preset.clone());
@@ -696,6 +736,9 @@ impl<C: NativeMethods> TestController<C> {
     /// [`editor_opened`](crate::Controller::editor_opened) runs.
     pub fn open_editor(&self, editor: TestEditor) -> u64 {
         let id = self.next_editor.replace(self.next_editor.get() + 1);
+        if self.editors.borrow().is_empty() {
+            self.host.reset_editor_state();
+        }
         self.host
             .services()
             .editors
@@ -734,10 +777,14 @@ impl<C: NativeMethods> TestController<C> {
     }
 
     /// Closes an open editor, as the host does: the controller's
-    /// [`editor_closed`](crate::Controller::editor_closed) runs.
+    /// [`editor_closed`](crate::Controller::editor_closed) runs, for the
+    /// last one with editor state back at its defaults.
     pub fn close_editor(&self, id: u64) {
         self.editors.borrow_mut().retain(|(open, _)| *open != id);
         self.host.services().editors.retain(|(open, _)| *open != id);
+        if self.editors.borrow().is_empty() {
+            self.host.reset_editor_state();
+        }
         told(self.instance.notify(Event::EditorClosed(id)));
         self.tell_loads();
     }
@@ -748,7 +795,8 @@ impl<C: NativeMethods> TestController<C> {
     }
 
     /// Loads a preset as the UI does: recorded as the controller's own loads
-    /// are, without writing its values. Its
+    /// are, without writing its values, but resetting what is declared
+    /// `preset: 'reset'`. Its
     /// [`preset_loaded`](crate::Controller::preset_loaded) runs; not for an
     /// unknown preset, whose load fails.
     pub fn load_preset(&self, preset: &PresetRef) -> Result<(), String> {

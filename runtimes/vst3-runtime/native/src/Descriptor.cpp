@@ -17,6 +17,17 @@ namespace soundor::vst3
         using expression::Expression;
         using expression::Value;
 
+        Lifetime lifetimeOf(const std::string& name)
+        {
+            if (name == "persistent")
+                return Lifetime::Persistent;
+            if (name == "instance")
+                return Lifetime::Instance;
+            if (name == "editor")
+                return Lifetime::Editor;
+            throw json::Error("unknown state lifetime \"" + name + "\"");
+        }
+
         parameters::Type parameterType(const std::string& name)
         {
             static constexpr std::pair<std::string_view, parameters::Type> names[] = {
@@ -254,6 +265,7 @@ namespace soundor::vst3
             if (const auto* maxLength = field.find("maxLength"); maxLength != nullptr && ! maxLength->isNull())
                 parsed.maxLength = static_cast<std::size_t>(maxLength->asUint64().value_or(0));
             parsed.audio = field.booleanOr("audio");
+            parsed.lifetime = lifetimeOf(field.stringOr("lifetime", "persistent"));
             out->state.push_back(std::move(parsed));
         }
         out->stateTypes = state.at("types");
@@ -281,6 +293,19 @@ namespace soundor::vst3
         if (const auto* scope = root.find("presetState"))
             for (const auto& field : scope->asArray())
                 out->presetState.push_back(field.asString());
+        for (const auto& id : root.at("presetResetParameters").asArray())
+        {
+            const auto index = out->indexOf(std::string_view(id.asString()));
+            if (! index)
+                throw json::Error("presets reset an unknown parameter \"" + id.asString() + "\"");
+            out->presetResetParameters.push_back(*index);
+        }
+        for (const auto& field : root.at("presetResetState").asArray())
+        {
+            if (std::ranges::find(out->state, field.asString(), &StateField::name) == out->state.end())
+                throw json::Error("presets reset an unknown state field \"" + field.asString() + "\"");
+            out->presetResetState.push_back(field.asString());
+        }
         if (const auto* files = root.find("userPresets"); files != nullptr && files->isObject())
             out->presetExtension = files->stringOr("extension", ".preset.json");
 

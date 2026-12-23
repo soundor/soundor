@@ -375,10 +375,16 @@ namespace
         bool history(HistoryAction) override { return false; }
         std::string presets(std::uint32_t, std::string_view) override { return {}; }
 
+        void editorSessionStarted() noexcept override { sessions.push_back("started " + seen()); }
+        void editorSessionEnded() noexcept override { sessions.push_back("ended " + seen()); }
+        // The last hook the controller ran.
+        static std::string seen() { return last == nullptr || last->hooks.empty() ? "" : last->hooks.back(); }
+
         void hookFailed(std::string_view message) noexcept override { failures.emplace_back(message); }
 
         int wakes = 0;
         std::vector<std::string> failures;
+        std::vector<std::string> sessions;
         std::vector<double> parameters { 0, 0 };
     };
 
@@ -597,6 +603,29 @@ TEST_SUITE("Rust controller")
         controller.initialized();
         controller.presetLoaded("{}");
         CHECK(services.failures.size() == 1);
+    }
+
+    TEST_CASE("an editor session lasts from the first editor to the last, told before the controller")
+    {
+        exported() = {};
+        Services services;
+        RustController controller(descriptor(), functions(), services, nullptr);
+        controller.initialized();
+        const SoundorEditorState state { .width = 300, .height = 200 };
+        const auto first = controller.editorOpened(state, {});
+        const auto second = controller.editorOpened(state, {});
+        controller.editorChanged(second, { .width = 640 });
+        controller.editorClosed(first);
+        CHECK(services.sessions == std::vector<std::string> { "started initialized" });
+        controller.editorClosed(second);
+        controller.editorClosed(second);
+        CHECK(services.sessions == std::vector<std::string> { "started initialized", "ended closed 1" });
+        CHECK(last->hooks.back() == "closed 2");
+        // It is the editors', not the controller's.
+        const auto third = controller.editorOpened(state, {});
+        controller.shutdown();
+        controller.editorClosed(third);
+        CHECK(services.sessions.size() == 4);
     }
 
     TEST_CASE("a waiting hook that fails is reported, and the queue goes on")

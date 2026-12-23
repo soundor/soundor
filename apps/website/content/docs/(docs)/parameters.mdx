@@ -202,13 +202,23 @@ and their exact semantics is in the
 
 ### Presets
 
-[Factory presets](/docs/api/presets) carry every parameter by default. Declare
-`preset: false` on one that is not part of the sound, such as a solo or an
-editing mode, so that loading a preset leaves it as it is:
+[Presets](/docs/api/presets) carry every parameter by default. `preset` changes
+what they do with one that is not part of the sound:
 
 ```ts
-solo: { type: 'boolean', default: false, access: 'manual', preset: false },
+drive: { type: 'float32', min: 0, max: 1, default: 0.2 }, // in presets
+autoGain: { type: 'boolean', default: true, preset: false }, // kept when one loads
+trim: { type: 'float32', min: -12, max: 12, default: 0, preset: 'reset' }, // back to 0
 ```
+
+- **`false`** leaves it out, and loading a preset leaves it as it is.
+- **`'reset'`** leaves it out, and loading a preset sets it to its default.
+
+Neither changes anything for the host: the parameter is automated, saved with
+the project and restored as before. See
+[Preset behaviors](/docs/api/presets#preset-behaviors). A value hosts need not
+automate or show, such as a band's solo, is better
+[state](/docs/api/state#parameters-or-state), which can also end with the editor.
 
 The bypass parameter (`role: 'bypass'`) and read-only parameters are never in
 presets.

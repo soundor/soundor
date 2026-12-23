@@ -1,6 +1,6 @@
 ---
 title: 'useStateValue'
-description: 'Subscribe to one persistent state field in React.'
+description: 'Subscribe to one state field in React.'
 ---
 
 ```tsx

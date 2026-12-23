@@ -30,6 +30,13 @@ const config = resolveConfig({
         unit: 'x',
       },
       on: { type: 'boolean', label: 'On', default: true },
+      trim: {
+        type: 'float32',
+        min: -12,
+        max: 12,
+        default: 0,
+        preset: 'reset',
+      },
     },
     state: {
       label: { type: 'string', default: 'Init' },
@@ -37,6 +44,14 @@ const config = resolveConfig({
       seed: { type: 'uint64', default: 3n },
       band: { type: 'Band', default: { gain: 1, shape: 'sine' } },
       steps: { type: 'int32[]', default: [1], audio: true, maxLength: 4 },
+      mode: { type: 'int32', default: 2, preset: 'reset' },
+      scratch: { type: 'int32', default: 3, lifetime: 'instance' },
+      solo: {
+        type: 'int32?',
+        default: null,
+        lifetime: 'editor',
+        preset: 'reset',
+      },
     },
   },
   userPresets: { extension: '.tone' },

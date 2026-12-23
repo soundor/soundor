@@ -193,6 +193,13 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
         // its JSON result, empty for none.
         virtual std::string presets(std::uint32_t operation, std::string_view input) = 0;
 
+        // The instance's editor session: from its first editor, told before the
+        // controller hears of it, to its last, told once that one is gone and
+        // before the controller hears so. With or without a controller. Editor
+        // state lasts as long.
+        virtual void editorSessionStarted() noexcept {}
+        virtual void editorSessionEnded() noexcept {}
+
         // One of the controller's hooks failed (it panicked): nobody called
         // it, so this is where to say so.
         virtual void hookFailed(std::string_view message) noexcept { (void)message; }

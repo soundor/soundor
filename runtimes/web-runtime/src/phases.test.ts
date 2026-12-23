@@ -162,6 +162,7 @@ describe('webGen', () => {
       controller: expect.any(Array),
       resources: [],
       presetParameters: ['gain', 'steps', 'bypass', 'mode'],
+      resetParameters: [],
       userPresets: { extension: '.preset.json' },
       // No editor in the config: the fixed 800×600 view every runtime opens.
       editor: {

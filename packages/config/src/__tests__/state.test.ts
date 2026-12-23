@@ -68,3 +68,41 @@ it('infers defaults from native types and validates them at build time', () => {
     native: { types: { Analysis: { struct: { peak: 'float32' } } } },
   });
 });
+
+it('types the lifetimes and preset behaviors that go together', () => {
+  const field = { type: 'int32', default: 0 } as const;
+  const config = defineSoundorConfig({
+    ...base,
+    schema: {
+      state: {
+        saved: { ...field, lifetime: 'persistent', preset: true },
+        fresh: { ...field, preset: 'reset' },
+        scratch: { ...field, lifetime: 'instance', preset: 'reset' },
+        selected: { ...field, lifetime: 'editor', preset: false },
+      },
+    },
+  });
+  expect(resolveConfig(config).state).toEqual(config.schema?.state);
+  for (const lifetime of ['instance', 'editor'])
+    expect(() =>
+      resolveConfig({
+        ...base,
+        schema: { state: { x: { ...field, lifetime, preset: true } } },
+      } as never),
+    ).toThrow('Invalid Soundor config');
+  defineSoundorConfig({
+    ...base,
+    schema: {
+      state: {
+        // @ts-expect-error presets carry persistent state only
+        x: { type: 'int32', default: 0, lifetime: 'editor', preset: true },
+      },
+    },
+  });
+  expect(() =>
+    resolveConfig({
+      ...base,
+      schema: { state: { x: { ...field, automatable: true } } },
+    } as never),
+  ).toThrow('Invalid Soundor config');
+});

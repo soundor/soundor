@@ -179,7 +179,7 @@ TEST_CASE("expressions: refused trees")
 TEST_CASE("descriptor: parameters' behaviour, ids, buses, state and presets")
 {
     const auto plugin = parseDescriptor(descriptor());
-    REQUIRE(plugin->parameters.size() == 2);
+    REQUIRE(plugin->parameters.size() == 3);
     CHECK(plugin->name == "Test");
     // 0102030405060708090A0B0C0D0E0F10: on Windows, a GUID's layout (the
     // first three groups little-endian), as the SDK keeps it there.
@@ -205,6 +205,14 @@ TEST_CASE("descriptor: parameters' behaviour, ids, buses, state and presets")
     CHECK(plugin->indexOf(std::uint32_t { 3165055 }) == std::optional<std::size_t>(0));
     CHECK(plugin->indexOf(std::string_view("on")) == std::optional<std::size_t>(1));
     CHECK(plugin->presets.size() == 1);
+    CHECK(plugin->presetParameters == std::vector<std::size_t> { 0, 1 });
+    CHECK(plugin->presetResetParameters == std::vector<std::size_t> { 2 });
+    CHECK(plugin->presetResetState == std::vector<std::string> { "mode", "solo" });
+    const auto lifetime = [&](std::string_view name)
+    { return std::ranges::find(plugin->state, name, &StateField::name)->lifetime; };
+    CHECK(lifetime("mode") == Lifetime::Persistent);
+    CHECK(lifetime("scratch") == Lifetime::Instance);
+    CHECK(lifetime("solo") == Lifetime::Editor);
     CHECK_THROWS_AS(static_cast<void>(parseDescriptor(R"({"format":2})")), json::Error);
 }
 
@@ -248,12 +256,24 @@ TEST_CASE("state: canonical values by type, the audio snapshot, documents")
     CHECK(second == 8);
 
     // A saved document, and back.
-    const std::vector<double> parameters { 1.5, 1 };
+    const std::vector<double> parameters { 1.5, 1, 3 };
+    values["scratch"] = "30";
+    values["solo"] = "1";
     const auto text = writeStateDocument(*plugin, schema, parameters, values);
-    CHECK(text.find("\"parameters\":{\"gain\":1.5,\"on\":true}") != std::string::npos);
+    // Every parameter, whatever presets do with it; persistent state only.
+    CHECK(text.find("\"parameters\":{\"gain\":1.5,\"on\":true,\"trim\":3}") != std::string::npos);
+    CHECK(text.find("scratch") == std::string::npos);
+    CHECK(text.find("solo") == std::string::npos);
     const auto read = readStateDocument(*plugin, schema, text);
     CHECK(read.parameters == parameters);
     CHECK(read.state.at("steps") == "[7,8]");
+    CHECK_FALSE(read.state.contains("scratch"));
+    // Between the controller and the processor, every field.
+    RestoreReport whole;
+    const auto message = schema.write(values, StateSchema::Scope::All);
+    CHECK(schema.read(&message, whole, StateSchema::Scope::All) == values);
+    CHECK(whole.replaced.empty());
+    CHECK(whole.ignored.empty());
     CHECK(read.report.replaced.empty());
     CHECK(read.report.ignored.empty());
     // Absent members take their defaults, reported; what is not a Soundor
@@ -325,7 +345,7 @@ TEST_CASE("documents: the schema version, migration and a newer schema's documen
     const auto plugin = parseDescriptor(descriptor());
     const StateSchema schema(*plugin);
     // Documents are stamped with the schema version.
-    const auto text = writeStateDocument(*plugin, schema, std::vector<double> { 1.0, 1.0 }, schema.defaults());
+    const auto text = writeStateDocument(*plugin, schema, std::vector<double> { 1.0, 1.0, 0.0 }, schema.defaults());
     CHECK(
         text.find(
             R"({"version":1,"kind":"project","schema":1,"plugin":{"id":"dev.soundor.test.native","version":"0.1.0"},"parameters")")
@@ -428,6 +448,73 @@ namespace
     };
 } // namespace
 
+TEST_CASE("state: lifetimes, editor sessions and each UI's events")
+{
+    const auto plugin = parseDescriptor(descriptor());
+    const StateSchema schema(*plugin);
+    soundor::history::StateHistory history;
+    StateStore store(history);
+    for (std::size_t i = 0; i < schema.size(); ++i)
+        store.initialize(
+            schema.field(i).name, schema.field(i).defaultJson, [](const std::string&) {}, schema.field(i).lifetime);
+    const soundor::history::Options recorded(true);
+    CHECK_THROWS_WITH(store.set("solo", "1"), "state.solo: editor state keeps its default while no editor is open");
+    store.set("solo", "null");
+
+    store.beginEditorSession();
+    const auto a = store.connect();
+    const auto b = store.connect();
+    std::vector<std::string> heard;
+    const auto unsubscribe = store.subscribe("solo", [&](const std::string& value) { heard.push_back(value); });
+    store.set("solo", "1");
+    store.set("scratch", "30");
+    // Every UI hears of every change, whichever drains first.
+    CHECK(store.drain(b).size() == 2);
+    CHECK(store.drain(b).empty());
+    const auto events = store.drain(a);
+    REQUIRE(events.size() == 2);
+    CHECK(events[0].field == "solo");
+    CHECK(events[0].value == "1");
+    // The newer one going leaves the older its events.
+    store.disconnect(b);
+    store.set("solo", "2");
+    CHECK(store.drain(a).size() == 1);
+    CHECK(store.drain(b).empty());
+
+    // History: never the editor's, the instance's when an edit asks.
+    CHECK_THROWS(store.set("solo", "3", recorded));
+    history.transaction("Both",
+                        [&]
+                        {
+                            store.set("solo", "4");
+                            store.set("scratch", "40");
+                            store.set("label", "\"Both\"");
+                        });
+    history.undo();
+    CHECK(store.get("solo") == "4");
+    CHECK(store.get("scratch") == "40");
+    CHECK(store.get("label") == "\"Init\"");
+    store.set("scratch", "41", recorded);
+    history.undo();
+    CHECK(store.get("scratch") == "40");
+
+    // The end of the session, during a gesture: told, and nothing to undo.
+    store.beginGesture("solo", a);
+    heard.clear();
+    static_cast<void>(store.drain(a));
+    store.endEditorSession();
+    CHECK(heard == std::vector<std::string> { "null" });
+    CHECK(store.drain(a).size() == 1);
+    CHECK(store.committed("solo") == "null");
+    CHECK(store.committed("scratch") == "40");
+    CHECK_FALSE(history.canUndo());
+    CHECK_THROWS(store.set("solo", "5"));
+    store.beginEditorSession();
+    CHECK(store.committed("solo") == "null");
+    store.disconnect(a);
+    unsubscribe();
+}
+
 TEST_CASE("presets: loads, the saved selection, restores and the Rust controller's operations")
 {
     const auto plugin = parseDescriptor(descriptor());
@@ -435,7 +522,8 @@ TEST_CASE("presets: loads, the saved selection, restores and the Rust controller
     soundor::history::StateHistory history;
     StateStore store(history);
     for (std::size_t i = 0; i < schema.size(); ++i)
-        store.initialize(schema.field(i).name, schema.field(i).defaultJson, [](const std::string&) {});
+        store.initialize(
+            schema.field(i).name, schema.field(i).defaultJson, [](const std::string&) {}, schema.field(i).lifetime);
     Values values(*plugin);
     std::vector<std::unique_ptr<ParameterEditor>> editors;
     for (std::size_t i = 0; i < plugin->parameters.size(); ++i)
@@ -490,6 +578,35 @@ TEST_CASE("presets: loads, the saved selection, restores and the Rust controller
     presets.restored(std::string("null"));
     values.plains[0] = 1;
 
+    // Every load sets back what is declared so, with the values it carries.
+    store.beginEditorSession();
+    for (int round = 0; round < 2; ++round)
+    {
+        editors[2]->set(6);
+        store.set("mode", "9");
+        store.set("scratch", "9");
+        store.set("solo", "9");
+        store.set("label", "\"Mine\"");
+        CHECK_THROWS(presets.load({ "factory", "down" }));
+        CHECK(values.plains[2] == 6);
+        presets.load({ "factory", "up" }, soundor::history::Options(true));
+        CHECK(values.plains[2] == 0);
+        CHECK(store.get("mode") == "2");
+        CHECK(store.get("solo") == "null");
+        CHECK(store.get("scratch") == "9");
+        CHECK(store.get("label") == "\"Mine\"");
+    }
+    // Undone with it: the parameter and the persistent field.
+    history.undo();
+    CHECK(values.plains[2] == 6);
+    CHECK(store.get("mode") == "9");
+    CHECK(store.get("solo") == "null");
+    store.endEditorSession();
+    loads.clear();
+    presets.restored(std::string("null"));
+    values.plains[0] = 1;
+    changes = 3;
+
     // A restore selects what the document saved, even a preset that is not
     // in the list any more; without one, the values' match.
     presets.restored(std::string(R"({"source":"user","id":"gone","name":"Mine"})"));
@@ -521,7 +638,7 @@ TEST_CASE("documents: the saved selection, the plugin and the kind")
 {
     const auto plugin = parseDescriptor(descriptor());
     const StateSchema schema(*plugin);
-    const std::vector<double> parameters { 1, 1 };
+    const std::vector<double> parameters { 1, 1, 0 };
     const auto text = writeStateDocument(*plugin, schema, parameters, schema.defaults(),
                                          R"({"source":"factory","id":"up","name":"Up"})");
     CHECK(text.find(R"("preset":{"source":"factory","id":"up","name":"Up"},"parameters")") != std::string::npos);
@@ -549,7 +666,8 @@ TEST_CASE("user presets: files in a folder, saved, renamed, deleted, imported an
     soundor::history::StateHistory history;
     StateStore store(history);
     for (std::size_t i = 0; i < schema.size(); ++i)
-        store.initialize(schema.field(i).name, schema.field(i).defaultJson, [](const std::string&) {});
+        store.initialize(
+            schema.field(i).name, schema.field(i).defaultJson, [](const std::string&) {}, schema.field(i).lifetime);
     Values values(*plugin);
     std::vector<std::unique_ptr<ParameterEditor>> editors;
     for (std::size_t i = 0; i < plugin->parameters.size(); ++i)

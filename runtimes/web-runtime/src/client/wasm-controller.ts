@@ -317,7 +317,9 @@ export class WasmController {
 
   /**
    * An editor opened: the controller hears of it now, of what changes in it,
-   * and that it closed when the returned function is called.
+   * and that it closed when the returned function is called. Editor state
+   * lasts from the first editor to open to the last to close, whether or not
+   * the controller is still there to hear of it.
    */
   openEditor(view: EditorView): () => void {
     const id = ++this.#lastEditor;
@@ -344,6 +346,7 @@ export class WasmController {
       view.subscribeVisibility(change),
       view.subscribeFocus(change),
     ];
+    if (this.#editors.size === 0) this.context.state.store.beginEditorSession();
     // Last: its hook may ask for a size, which may change at once.
     this.#editors.set(id, view);
     tell(EDITOR_OPENED, editorState(view));
@@ -352,6 +355,7 @@ export class WasmController {
       for (const stop of off) stop();
       flush();
       this.#editors.delete(id);
+      if (this.#editors.size === 0) this.context.state.store.endEditorSession();
       tell(EDITOR_CLOSED, new Uint8Array());
     };
   }
@@ -420,7 +424,6 @@ export class WasmController {
     this.#closed = true;
     for (const off of this.#off) off();
     this.#hooks.length = 0;
-    this.#editors.clear();
     this.#closePorts();
     for (const pending of this.#pending.values())
       pending.reject(new Error('The plugin instance shut down'));

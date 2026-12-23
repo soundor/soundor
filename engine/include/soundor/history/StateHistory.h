@@ -11,6 +11,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -39,11 +40,22 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::history
         virtual void install() noexcept = 0;
         virtual void notify() noexcept = 0;
     };
+    // What entries hold of a field: its every recorded edit, only edits that
+    // ask for History themselves (not those a recorded transaction happens to
+    // make), or nothing (asking is an error). Edits outside History leave redo
+    // alone when the field is not Always in it.
+    enum class Recording
+    {
+        Always,
+        Explicit,
+        Never,
+    };
     struct Field
     {
         virtual ~Field() = default;
         std::string id;
         std::string label;
+        Recording recording = Recording::Always;
         [[nodiscard]] virtual Value read() const = 0;
         virtual std::unique_ptr<Prepared> prepare(const Value&) = 0;
     };
@@ -94,6 +106,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::history
         {
             std::string label;
             std::map<std::string, Value> values;
+            // The fields of Explicit recording an edit asked to record.
+            std::set<std::string> asked;
             std::exception_ptr failure;
             std::vector<std::function<void()>> committed;
         };
@@ -149,6 +163,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::history
                 [&]
                 {
                     auto& target = field(id);
+                    const auto label = recording(options, target);
                     const auto gesture = gestures.find(id);
                     if (active && gesture != gestures.end() && gesture->second.label)
                         throw std::logic_error("field belongs to an active History gesture");
@@ -159,17 +174,20 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::history
                     if (active)
                     {
                         active->values.insert_or_assign(id, std::move(next));
+                        if (label)
+                            active->asked.insert(id);
                         return;
                     }
-                    const auto name =
-                        gesture != gestures.end() && gesture->second.label ? std::nullopt : recording(options, target);
+                    const auto name = gesture != gestures.end() && gesture->second.label ? std::nullopt : label;
                     const bool wasEdited = gesture != gestures.end() && gesture->second.edited;
                     const bool grouped = gesture != gestures.end() && gesture->second.label.has_value();
                     if (grouped)
                         gesture->second.edited = true;
                     try
                     {
-                        commit({ { id, std::move(before), std::move(next) } }, name, nullptr, nullptr, grouped);
+                        const std::vector<Change> changes { { id, std::move(before), std::move(next) } };
+                        const bool counts = name || target.recording == Recording::Always;
+                        commit(changes, counts ? changes : std::vector<Change> {}, name, nullptr, nullptr, grouped);
                     }
                     catch (...)
                     {
@@ -187,6 +205,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::history
                     if (active)
                         throw std::logic_error("cannot begin a gesture inside a transaction");
                     auto& target = field(id);
+                    auto label = recording(options, target);
                     const auto current = gestures.find(id);
                     if (current != gestures.end())
                     {
@@ -195,7 +214,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::history
                         ++current->second.depth;
                         return;
                     }
-                    gestures.emplace(id, Gesture { 1, recording(options, target), target.read(), false, owner });
+                    gestures.emplace(id, Gesture { 1, std::move(label), target.read(), false, owner });
                 });
         }
         void endGesture(const std::string& id)
@@ -250,6 +269,18 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::history
                     it->second.label.reset();
                     it->second.edited = false;
                 }
+            }
+        }
+        // Forgets what is in progress of a field: its gesture, and its value in
+        // the current transaction, which then commits without it.
+        void discard(const std::string& id) noexcept
+        {
+            const std::lock_guard lock(controlMutex);
+            gestures.erase(id);
+            if (active)
+            {
+                active->values.erase(id);
+                active->asked.erase(id);
             }
         }
         void clear()
@@ -348,7 +379,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::history
                     throw TransactionAbortedError(active->failure);
                 return {};
             }
-            Transaction transaction { std::move(name), {}, {}, {} };
+            Transaction transaction { std::move(name), {}, {}, {}, {} };
             if (transaction.label.empty())
                 throw std::invalid_argument("transaction label must not be empty");
             active = &transaction;
@@ -365,8 +396,17 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::history
                     if (before != after)
                         changes.push_back({ id, std::move(before), after });
                 }
+                std::vector<Change> recorded;
+                recorded.reserve(changes.size());
+                for (const auto& change : changes)
+                {
+                    const auto kind = field(change.id).recording;
+                    if (kind == Recording::Always
+                        || (kind == Recording::Explicit && transaction.asked.contains(change.id)))
+                        recorded.push_back(change);
+                }
                 active = nullptr;
-                commit(changes, record ? std::optional(transaction.label) : std::nullopt);
+                commit(changes, recorded, record ? std::optional(transaction.label) : std::nullopt);
                 return std::move(transaction.committed);
             }
             catch (...)
@@ -386,6 +426,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::history
         {
             if (! options.enabled)
                 return std::nullopt;
+            if (field.recording == Recording::Never)
+                throw std::invalid_argument(field.label + " is editor state, which History never records");
             return options.label.empty() ? "Change " + field.label : options.label;
         }
         static Entry makeEntry(std::string label, std::vector<Change> changes)
@@ -414,18 +456,19 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::history
             }
             return next;
         }
-        void commit(const std::vector<Change>& changes, const std::optional<std::string>& label,
-                    std::vector<Entry>* replayUndo = nullptr, std::vector<Entry>* replayRedo = nullptr,
-                    bool preserveRedo = false)
+        // Installs `changes`; an entry holds the `recorded` ones of them.
+        void commit(const std::vector<Change>& changes, const std::vector<Change>& recorded,
+                    const std::optional<std::string>& label, std::vector<Entry>* replayUndo = nullptr,
+                    std::vector<Entry>* replayRedo = nullptr, bool preserveRedo = false)
         {
             std::vector<std::unique_ptr<Prepared>> prepared;
             prepared.reserve(changes.size());
             for (const auto& c : changes)
                 prepared.push_back(field(c.id).prepare(c.after));
             std::optional<std::vector<Entry>> next;
-            if (label && ! changes.empty())
-                next = appended(makeEntry(*label, changes));
-            const bool clearRedo = ! changes.empty() && ! preserveRedo && replayUndo == nullptr && ! redoStack.empty();
+            if (label && ! recorded.empty())
+                next = appended(makeEntry(*label, recorded));
+            const bool clearRedo = ! recorded.empty() && ! preserveRedo && replayUndo == nullptr && ! redoStack.empty();
             // All validation and Soundor-owned allocation finishes before installation.
             for (const auto& p : prepared)
                 p->install();
@@ -480,7 +523,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::history
                         nextUndo.pop_back();
                         nextRedo.push_back(entry);
                     }
-                    commit(changes, std::nullopt, &nextUndo, &nextRedo);
+                    commit(changes, changes, std::nullopt, &nextUndo, &nextRedo);
                 });
         }
         void changed(bool force = false) noexcept

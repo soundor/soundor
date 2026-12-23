@@ -14,12 +14,13 @@ there. Never by its name: a factory preset and a user preset can share one.
 
 ## What presets carry
 
-|                                         | In presets      | Declare                          |
-| --------------------------------------- | --------------- | -------------------------------- |
-| Parameters                              | yes, by default | `preset: false` to leave one out |
-| The bypass parameter (`role: 'bypass'`) | never           |                                  |
-| Read-only parameters (meters, outputs)  | never           |                                  |
-| State fields                            | no, by default  | `preset: true` to put one in     |
+|                                                        | In presets      | Declare                                       |
+| ------------------------------------------------------ | --------------- | --------------------------------------------- |
+| Parameters                                             | yes, by default | `preset: false` or `'reset'` to leave one out |
+| The bypass parameter (`role: 'bypass'`)                | never           |                                               |
+| Read-only parameters (meters, outputs)                 | never           |                                               |
+| Persistent state fields                                | no, by default  | `preset: true` to put one in                  |
+| [Instance and editor state](/docs/api/state#lifetimes) | never           | `preset: 'reset'` to reset it with each load  |
 
 ```ts
 schema: {
@@ -40,6 +41,49 @@ as solo, or an editing mode. Put a state field in when it is part of the sound
 but cannot be a fixed set of parameters: a step pattern, a curve, a table, a
 modulation matrix. `audio: true` does not put a field in presets; the two
 answer different questions.
+
+### Preset behaviors
+
+`preset` says what a preset does with a parameter or a state field:
+
+| `preset`  | Saved in presets | Loading one                          | Default for |
+| --------- | ---------------- | ------------------------------------ | ----------- |
+| `true`    | yes              | sets it, to its default when omitted | parameters  |
+| `false`   | no               | leaves it as it is                   | state       |
+| `'reset'` | no               | sets it to the config's default      |             |
+
+```ts
+schema: {
+  parameters: {
+    drive: { type: 'float32', min: 0, max: 1, default: 0.2 },                    // the sound
+    outputGain: { type: 'float32', min: -24, max: 24, default: 0, preset: false }, // the user's level
+    trim: { type: 'float32', min: -12, max: 12, default: 0, preset: 'reset' },   // starts over
+  },
+  state: {
+    soloBand: { type: 'int32', default: -1, audio: true, lifetime: 'editor', preset: 'reset' },
+  },
+},
+```
+
+- **A reset happens once per successful load**, of any preset, also of the one
+  already selected. It is part of the load: observers see the preset's
+  values and the resets together, before the controller's `preset_loaded`. A
+  load that failed resets nothing, nor does saving, listing, restoring a project,
+  undo or redo.
+- **It is not a lock.** The value is free to change right after. Automation is
+  not touched: when the host plays automation for a parameter, its next
+  value replaces what the load set, whether by a preset's value or a reset.
+- **`preset` is only about presets.** The project saves every parameter and
+  every persistent field as before; the parameter's id, automation, range and
+  text do not change.
+- **A value in an older preset file** for something presets no longer carry is
+  ignored: `false` keeps the current value, `'reset'` sets the default. The file
+  is not changed.
+- **`preset: true` on instance or editor state** is a config error.
+
+Declare the behavior instead of resetting values in the controller's
+`preset_loaded`: what that hook changes is a new edit after the load, with
+its own notifications and outside the load's History entry.
 
 ## Declare factory presets
 
@@ -129,8 +173,9 @@ message thread and coalesce between ticks.
 - **A missing preset** keeps its saved name: a user preset deleted or renamed
   elsewhere, a factory preset a later release removed. `modified` is false,
   as there is nothing to compare with.
-- **`modified`** compares only what presets carry: read-only outputs, bypass
-  and state outside presets do not mark a preset modified. Returning the
+- **`modified`** compares only what presets carry: read-only outputs, bypass,
+  and parameters and state outside presets (`preset: false` or `'reset'`) do not
+  mark a preset modified. Returning the
   values to the preset's clears the flag.
 - **Older documents**, saved before the selection was, select the first
   factory preset whose values they match, else none.
@@ -193,7 +238,9 @@ await presets.delete(renamed);
 ## History
 
 Recording is opt-in. One recorded load groups the parameters, the state
-fields presets carry and the selection into one entry. An unrecorded load
+fields presets carry, what it resets and the selection into one entry, so one
+undo returns all of them. Instance and editor state it resets is
+[not in the entry](/docs/api/history#state-that-is-not-saved). An unrecorded load
 still applies the preset together and invalidates redo if it changes values.
 
 ```ts
@@ -263,8 +310,8 @@ processor reads its parameters as usual.
 ## Host presets
 
 A DAW's own presets (VST3 preset files, a host's preset menu) save and
-restore the **whole instance**: every parameter and state field, whatever
-presets carry, including the selected preset. Loading one is like copying
+restore the **whole instance**: every parameter and persistent state field,
+whatever presets carry, including the selected preset. Loading one is like copying
 the plugin from another project, so it also restores, for example, "Vocal
 Presence ● modified" and the view settings it was saved with. A host preset
 is not one of the plugin's presets, and hosts do not tell the plugin which

@@ -2268,7 +2268,8 @@
      },
      "default": "[{\"gain\":1,\"shape\":\"sine\",\"solo\":false}]",
      "maxLength": null,
-     "audio": false
+     "audio": false,
+     "lifetime": "persistent"
     },
     {
      "name": "compare",
@@ -2282,7 +2283,8 @@
      },
      "default": "null",
      "maxLength": null,
-     "audio": false
+     "audio": false,
+     "lifetime": "persistent"
     },
     {
      "name": "count",
@@ -2292,7 +2294,8 @@
      },
      "default": "1",
      "maxLength": null,
-     "audio": false
+     "audio": false,
+     "lifetime": "persistent"
     },
     {
      "name": "level",
@@ -2302,7 +2305,8 @@
      },
      "default": "0.25",
      "maxLength": null,
-     "audio": false
+     "audio": false,
+     "lifetime": "persistent"
     },
     {
      "name": "offset",
@@ -2312,7 +2316,8 @@
      },
      "default": "\"0\"",
      "maxLength": null,
-     "audio": false
+     "audio": false,
+     "lifetime": "persistent"
     },
     {
      "name": "pattern",
@@ -2325,7 +2330,8 @@
      },
      "default": "[1,2]",
      "maxLength": 3,
-     "audio": false
+     "audio": false,
+     "lifetime": "persistent"
     },
     {
      "name": "precise",
@@ -2335,7 +2341,19 @@
      },
      "default": "0.5",
      "maxLength": null,
-     "audio": false
+     "audio": false,
+     "lifetime": "persistent"
+    },
+    {
+     "name": "scratch",
+     "type": {
+      "kind": "primitive",
+      "name": "int32"
+     },
+     "default": "1",
+     "maxLength": null,
+     "audio": false,
+     "lifetime": "instance"
     },
     {
      "name": "seed",
@@ -2345,7 +2363,8 @@
      },
      "default": "\"3\"",
      "maxLength": null,
-     "audio": false
+     "audio": false,
+     "lifetime": "persistent"
     },
     {
      "name": "shape",
@@ -2356,7 +2375,22 @@
      },
      "default": "\"saw\"",
      "maxLength": null,
-     "audio": false
+     "audio": false,
+     "lifetime": "persistent"
+    },
+    {
+     "name": "solo",
+     "type": {
+      "kind": "nullable",
+      "inner": {
+       "kind": "primitive",
+       "name": "int8"
+      }
+     },
+     "default": "null",
+     "maxLength": null,
+     "audio": false,
+     "lifetime": "editor"
     },
     {
      "name": "title",
@@ -2366,7 +2400,8 @@
      },
      "default": "\"Init\"",
      "maxLength": null,
-     "audio": false
+     "audio": false,
+     "lifetime": "persistent"
     }
    ],
    "types": [
@@ -2448,6 +2483,8 @@
    "on"
   ],
   "presetState": [],
+  "presetResetParameters": [],
+  "presetResetState": [],
   "userPresets": {
    "extension": ".preset.json"
   },
@@ -2585,6 +2622,41 @@
      }
     ],
     "ignored": []
+   }
+  },
+  {
+   "name": "values of state that is no longer saved",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"scratch\":7,\"solo\":\"junk\"}}",
+   "parameters": [
+    1.5,
+    -0.75,
+    1,
+    1,
+    0
+   ],
+   "state": {
+    "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
+    "compare": "{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}",
+    "count": "-3",
+    "level": "0.5",
+    "offset": "\"-9223372036854775808\"",
+    "pattern": "[4,5,6]",
+    "precise": "0.1",
+    "seed": "\"18446744073709551615\"",
+    "shape": "\"square\"",
+    "title": "\"Mine\""
+   },
+   "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
+    "replaced": [],
+    "ignored": [
+     "state.scratch",
+     "state.solo"
+    ]
    }
   },
   {

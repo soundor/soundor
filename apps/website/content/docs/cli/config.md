@@ -147,9 +147,9 @@ optional `parameters` and `state` values, and optional `metadata`: the
 plugin's own JSON object about it (an author, a category, tags), at most
 16 KiB, which Soundor returns and gives no meaning. A preset carries every parameter
 except the bypass parameter, read-only ones and those declared with
-`preset: false`, and only the state fields declared with `preset: true`; what
-it carries and omits resolves to config defaults, and loading it leaves
-everything else alone. Values and references are validated before generation.
+`preset: false` or `'reset'`, and only the state fields declared with `preset: true`; what
+it carries and omits resolves to config defaults, and loading it resets what is
+declared `preset: 'reset'` and leaves everything else alone. Values and references are validated before generation.
 
 ```ts
 presets: [
@@ -387,19 +387,19 @@ parameters: {
 },
 ```
 
-| Field             | Meaning                                                                                                                                                               |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `type`            | `float32`; `int8`, `uint8`, `int16`, `uint16`, `int32`, `uint32`; `boolean`; `choice`. `int64`, `uint64`, `float64` are refused.                                      |
-| `label`           | What hosts show. Default: the id.                                                                                                                                     |
-| `access`          | `'automatable'` (default), `'manual'` (not automated by hosts), or `'readOnly'` (set by the processing: a meter).                                                     |
-| `preset`          | `false` leaves it out of [presets](/docs/api/presets) (default `true`). The bypass parameter and read-only ones are always out.                                       |
-| `min`, `max`      | The range of a numeric parameter. Integer values stay within ±2^24.                                                                                                   |
-| `default`         | In the range and on the step's grid; a boolean; or one of a choice's option values.                                                                                   |
-| `step`            | Values are `min + k · step`, and `max`; an integer's step divides its range.                                                                                          |
-| `unit`            | Shown after the value (`'dB'`), and optional in typed text.                                                                                                           |
-| `mapping`         | `float32` only: `'linear'` (default), `'log'`, `{ type: 'power', exponent }`, `{ type: 'symmetricPower', exponent }`, or `{ type: 'custom', toValue, toNormalized }`. |
-| `format`, `parse` | A numeric parameter's text, as expressions. A `format` needs a `parse` (or `parse: 'default'`).                                                                       |
-| `options`         | A choice's `{ value, label }` list. Saves store the `value`; automation the index, so adding or reordering options breaks it ([compatibility](/docs/compatibility)).  |
+| Field             | Meaning                                                                                                                                                                                                     |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`            | `float32`; `int8`, `uint8`, `int16`, `uint16`, `int32`, `uint32`; `boolean`; `choice`. `int64`, `uint64`, `float64` are refused.                                                                            |
+| `label`           | What hosts show. Default: the id.                                                                                                                                                                           |
+| `access`          | `'automatable'` (default), `'manual'` (not automated by hosts), or `'readOnly'` (set by the processing: a meter).                                                                                           |
+| `preset`          | What [presets](/docs/api/presets#preset-behaviors) do with it: `true` (default) carries it, `false` leaves it as it is, `'reset'` sets its default. The bypass parameter and read-only ones are always out. |
+| `min`, `max`      | The range of a numeric parameter. Integer values stay within ±2^24.                                                                                                                                         |
+| `default`         | In the range and on the step's grid; a boolean; or one of a choice's option values.                                                                                                                         |
+| `step`            | Values are `min + k · step`, and `max`; an integer's step divides its range.                                                                                                                                |
+| `unit`            | Shown after the value (`'dB'`), and optional in typed text.                                                                                                                                                 |
+| `mapping`         | `float32` only: `'linear'` (default), `'log'`, `{ type: 'power', exponent }`, `{ type: 'symmetricPower', exponent }`, or `{ type: 'custom', toValue, toNormalized }`.                                       |
+| `format`, `parse` | A numeric parameter's text, as expressions. A `format` needs a `parse` (or `parse: 'default'`).                                                                                                             |
+| `options`         | A choice's `{ value, label }` list. Saves store the `value`; automation the index, so adding or reordering options breaks it ([compatibility](/docs/compatibility)).                                        |
 
 Loading the config checks each parameter and reports every problem with its
 path, custom mappings and `format`/`parse` round trips included. See
@@ -656,12 +656,18 @@ calling `parseConfig({ path })`.
 
 ## Persistent state
 
-The optional `schema.state` section declares typed application data persisted
-with the plugin, independently of its editor. Its types are `schema.types`'s
+The optional `schema.state` section declares typed application data, persisted
+with the plugin unless its `lifetime` is shorter. Its types are `schema.types`'s
 and the built-in ones; every field requires a validated default. A field may set `audio: true` for the Rust
-audio processor to read it (`ctx.state`), `preset: true` for
-[presets](/docs/api/presets) to carry it (state is out of them by default),
-and an array a `maxLength`, which an audio array requires. See [`soundor:state`](/docs/api/state) for
+audio processor to read it (`ctx.state`), and an array a `maxLength`, which an
+audio array requires. Two more options say when a value is kept:
+
+| Field      | Meaning                                                                                                                                                                     |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lifetime` | [How long it keeps its value](/docs/api/state#lifetimes): `'persistent'` (default, saved with the project), `'instance'` or `'editor'` (until the last editor closes).      |
+| `preset`   | What [presets](/docs/api/presets#preset-behaviors) do with it: `false` (default) leaves it as it is, `true` carries it (persistent state only), `'reset'` sets its default. |
+
+See [`soundor:state`](/docs/api/state) for
 configuration and JavaScript/native examples. Runtime API 2 adds this feature;
 a runtime implementing an older API is refused when state is declared.
 

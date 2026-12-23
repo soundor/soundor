@@ -34,6 +34,10 @@ is all a plugin needs:
 | Narrow a range, change a step                   | loads; the value is clamped or snapped                            |
 | Remove a choice option or an enum value         | loads; that value becomes the default                             |
 | Change a field's type                           | loads; the value becomes the default                              |
+| Make state `'instance'` or `'editor'`           | loads; the saved value is ignored                                 |
+| Make such state `'persistent'` again            | loads; it takes its default                                       |
+| Change `preset` to `false` or `'reset'`         | a project loads as before; a preset file's value is ignored       |
+| Change `preset` to `true`                       | a project loads as before; a preset without it sets the default   |
 
 Each restore reports what it [replaced and ignored](/docs/api/state#restore-reports),
 so the plugin can tell the user. None of this needs a version bump.

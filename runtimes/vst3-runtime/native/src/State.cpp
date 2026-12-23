@@ -42,6 +42,11 @@ namespace soundor::vst3
             return static_cast<float>(value);
         }
 
+        bool within(StateSchema::Scope scope, const StateField& field)
+        {
+            return scope == StateSchema::Scope::All || field.lifetime == Lifetime::Persistent;
+        }
+
         // RAII for a flag that is set for a scope.
         class Raised
         {
@@ -226,11 +231,12 @@ namespace soundor::vst3
         return canonical(index, parsed);
     }
 
-    std::map<std::string, std::string> StateSchema::defaults() const
+    std::map<std::string, std::string> StateSchema::defaults(Scope scope) const
     {
         std::map<std::string, std::string> out;
         for (const auto& field : fields)
-            out.emplace(field.name, field.defaultJson);
+            if (within(scope, field))
+                out.emplace(field.name, field.defaultJson);
         return out;
     }
 
@@ -461,7 +467,8 @@ namespace soundor::vst3
         throw std::invalid_argument(path + ": unknown primitive " + name);
     }
 
-    std::map<std::string, std::string> StateSchema::read(const json::Value* state, RestoreReport& report) const
+    std::map<std::string, std::string> StateSchema::read(const json::Value* state, RestoreReport& report,
+                                                         Scope scope) const
     {
         if (state != nullptr && ! state->isObject())
             throw std::invalid_argument("expected state object");
@@ -469,12 +476,14 @@ namespace soundor::vst3
             for (const auto& [name, value] : state->asObject())
             {
                 static_cast<void>(value);
-                if (! indexOf(name))
+                if (const auto index = indexOf(name); ! index || ! within(scope, fields[*index]))
                     report.ignored.push_back("state." + name);
             }
         std::map<std::string, std::string> out;
         for (const auto& field : fields)
         {
+            if (! within(scope, field))
+                continue;
             const auto path = "state." + field.name;
             const auto* saved = state == nullptr ? nullptr : state->find(field.name);
             if (saved == nullptr)
@@ -504,11 +513,13 @@ namespace soundor::vst3
         return out;
     }
 
-    json::Value StateSchema::write(const std::map<std::string, std::string>& values) const
+    json::Value StateSchema::write(const std::map<std::string, std::string>& values, Scope scope) const
     {
         auto out = json::Value::object();
         for (const auto& field : fields)
         {
+            if (! within(scope, field))
+                continue;
             const auto found = values.find(field.name);
             out.set(field.name, json::parse(found == values.end() ? field.defaultJson : found->second));
         }
@@ -584,9 +595,21 @@ namespace soundor::vst3
         std::string name;
         Validator validate;
 
-        HistoryField(StateStore& owner, std::string field, Validator validator)
+        HistoryField(StateStore& owner, std::string field, Validator validator, Lifetime lifetime)
             : store(owner), name(std::move(field)), validate(std::move(validator))
         {
+            switch (lifetime)
+            {
+                case Lifetime::Persistent:
+                    recording = history::Recording::Always;
+                    break;
+                case Lifetime::Instance:
+                    recording = history::Recording::Explicit;
+                    break;
+                case Lifetime::Editor:
+                    recording = history::Recording::Never;
+                    break;
+            }
             id = "state:" + name;
             label = name;
         }
@@ -609,14 +632,17 @@ namespace soundor::vst3
                 StateStore& store;
                 std::string& current;
                 std::string next;
-                std::list<Event> ui;
+                std::map<Session, std::list<Event>> ui;
                 std::list<Notification> native;
 
                 Write(HistoryField& field, const std::string& value)
                     : store(field.store), current(store.values.at(field.name)), next(value)
                 {
-                    if (store.connected)
-                        ui.push_back({ field.name, value, false, 0 });
+                    for (const auto& [connected, queued] : store.events)
+                    {
+                        static_cast<void>(queued);
+                        ui[connected].push_back({ field.name, value, false, 0 });
+                    }
                     Notification event { value, {} };
                     for (const auto& [listener, callback] : store.listeners[field.name])
                     {
@@ -630,7 +656,9 @@ namespace soundor::vst3
                 {
                     const std::lock_guard guard(store.lock);
                     current.swap(next);
-                    store.events.splice(store.events.end(), ui);
+                    for (auto& [connected, event] : ui)
+                        if (const auto queue = store.events.find(connected); queue != store.events.end())
+                            queue->second.splice(queue->second.end(), event);
                     store.preparedNotifications.splice(store.preparedNotifications.end(), native);
                 }
 
@@ -643,12 +671,41 @@ namespace soundor::vst3
     StateStore::StateStore(history::StateHistory& shared) : history(shared) {}
     StateStore::~StateStore() = default;
 
-    void StateStore::initialize(const std::string& name, std::string value, Validator validate)
+    void StateStore::initialize(const std::string& name, std::string value, Validator validate, Lifetime lifetime)
     {
+        if (lifetime == Lifetime::Editor)
+            editorDefaults.emplace(name, value);
         values.emplace(name, std::move(value));
-        auto entry = std::make_unique<HistoryField>(*this, name, std::move(validate));
+        auto entry = std::make_unique<HistoryField>(*this, name, std::move(validate), lifetime);
         history.registerField(*entry);
         historyFields.emplace(name, std::move(entry));
+    }
+
+    void StateStore::beginEditorSession()
+    {
+        const std::lock_guard historyGuard(history.mutex());
+        const std::lock_guard guard(lock);
+        resetEditorState();
+        editorSession = true;
+    }
+
+    void StateStore::endEditorSession()
+    {
+        const std::lock_guard historyGuard(history.mutex());
+        const std::lock_guard guard(lock);
+        editorSession = false;
+        resetEditorState();
+    }
+
+    void StateStore::resetEditorState()
+    {
+        for (const auto& [field, value] : editorDefaults)
+        {
+            static_cast<void>(value);
+            history.discard("state:" + field);
+            gestures.erase(field);
+        }
+        replace(editorDefaults);
     }
 
     void StateStore::beginGesture(const std::string& field, Session owner, const history::Options& options)
@@ -740,6 +797,11 @@ namespace soundor::vst3
             [&]() -> history::Value
             {
                 historyFields.at(field)->validate(value);
+                if (! editorSession)
+                    if (const auto kept = editorDefaults.find(field);
+                        kept != editorDefaults.end() && kept->second != value)
+                        throw std::invalid_argument("state." + field
+                                                    + ": editor state keeps its default while no editor is open");
                 return std::move(value);
             },
             options);
@@ -761,8 +823,11 @@ namespace soundor::vst3
         // Every restored field is installed before any observer is told.
         for (const auto& event : changed)
             values[event.field] = event.value;
-        if (connected)
-            events.insert(events.end(), changed.begin(), changed.end());
+        for (auto& [connected, queue] : events)
+        {
+            static_cast<void>(connected);
+            queue.insert(queue.end(), changed.begin(), changed.end());
+        }
         nativeEvents.insert(nativeEvents.end(), changed.begin(), changed.end());
         if (notifyingNative)
             return;
@@ -805,8 +870,11 @@ namespace soundor::vst3
         const std::lock_guard guard(lock);
         lastReport = std::move(report);
         ++restores;
-        if (connected)
-            events.push_back({ {}, lastReport, true, restores });
+        for (auto& [connected, queue] : events)
+        {
+            static_cast<void>(connected);
+            queue.push_back({ {}, lastReport, true, restores });
+        }
     }
 
     std::pair<std::uint64_t, std::string> StateStore::lastRestore() const
@@ -819,9 +887,8 @@ namespace soundor::vst3
     {
         const std::lock_guard historyGuard(history.mutex());
         const std::lock_guard guard(lock);
-        connected = true;
-        events.clear();
-        return ++session;
+        events.try_emplace(++session);
+        return session;
     }
 
     void StateStore::disconnect(Session owner)
@@ -838,21 +905,20 @@ namespace soundor::vst3
             else
                 ++field;
         }
-        if (owner == session)
-        {
-            connected = false;
-            events.clear();
-        }
+        events.erase(owner);
     }
 
-    std::vector<StateStore::Event> StateStore::drain()
+    std::vector<StateStore::Event> StateStore::drain(Session owner)
     {
         const std::lock_guard guard(lock);
         std::vector<Event> out;
-        out.reserve(events.size());
-        for (auto& event : events)
+        const auto queue = events.find(owner);
+        if (queue == events.end())
+            return out;
+        out.reserve(queue->second.size());
+        for (auto& event : queue->second)
             out.push_back(std::move(event));
-        events.clear();
+        queue->second.clear();
         return out;
     }
 

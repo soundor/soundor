@@ -110,19 +110,28 @@ export function resolveParameters(
       }
       const preset = declarationRecord['preset'];
       if (preset !== undefined) {
-        if (typeof preset !== 'boolean')
-          issues.push({ path: `${at}.preset`, message: 'expected a boolean' });
+        if (typeof preset !== 'boolean' && preset !== 'reset')
+          issues.push({
+            path: `${at}.preset`,
+            message: "expected true, false or 'reset'",
+          });
         else if (preset && parameter.role === 'bypass')
           issues.push({
             path: `${at}.preset`,
-            message: 'the bypass parameter is never in presets',
+            message:
+              preset === 'reset'
+                ? 'a preset load never changes the bypass parameter'
+                : 'the bypass parameter is never in presets',
           });
         else if (preset && parameter.access === 'readOnly')
           issues.push({
             path: `${at}.preset`,
-            message: 'a read-only parameter is never in presets',
+            message:
+              preset === 'reset'
+                ? 'a preset load cannot change a read-only parameter'
+                : 'a read-only parameter is never in presets',
           });
-        else if (!preset) Object.assign(parameter, { preset: false });
+        else if (preset !== true) Object.assign(parameter, { preset });
       }
       resolved.push(parameter);
     }

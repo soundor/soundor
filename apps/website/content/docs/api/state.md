@@ -1,14 +1,15 @@
 ---
 title: 'soundor:state'
-description: 'Typed application data persisted independently of the plugin editor.'
+description: "Typed application data: saved with the project, or kept as long as the plugin instance or its editor, with each field's behavior when a preset loads."
 ---
 
 Declared state is application data, such as a note saved with the project or a list of bands.
 [Parameters](/docs/api/parameters) represent values shared with host automation;
 state has no host parameter ID, normalized range or implicit smoothing. State
-gestures describe editing lifecycles only. A change to state, but a host's
-restore, tells the host its project is modified (in VST3, `setDirty`), so it
-offers to save it.
+gestures describe editing lifecycles only. State is saved with the project
+unless its [lifetime](#lifetimes) is shorter. A change to persistent state, but
+a host's restore, tells the host its project is modified (in VST3, `setDirty`),
+so it offers to save it.
 
 ## Declare state
 
@@ -46,33 +47,124 @@ A field's name is its persistent identity. Keep it stable after releasing a
 plugin. Names used by the state infrastructure, including `onRestored` and
 `lastRestore`, are reserved and rejected during validation.
 
+## Lifetimes
+
+`lifetime` says how long a field keeps its value. It defaults to
+`'persistent'`:
+
+| `lifetime`     | Keeps its value                                                | Saved in the project | In presets          | Undo and redo          |
+| -------------- | -------------------------------------------------------------- | -------------------- | ------------------- | ---------------------- |
+| `'persistent'` | with the project                                               | yes                  | with `preset: true` | when an edit asks      |
+| `'instance'`   | as long as the plugin instance, with or without an editor      | no                   | never               | when its own edit asks |
+| `'editor'`     | from the first editor opening to the last one closing, no more | no                   | never               | never                  |
+
+```ts
+schema: {
+  state: {
+    // The user's, saved with the project.
+    sessionNote: { type: 'string?', default: null },
+    // Survives closing the window; a new or reopened project starts at 0.
+    selectedBand: { type: 'int32', default: 0, lifetime: 'instance' },
+    // A listening aid: off as soon as nobody has the plugin open.
+    deltaListening: {
+      type: 'boolean',
+      default: false,
+      audio: true,
+      lifetime: 'editor',
+      preset: 'reset',
+    },
+  },
+},
+```
+
+The runtime applies lifetimes itself, from the editors it has open. They do not
+depend on the UI's JavaScript, so a field returns to its default also when the
+UI failed or the host destroyed the window. Prefer them to resetting a value
+from a component's cleanup or a controller's `editor_closed`: the declaration
+covers every way a session ends, in every runtime, and the
+[UI, the controller and the processor](#native-code) all see the same value.
+
+### Instance state
+
+An instance is one copy of the plugin in the host's project, or one page in
+the browser. Its state survives closing the editor and the host stopping and
+restarting the audio. It starts from its default in a new instance: a
+duplicated track, a reopened project, a reloaded page. Instances do not share
+it. Restoring a project into a running instance leaves it as it is.
+
+### Editor state
+
+An **editor session** starts when an instance's first editor opens and ends
+when its last one closes. All the editors of an instance share the session and
+the value: closing one of two resets nothing.
+
+- **The first editor opening** starts the session before the controller's
+  [`editor_opened`](/docs/rust-controller#hooks) and the UI's code run.
+- **The last editor closing** returns each field to its default, tells the
+  subscribers and the audio processor, then runs `editor_closed`.
+- **Losing the focus, hiding, minimizing, resizing or rescaling** an editor
+  ends nothing, nor does a UI reload under `soundor dev`.
+- **Outside a session** a field stays at its default: writing another value
+  is an error (`state.deltaListening: editor state keeps its default while no
+  editor is open`).
+- **A late write** cannot reach a later session: one scheduled by a
+  controller's async task is refused when the session the task started in is
+  over (see [the controller](/docs/rust-controller#editor-state-in-async-tasks)).
+
+## Parameters or state
+
+A value the host should automate, map to a controller or show is a
+[parameter](/docs/api/parameters), and always saved with the project:
+parameters have a [preset behavior](/docs/api/presets#preset-behaviors) but no
+lifetime. Everything else is state, which hosts do not see and cannot automate.
+
+| The value                               | Declare                                                                    |
+| --------------------------------------- | -------------------------------------------------------------------------- |
+| Auto gain, kept while browsing presets  | parameter, `preset: false`                                                 |
+| Global output gain                      | parameter, `preset: false`                                                 |
+| A trim each preset should start at 0 dB | parameter, `preset: 'reset'`                                               |
+| Delta listening                         | state, `audio: true`, `lifetime: 'editor'`, `preset: 'reset'`              |
+| Band solo                               | state, `audio: true`, `lifetime: 'editor'`, `preset: 'reset'`              |
+| The selected band                       | state, `lifetime: 'instance'`, `preset: 'reset'` when presets change bands |
+| Whether the analyzer shows              | state, persistent (the default)                                            |
+| A temporary processing setting          | state, `audio: true`, `lifetime: 'instance'`                               |
+| A step pattern, part of the sound       | state, `audio: true`, `preset: true`                                       |
+
 ## State in presets
 
-State is the plugin's own: a [factory preset](/docs/api/presets) load leaves
-it as it is, and it does not mark a preset modified. Declare `preset: true` on
-a field that is part of the sound but cannot be a fixed set of parameters,
-such as a step pattern, a curve or a table:
+State is the plugin's own: a [preset](/docs/api/presets) load leaves
+it as it is, and it does not mark a preset modified. `preset` changes that:
+
+- **`false`** (the default): not in presets, and kept when one loads.
+- **`true`**: saved in presets and set by them. For a persistent field that is
+  part of the sound but cannot be a fixed set of parameters, such as a step
+  pattern, a curve or a table.
+- **`'reset'`**: not in presets, and back to its default each time one loads.
 
 ```ts
 schema: {
   state: {
     zoom: { type: 'float32', default: 1 }, // the editor's view: not in presets
     pattern: { type: 'int32[]', default: [], audio: true, maxLength: 16, preset: true },
+    selectedStep: { type: 'int32', default: 0, lifetime: 'instance', preset: 'reset' },
   },
 },
 ```
 
 A factory preset may then set `pattern`; an entry that omits it resets it to
-its default when loaded. A saved project holds every field, whatever its
-`preset`.
+its default when loaded. `preset: true` needs a persistent field: with
+`lifetime: 'instance'` or `'editor'` it is an error, as a preset cannot hold
+what is never saved. A saved project holds every persistent field, whatever its
+`preset`. See [Preset behaviors](/docs/api/presets#preset-behaviors).
 
 ## State the audio processor reads
 
 A field declared with `audio: true` is also visible to the
 [Rust audio processor](/docs/rust-processor), as `ctx.state` in `prepare()`
-and `process()`. It stays an ordinary state field: persisted, restored, in
-History, in presets when it declares `preset: true`, and written by the UI
-and native code as before.
+and `process()`. It stays an ordinary state field, with its own
+lifetime, preset behavior and History, and written by the UI and native code
+as before. A reset, by a preset or at the end of an editor session, reaches
+the processor as any other change does.
 `audio` defaults to `false`, and the processor cannot read a field without it:
 `ctx.state.selected_tab` is a compile error.
 
@@ -224,15 +316,18 @@ control-thread work, never real-time safe.
 
 ## Saving and restoration
 
-The VST3 runtime saves parameters and state as one snapshot, the component's
+The VST3 runtime saves parameters and persistent state as one snapshot, the component's
 state, associated with the DAW's plugin slot. A duplicated track gets an
 independent instance with copied values. No instance id is serialized.
 
 Soundor computes every restored value before changing any (see
 [Snapshot compatibility](#snapshot-compatibility) for a snapshot that no longer
-fits). It then replaces the parameters and the state, notifies the subscribers,
+fits). It then replaces the parameters and the persistent state, notifies the subscribers,
 and tells the host to read the parameters back. A host's restore does not mark its project
-modified; a change the UI or the controller makes does.
+modified; a change the UI or the controller makes does. Instance and editor
+state is never in a snapshot: a restore ignores a value an older one holds, and
+keeps the instance's current one. A restore is not a preset load, so
+`preset: 'reset'` does nothing in it.
 
 Parameters can still change through host automation during a save or restore;
 VST3 does not provide atomic visibility across multiple host parameters.
@@ -251,7 +346,7 @@ from defaults. Very recent writes can be lost if the browser terminates before
 a debounced save completes.
 
 The object returned by `startSoundorWebHost()` exposes `reset()` to restore and
-save both parameter and state defaults. `dispose()` requests a final save.
+save both parameter and state defaults. Instance and editor state is never written to IndexedDB. `dispose()` requests a final save.
 Applications do not need multi-instance management or persistent instance IDs.
 
 ## Snapshot compatibility
@@ -303,6 +398,7 @@ runtime:
 | An unknown choice or enum value                                                | the default                                                                                        |
 | A value of the wrong type, or a string with a NUL character or invalid Unicode | the default (inside a struct or an array: the zero value)                                          |
 | An array longer than its `maxLength`                                           | truncated                                                                                          |
+| A value for state that is no longer persistent                                 | ignored                                                                                            |
 | Envelope keys this version does not know                                       | ignored                                                                                            |
 
 Only a document that is not a Soundor snapshot is rejected: not JSON, not an
@@ -334,7 +430,7 @@ interface RestoreReport {
   readonly preserved: boolean; // saving returns it as it was, until the first edit
   /** Values that were clamped, snapped, rounded, truncated or defaulted. */
   readonly replaced: readonly { path: string; reason: RestoreReason }[];
-  /** Parameters, state fields and struct members the plugin does not declare. */
+  /** Parameters, state fields and struct members the plugin does not declare or no longer saves. */
   readonly ignored: readonly string[];
 }
 ```
@@ -387,3 +483,4 @@ Pass `{ history: true }` to a setter for one undo entry, or
 `{ history: { label: 'Edit' } }` to `beginGesture()` to group a continuous edit.
 [History](/docs/api/history) also provides synchronous buffered
 transactions across parameters and state. Recording remains opt-in.
+Editor state is [never recorded](/docs/api/history#state-that-is-not-saved).

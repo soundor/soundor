@@ -83,7 +83,9 @@ namespace soundor::vst3
         void writeEvents(Vst::IEventList* events);
         void writePublished(Vst::IParameterChanges* changes);
         [[nodiscard]] SoundorTransport transport(const Vst::ProcessContext* context) noexcept;
-        void applyState(const std::map<std::string, std::string>& state);
+        // Installs the fields `state` has, keeping the others' values; whether
+        // that changed what documents save.
+        bool applyState(const std::map<std::string, std::string>& state);
 
         const Plugin& definition;
         StateSchema schema;

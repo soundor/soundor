@@ -1,7 +1,18 @@
 import type { NativeApiDeclaration } from './native-api';
 import { nativeTsType, renderNativeTsType } from './native-dts';
 import { describeState } from './state';
-import type { StateDeclarations } from './state';
+import type { StateDeclarations, StateField } from './state';
+
+function lifetimeDoc(field: StateField): string {
+  switch (field.lifetime) {
+    case 'instance':
+      return '    /** Instance state: never saved, with the project or in presets. */\n';
+    case 'editor':
+      return '    /** Editor state: back to its default when the last editor closes; never saved. */\n';
+    case undefined:
+      return '';
+  }
+}
 
 export function renderStateDts(
   state?: StateDeclarations,
@@ -22,7 +33,16 @@ ${schema.types.map((t) => '  ' + renderNativeTsType(t, 'export ')).join('\n')}
     endGesture(): void;
     subscribe(listener: (value: T) => void): () => void;
   }
-  /** Why restoring a saved document replaced a value. */
+${
+  schema.fields.some((f) => f.lifetime === 'editor')
+    ? `  /** Editor state: it keeps its default while no editor is open, and History never records it. */
+  export interface EditorStateField<T> extends StateField<T> {
+    set(value: T | ((current: T) => T)): void;
+    beginGesture(): void;
+  }
+`
+    : ''
+}  /** Why restoring a saved document replaced a value. */
   export type RestoreReason = 'missing' | 'wrong type' | 'out of range' | 'off the step grid' | 'not an integer' | 'unknown value' | 'too long' | 'invalid string';
   /**
    * What restoring a saved document did. A document that does not fit the
@@ -44,11 +64,11 @@ ${schema.types.map((t) => '  ' + renderNativeTsType(t, 'export ')).join('\n')}
     readonly preserved: boolean;
     /** Values that were clamped, snapped, rounded, truncated or defaulted, by path (\`state.bands[2].gain\`). */
     readonly replaced: readonly { readonly path: string; readonly reason: RestoreReason }[];
-    /** Parameters, state fields and struct members the plugin does not declare, by path. */
+    /** Parameters, state fields and struct members the plugin does not declare or no longer saves, by path. */
     readonly ignored: readonly string[];
   }
   export const state: {
-${schema.fields.map((f) => `    readonly ${f.name}: StateField<${nativeTsType(f.type, 'result')}>;`).join('\n')}
+${schema.fields.map((f) => `${lifetimeDoc(f)}    readonly ${f.name}: ${f.lifetime === 'editor' ? 'EditorStateField' : 'StateField'}<${nativeTsType(f.type, 'result')}>;`).join('\n')}
     /** Called after each restore of a saved document, with its report. Field notifications precede it. */
     onRestored(listener: (report: RestoreReport) => void): () => void;
     /** The last restore's report, or null when nothing was restored; in React, \`useLastRestore(state)\` reads it. */

@@ -1,9 +1,9 @@
 ---
 title: 'soundor:history'
-description: 'Opt-in undo/redo for parameter and persistent-state edits, with gestures and synchronous buffered transactions.'
+description: 'Opt-in undo/redo for parameter and state edits, with gestures and synchronous buffered transactions.'
 ---
 
-History records edits to Soundor-managed parameters and persistent state.
+History records edits to Soundor-managed parameters and state.
 Each plugin instance owns one manager, shared by JavaScript and the Rust
 controller. It works
 with the editor closed and survives editor recreation. Each standalone Web
@@ -118,6 +118,26 @@ it. A transaction may edit an unrelated field while a gesture is active. It
 cannot edit a field owned by a History-enabled gesture; rejection leaves that
 gesture available to finish normally. Setter History options within a
 transaction join the outer transaction.
+
+## State that is not saved
+
+A state field's [lifetime](/docs/api/state#lifetimes) limits what History
+records of it:
+
+| `lifetime`     | Recorded                                                                                                                                                                   |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `'persistent'` | when an edit asks, and in every recorded transaction or preset load that changes it                                                                                        |
+| `'instance'`   | only when its own edit asks, with `{ history: true }` on its setter or gesture, also inside a transaction; a transaction or preset load that changes it does not record it |
+| `'editor'`     | never: a History option on its setter or gesture is an error                                                                                                               |
+
+```ts
+state.selectedBand.set(3); // instance state: no entry
+state.selectedBand.set(3, { history: { label: 'Select band' } }); // one entry
+```
+
+An unrecorded edit of instance or editor state keeps the redo branch, as it
+is not part of what redo would replay. A field returning to its default as an editor
+session ends creates no entry either, and undo never brings editor state back.
 
 ## Undo, redo and subscriptions
 

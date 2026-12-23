@@ -195,3 +195,25 @@ test("the Rust controller hears of the page's editor, its size and preset loads"
     );
   expect(errors).toEqual([]);
 });
+
+test('editor and instance state start again with the page, and presets reset', async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+  await openPlugin(page);
+  const audition = byDebugId(page, 'audition');
+  const press = (name: string) =>
+    page.getByRole('button', { name, exact: true }).click();
+  await press('Audition');
+  await expect(audition).toHaveText('Takes 1, delta on');
+  await press('Quiet invert');
+  await expect(audition).toHaveText('Takes 1, delta off');
+  await press('Audition');
+  await expect(audition).toHaveText('Takes 2, delta on');
+  // The page saves what is persistent.
+  await page.waitForTimeout(300);
+  await openPlugin(page);
+  await expect(byDebugId(page, 'note')).toHaveText('Note: Quiet invert');
+  await expect(audition).toHaveText('Takes 0, delta off');
+  expect(errors).toEqual([]);
+});
