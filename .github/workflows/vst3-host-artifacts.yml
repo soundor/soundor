@@ -33,7 +33,12 @@ jobs:
       matrix:
         include:
           - { target: linux-x64-gnu, os: ubuntu-24.04, cc: clang, cxx: clang++ }
-          - { target: darwin-universal, os: macos-26, cc: clang, cxx: clang++ }
+          - {
+              target: darwin-universal,
+              os: macos-26-intel,
+              cc: clang,
+              cxx: clang++,
+            }
           - { target: win32-x64, os: windows-2025, cc: cl, cxx: cl }
     defaults:
       run:

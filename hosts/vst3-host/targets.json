@@ -16,7 +16,7 @@
       "package": "@soundor/vst3-host-darwin-universal",
       "os": ["darwin"],
       "cpu": ["arm64", "x64"],
-      "runner": "macos-26",
+      "runner": "macos-26-intel",
       "architectures": ["arm64", "x64"],
       "executable": "bin/soundor-vst3-host"
     },
