@@ -9,13 +9,14 @@
 namespace soundor::inline SOUNDOR_ABI_NAMESPACE::gpu
 {
     // A private function table: importing an engine never requires an X server or its libraries.
+    // Never closed: a dlclose() as the process exits can unmap the plugin that calls it (input/linux/Xlib.h).
     class Xcb
     {
     public:
         Xcb()
         {
-            library = dlopen("libxcb.so.1", RTLD_NOW | RTLD_LOCAL);
-            shape = dlopen("libxcb-shape.so.0", RTLD_NOW | RTLD_LOCAL);
+            void* const library = dlopen("libxcb.so.1", RTLD_NOW | RTLD_LOCAL);
+            void* const shape = dlopen("libxcb-shape.so.0", RTLD_NOW | RTLD_LOCAL);
             if (library == nullptr || shape == nullptr)
                 return;
             bool complete = true;
@@ -67,13 +68,6 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::gpu
             complete = complete && shape_rectangles_checked != nullptr;
             available = complete;
         }
-        ~Xcb()
-        {
-            if (shape != nullptr)
-                dlclose(shape);
-            if (library != nullptr)
-                dlclose(library);
-        }
         Xcb(const Xcb&) = delete;
         Xcb& operator=(const Xcb&) = delete;
         bool available = false;
@@ -95,9 +89,5 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::gpu
         decltype(&xcb_shape_query_version) shape_query_version = nullptr;
         decltype(&xcb_shape_query_version_reply) shape_query_version_reply = nullptr;
         decltype(&xcb_shape_rectangles_checked) shape_rectangles_checked = nullptr;
-
-    private:
-        void* library = nullptr;
-        void* shape = nullptr;
     };
 } // namespace soundor::inline SOUNDOR_ABI_NAMESPACE::gpu

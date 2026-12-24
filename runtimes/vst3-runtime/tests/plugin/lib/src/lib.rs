@@ -67,7 +67,7 @@ impl Processor for PluginProcessor {
     }
 }
 
-/// The controller: `twice` doubles its argument.
+/// The controller: `twice` doubles its argument, `wait_forever` never settles.
 pub struct PluginController;
 
 impl Controller for PluginController {
@@ -89,6 +89,10 @@ impl NativeMethods for PluginController {
         let value = value.wrapping_mul(2);
         ctx.events.doubled(events::DoubledEvent { value });
         value
+    }
+
+    async fn wait_forever(_ctx: AsyncTaskContext<Self>) -> Result<(), Error> {
+        std::future::pending().await
     }
 }
 

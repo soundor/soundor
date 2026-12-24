@@ -11,7 +11,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <initializer_list>
 
 namespace soundor::inline SOUNDOR_ABI_NAMESPACE::input::x11
 {
@@ -19,6 +18,12 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::input::x11
     // uses, loaded when first needed: an engine never links X11 or requires
     // it at load time, so a plugin still loads (with the framework's input)
     // where there is none. Read-only once loaded.
+    //
+    // Never closed, as every system library the engine loads: this may be
+    // destroyed as the process exits, with the plugin closed by its host but
+    // still mapped, because a thread-local of the UI thread pinned it (one
+    // std::thread started in Rust is enough). A dlclose() there, of any
+    // library, unmaps the plugin too, and returns into it: a crash.
 #define SOUNDOR_X11_FUNCTIONS(F)                                                                                       \
     F(XOpenDisplay)                                                                                                    \
     F(XCloseDisplay)                                                                                                   \
@@ -87,8 +92,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::input::x11
 
         Xlib()
         {
-            x11 = dlopen("libX11.so.6", RTLD_NOW | RTLD_LOCAL);
-            xi = dlopen("libXi.so.6", RTLD_NOW | RTLD_LOCAL);
+            void* const x11 = dlopen("libX11.so.6", RTLD_NOW | RTLD_LOCAL);
+            void* const xi = dlopen("libXi.so.6", RTLD_NOW | RTLD_LOCAL);
             if (x11 == nullptr || xi == nullptr)
                 return;
             bool complete = true;
@@ -105,16 +110,10 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::input::x11
             XESetError = reinterpret_cast<SetErrorHook>(dlsym(x11, "XESetError"));
             complete = complete && XESetError != nullptr;
             XSetIOErrorExitHandler = reinterpret_cast<SetIOErrorExit>(dlsym(x11, "XSetIOErrorExitHandler"));
-            xkbcommon = dlopen("libxkbcommon.so.0", RTLD_NOW | RTLD_LOCAL);
+            void* const xkbcommon = dlopen("libxkbcommon.so.0", RTLD_NOW | RTLD_LOCAL);
             if (xkbcommon != nullptr)
                 xkb_keysym_to_utf8 = reinterpret_cast<KeysymToUtf8>(dlsym(xkbcommon, "xkb_keysym_to_utf8"));
             available = complete;
-        }
-        ~Xlib()
-        {
-            for (void* library : { xkbcommon, xi, x11 })
-                if (library != nullptr)
-                    dlclose(library);
         }
         Xlib(const Xlib&) = delete;
         Xlib& operator=(const Xlib&) = delete;
@@ -128,11 +127,6 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::input::x11
         SetErrorHook XESetError = nullptr;
         SetIOErrorExit XSetIOErrorExitHandler = nullptr;
         KeysymToUtf8 xkb_keysym_to_utf8 = nullptr;
-
-    private:
-        void* x11 = nullptr;
-        void* xi = nullptr;
-        void* xkbcommon = nullptr;
     };
 
 #undef SOUNDOR_X11_FUNCTIONS
