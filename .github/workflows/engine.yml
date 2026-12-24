@@ -53,7 +53,7 @@ jobs:
             }
           - {
               target: macos-universal,
-              os: macos-15,
+              os: [self-hosted, macOS],
               cc: clang,
               cxx: clang++,
               cache: macos-universal,

@@ -72,7 +72,11 @@ jobs:
       matrix:
         include:
           - { target: linux-x64, os: ubuntu-24.04, host: linux-x64-gnu }
-          - { target: macos-universal, os: macos-15, host: darwin-universal }
+          - {
+              target: macos-universal,
+              os: [self-hosted, macOS],
+              host: darwin-universal,
+            }
           - { target: windows-x64, os: windows-2025, host: win32-x64 }
     defaults:
       run:

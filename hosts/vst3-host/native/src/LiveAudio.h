@@ -105,7 +105,6 @@ namespace soundor::vst3host
         std::vector<float> mix_;
         double phase_ = 0;
         size_t filePosition_ = 0;
-        uint32_t noise_ = 1;
         float gain_ = 0;
         std::atomic<float> peaks_[2] = { 0.0F, 0.0F };
 

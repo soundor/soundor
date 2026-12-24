@@ -19,18 +19,37 @@ runs:
         printf 'Acquire::http::Timeout "15";\nAcquire::Retries "5";\n' |
           sudo tee /etc/apt/apt.conf.d/90-soundor-ci > /dev/null
 
-    # What a macOS job builds with, not whatever the runner image defaults to.
-    # Moving past 16.4 needs the Metal toolchain too: xcodebuild
-    # -downloadComponent MetalToolchain (it left Xcode in 26), for ANGLE.
-    - name: Select Xcode
+    # macOS jobs run on the organization's own Mac (macOS 26), with the Xcode 27
+    # selected there (xcode-select). Another major version is a change to make
+    # here. The full version names the native dependency caches and releases,
+    # so another Xcode never reuses this one's builds.
+    - name: Find Xcode
       if: runner.os == 'macOS'
       shell: bash
       run: |
-        xcode=16.4
-        developer="/Applications/Xcode_$xcode.app/Contents/Developer"
-        [ -d "$developer" ] || { echo "::error::This runner has no Xcode $xcode"; exit 1; }
+        developer=$(xcode-select -p)
+        xcode=$(DEVELOPER_DIR="$developer" xcodebuild -version | awk '$1 == "Xcode" { print $2 }') || true
+        [ -n "$xcode" ] || { echo "::error::No usable Xcode is selected on this runner ($developer): see xcode-select and xcodebuild -runFirstLaunch"; exit 1; }
+        [ "${xcode%%.*}" = 27 ] || { echo "::error::macOS jobs build with Xcode 27, and this runner has $xcode selected"; exit 1; }
+        echo "macOS $(sw_vers -productVersion) $(uname -m), Xcode $xcode"
         echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"
         echo "SOUNDOR_XCODE=$xcode" >> "$GITHUB_ENV"
+
+    # What GitHub's images have, and a Mac of our own may not.
+    - name: Install build tools (macOS)
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        command -v cmake || brew install cmake
+        command -v gh || brew install gh
+        # rustup's own installer and Homebrew's both leave it off a service's PATH.
+        for bin in "$(brew --prefix)/opt/rustup/bin" "$HOME/.cargo/bin"; do
+          export PATH="$bin:$PATH"
+          echo "$bin" >> "$GITHUB_PATH"
+        done
+        command -v rustup || brew install rustup
+        rustup default || rustup default stable
+        cargo --version
 
     - name: Setup Node.js
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

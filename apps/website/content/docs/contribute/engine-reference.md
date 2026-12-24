@@ -2204,7 +2204,11 @@ branch, and the release workflow's engine builds.
   reused; the next main run builds the install again and publishes it in a new
   revision.
 
-The attestation authenticates the builder and the exact bytes; it does not
+The hosted runner is the one that attests and publishes. The macOS installs
+themselves are compiled on Soundor's own Mac, a self-hosted runner that keeps
+its state between jobs.
+
+The attestation authenticates the publishing workflow and the exact bytes; it does not
 establish that the reviewed sources or the compiler are free of malicious
 behavior.
 
@@ -2707,8 +2711,8 @@ DevTools code, ABI rejection).
 ### Releases
 
 `.github/workflows/engine-prebuilts.yml` orchestrates releases and calls the
-`engine.yml` workflow to build all nine archives on GitHub's
-runners (the WebAssembly core with the pinned Emscripten, its Node and
+`engine.yml` workflow to build all nine archives, the macOS ones on
+Soundor's own Mac and the others on GitHub's runners (the WebAssembly core with the pinned Emscripten, its Node and
 Chromium suites run against the packed archive as `engine()` prepares it). The Windows dynamic and static C runtime families build on separate
 runners with separate dependency caches. It tests the extracted archives with
 the engine's own native tests (what uses the engine, such as the VST3
