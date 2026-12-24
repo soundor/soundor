@@ -1,5 +1,6 @@
 // ANGLE's Vulkan X11 presentation uses XCB without a link-time dependency.
 // Only called after availability was checked; an absent library keeps offscreen rendering usable.
+// Never closed: a dlclose() as the process exits can unmap the plugin that calls it (src/input/linux/Xlib.h).
 #pragma once
 
 #include <dlfcn.h>
@@ -12,7 +13,7 @@ namespace soundor_angle
     public:
         Xcb()
         {
-            library = dlopen("libxcb.so.1", RTLD_NOW | RTLD_LOCAL);
+            void* const library = dlopen("libxcb.so.1", RTLD_NOW | RTLD_LOCAL);
             if (library == nullptr)
                 return;
             bool complete = true;
@@ -60,11 +61,6 @@ namespace soundor_angle
             complete = complete && get_window_attributes_reply != nullptr;
             available = complete;
         }
-        ~Xcb()
-        {
-            if (library != nullptr)
-                dlclose(library);
-        }
         Xcb(const Xcb&) = delete;
         Xcb& operator=(const Xcb&) = delete;
         bool available = false;
@@ -85,9 +81,6 @@ namespace soundor_angle
         decltype(&xcb_get_geometry_reply) get_geometry_reply = nullptr;
         decltype(&xcb_get_window_attributes) get_window_attributes = nullptr;
         decltype(&xcb_get_window_attributes_reply) get_window_attributes_reply = nullptr;
-
-    private:
-        void* library = nullptr;
     };
     inline const Xcb& xcb()
     {

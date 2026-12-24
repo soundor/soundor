@@ -45,16 +45,12 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::platform
         // ── The host's window ────────────────────────────────────────────────
 
         // Of xcb, loaded as everywhere in the engine: an engine needs no X11
-        // to load.
+        // to load. Never closed: a dlclose() as the process exits can unmap
+        // the plugin that calls it (input/linux/Xlib.h).
         class Xcb
         {
         public:
             Xcb() = default;
-            ~Xcb()
-            {
-                if (library != nullptr)
-                    dlclose(library);
-            }
             Xcb(const Xcb&) = delete;
             Xcb& operator=(const Xcb&) = delete;
 

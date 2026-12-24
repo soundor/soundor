@@ -6,26 +6,39 @@
 // and checks each heard only its own, and tears them down in another order
 // than they were made.
 //
+// `soundor_vst3_instances --editor <bundle>` opens the plugin's editor in an
+// X11 window instead, runs it until the UI's async native method started the
+// controller's worker thread, closes and unloads everything, and returns from
+// main() as a host does: the exit status tells whether the process survived
+// its exit.
+//
 // The bundles are the VST3 runtime's test plugin (tests/plugin): output =
 // input × gain, `gain` a parameter whose VST3 id is 3165055 (its id's hash).
 // tests/plugin.test.ts runs this after building it.
 
+#include <X11/Xlib.h>
 #include <dlfcn.h>
 #include <pluginterfaces/base/ipluginbase.h>
+#include <pluginterfaces/gui/iplugview.h>
 #include <pluginterfaces/vst/ivstaudioprocessor.h>
 #include <pluginterfaces/vst/ivstchannelcontextinfo.h>
 #include <pluginterfaces/vst/ivstcomponent.h>
 #include <pluginterfaces/vst/ivsteditcontroller.h>
 #include <pluginterfaces/vst/ivstmessage.h>
+#include <poll.h>
 #include <public.sdk/source/common/memorystream.h>
 #include <public.sdk/source/vst/hosting/hostclasses.h>
 #include <public.sdk/source/vst/hosting/parameterchanges.h>
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace Steinberg;
@@ -195,15 +208,175 @@ namespace
         instance.component->terminate();
         instance = {};
     }
+
+    void unload(const Module& module)
+    {
+        if (module.factory != nullptr)
+            module.factory->release();
+        if (module.handle != nullptr)
+        {
+            if (auto* exit = reinterpret_cast<bool (*)()>(dlsym(module.handle, "ModuleExit")))
+                exit();
+            dlclose(module.handle);
+        }
+    }
+
+    // The editor's frame, with the run loop a Linux host lends it.
+    class Frame final : public IPlugFrame, public Linux::IRunLoop
+    {
+    public:
+        Frame() = default;
+        virtual ~Frame() = default;
+        Frame(const Frame&) = delete;
+        Frame& operator=(const Frame&) = delete;
+
+        tresult PLUGIN_API resizeView(IPlugView* view, ViewRect* size) override { return view->onSize(size); }
+
+        tresult PLUGIN_API registerEventHandler(Linux::IEventHandler* handler, Linux::FileDescriptor fd) override
+        {
+            handlers.emplace_back(handler, fd);
+            return kResultOk;
+        }
+        tresult PLUGIN_API unregisterEventHandler(Linux::IEventHandler* handler) override
+        {
+            std::erase_if(handlers, [handler](const auto& entry) { return entry.first == handler; });
+            return kResultOk;
+        }
+        tresult PLUGIN_API registerTimer(Linux::ITimerHandler* handler, Linux::TimerInterval) override
+        {
+            timers.push_back(handler);
+            return kResultOk;
+        }
+        tresult PLUGIN_API unregisterTimer(Linux::ITimerHandler* handler) override
+        {
+            std::erase(timers, handler);
+            return kResultOk;
+        }
+
+        tresult PLUGIN_API queryInterface(const TUID iid, void** object) override
+        {
+            if (FUnknownPrivate::iidEqual(iid, Linux::IRunLoop::iid))
+                *object = static_cast<Linux::IRunLoop*>(this);
+            else if (FUnknownPrivate::iidEqual(iid, IPlugFrame::iid) || FUnknownPrivate::iidEqual(iid, FUnknown::iid))
+                *object = static_cast<IPlugFrame*>(this);
+            else
+            {
+                *object = nullptr;
+                return kNoInterface;
+            }
+            return kResultOk;
+        }
+        // Outlives the view.
+        uint32 PLUGIN_API addRef() override { return 1; }
+        uint32 PLUGIN_API release() override { return 1; }
+
+        // One turn: what the descriptors have, then every timer.
+        void turn()
+        {
+            std::vector<pollfd> descriptors;
+            descriptors.reserve(handlers.size());
+            for (const auto& [handler, fd] : handlers)
+                descriptors.push_back({ fd, POLLIN, 0 });
+            poll(descriptors.data(), descriptors.size(), 16);
+            const auto ready = handlers;
+            for (std::size_t i = 0; i < ready.size(); ++i)
+                if (descriptors[i].revents != 0)
+                    ready[i].first->onFDIsSet(ready[i].second);
+            const auto due = timers;
+            for (auto* timer : due)
+                timer->onTimer();
+        }
+
+    private:
+        std::vector<std::pair<Linux::IEventHandler*, Linux::FileDescriptor>> handlers;
+        std::vector<Linux::ITimerHandler*> timers;
+    };
+
+    // Whether the controller's worker runs (the SDK's executor.rs names it;
+    // Linux keeps 15 characters).
+    bool workerRuns()
+    {
+        std::error_code error;
+        for (const auto& task : std::filesystem::directory_iterator("/proc/self/task", error))
+        {
+            std::string name;
+            std::getline(std::ifstream(task.path() / "comm"), name);
+            if (name == "soundor-control")
+                return true;
+        }
+        return false;
+    }
+
+    void runEditor(Instance& instance, ::Window parent)
+    {
+        Frame frame;
+        const IPtr<IPlugView> view = owned(instance.controller->createView(Vst::ViewType::kEditor));
+        check(view != nullptr, "create the editor");
+        if (view == nullptr)
+            return;
+        view->setFrame(&frame);
+        // NOLINTNEXTLINE(performance-no-int-to-ptr): how VST3 passes an X11 window.
+        auto* const window = reinterpret_cast<void*>(parent);
+        const bool attached = view->attached(window, kPlatformTypeX11EmbedWindowID) == kResultOk;
+        check(attached, "attach the editor");
+        if (! attached)
+            return;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+        while (! workerRuns() && std::chrono::steady_clock::now() < deadline)
+            frame.turn();
+        check(workerRuns(), "the UI's async method started the controller's worker");
+        view->removed();
+        view->setFrame(nullptr);
+    }
+
+    // libX11 is loaded, and closed before the plugin is: linked, or still
+    // open, it would hold what the plugin loads for itself.
+    int editorMain(const char* bundle)
+    {
+        void* const x11 = dlopen("libX11.so.6", RTLD_NOW | RTLD_LOCAL);
+        check(x11 != nullptr, "load libX11");
+        if (x11 == nullptr)
+            return 1;
+        const auto openDisplay = reinterpret_cast<decltype(&XOpenDisplay)>(dlsym(x11, "XOpenDisplay"));
+        const auto closeDisplay = reinterpret_cast<decltype(&XCloseDisplay)>(dlsym(x11, "XCloseDisplay"));
+        const auto rootWindow = reinterpret_cast<decltype(&XDefaultRootWindow)>(dlsym(x11, "XDefaultRootWindow"));
+        const auto createWindow = reinterpret_cast<decltype(&XCreateSimpleWindow)>(dlsym(x11, "XCreateSimpleWindow"));
+        const auto mapWindow = reinterpret_cast<decltype(&XMapWindow)>(dlsym(x11, "XMapWindow"));
+        const auto sync = reinterpret_cast<decltype(&XSync)>(dlsym(x11, "XSync"));
+        Display* const display = openDisplay(nullptr);
+        check(display != nullptr, "open the X display");
+        if (display == nullptr)
+            return 1;
+        const ::Window parent = createWindow(display, rootWindow(display), 0, 0, 320, 240, 0, 0, 0);
+        mapWindow(display, parent);
+        sync(display, 0);
+
+        const Module module = load(bundle);
+        if (module.factory != nullptr)
+        {
+            auto host = owned(new Vst::HostApplication());
+            Instance instance = create(*module.factory, host, bundle);
+            if (instance.controller)
+                runEditor(instance, parent);
+            destroy(instance);
+        }
+        closeDisplay(display);
+        dlclose(x11);
+        unload(module);
+        std::printf("the editor, closed and unloaded: %s\n", failures == 0 ? "ok" : "FAILED");
+        return failures == 0 ? 0 : 1;
+    }
 } // namespace
 
 int main(int argc, char** argv)
 {
     if (argc < 2)
     {
-        std::fprintf(stderr, "usage: soundor_vst3_instances <bundle.vst3>...\n");
+        std::fprintf(stderr, "usage: soundor_vst3_instances <bundle.vst3>... | --editor <bundle.vst3>\n");
         return 2;
     }
+    if (argc == 3 && std::string(argv[1]) == "--editor")
+        return editorMain(argv[2]);
     auto host = owned(new Vst::HostApplication());
     std::vector<Module> modules;
     std::vector<Instance> instances;
@@ -230,17 +403,8 @@ int main(int argc, char** argv)
         destroy(instances[i]);
     for (auto& instance : instances)
         destroy(instance);
-    for (auto& module : modules)
-    {
-        if (module.factory != nullptr)
-            module.factory->release();
-        if (module.handle != nullptr)
-        {
-            if (auto* exit = reinterpret_cast<bool (*)()>(dlsym(module.handle, "ModuleExit")))
-                exit();
-            dlclose(module.handle);
-        }
-    }
+    for (const auto& module : modules)
+        unload(module);
     std::printf("%zu instances of %zu modules: %s\n", instances.size(), modules.size(),
                 failures == 0 ? "ok" : "FAILED");
     return failures == 0 ? 0 : 1;

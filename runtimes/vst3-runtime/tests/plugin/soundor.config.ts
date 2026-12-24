@@ -106,7 +106,11 @@ export default defineSoundorConfig({
     },
   ],
   native: {
-    methods: { twice: { args: { value: 'int32' }, returns: 'int32' } },
+    methods: {
+      twice: { args: { value: 'int32' }, returns: 'int32' },
+      // Never settles: a call still pending as the editor closes.
+      waitForever: { async: true },
+    },
     events: { doubled: { value: 'int32' } },
     streams: { level: { type: 'float32' } },
   },

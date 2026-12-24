@@ -2,7 +2,7 @@
 // its state and the Rust controller's method, shown as text. Bypass is also a
 // button, which the Driver's and vitest-e2e's real-plugin suites press.
 import { getHostState, subscribeHostState } from 'soundor:host';
-import { events, twice } from 'soundor:native';
+import { events, twice, waitForever } from 'soundor:native';
 import { parameters } from 'soundor:parameters';
 import { presets } from 'soundor:presets';
 import { state } from 'soundor:state';
@@ -48,6 +48,9 @@ state.label.subscribe((value) => {
 });
 events.doubled.subscribe(({ value }) => state.label.set(`Doubled ${value}`));
 native.text = `Twice ${twice(21)}`;
+// Starts the controller's worker thread, in every editor the tests and
+// pluginval open; closing the editor rejects it.
+waitForever().catch(() => {});
 
 // Let the real host test read what the editor sees through the plugin state.
 const saveHostSnapshot = (snapshot: ReturnType<typeof getHostState>) =>

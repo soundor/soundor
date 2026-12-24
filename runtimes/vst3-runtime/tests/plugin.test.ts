@@ -539,6 +539,21 @@ describe('the VST3 test plugin', () => {
     },
   );
 
+  it.runIf(runInstances && display)(
+    'lets the host exit after an editor called an async method',
+    () => {
+      const result = spawnSync(instances, ['--editor', plugin], {
+        encoding: 'utf8',
+        timeout: 120_000,
+      });
+      const output = `${result.stdout}${result.stderr}`;
+      expect(result.stdout, output).toContain('closed and unloaded: ok');
+      // A crash as the process exits, after main() returned.
+      expect(result.signal, output).toBeNull();
+      expect(result.status, output).toBe(0);
+    },
+  );
+
   it.runIf(display)(
     'reports the host and offline processing to the editor',
     async () => {

@@ -36,7 +36,9 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::platform
 
         // As with the engine's X11 input, load the system library only when
         // there is a desktop. XCB isolates this connection from the host's
-        // Xlib event queues and error handlers.
+        // Xlib event queues and error handlers. Never closed: a dlclose() as
+        // the process exits can unmap the plugin that calls it
+        // (input/linux/Xlib.h).
 #define SOUNDOR_XCB_FUNCTIONS(F)                                                                                       \
     F(connect)                                                                                                         \
     F(disconnect)                                                                                                      \
@@ -68,6 +70,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::platform
         {
             Xcb()
             {
+                void* const library = dlopen("libxcb.so.1", RTLD_NOW | RTLD_LOCAL);
                 if (library == nullptr)
                     return;
                 available = true;
@@ -78,12 +81,6 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::platform
 #undef SOUNDOR_XCB_LOAD
             }
 
-            ~Xcb()
-            {
-                if (library != nullptr)
-                    dlclose(library);
-            }
-
             Xcb(const Xcb&) = delete;
             Xcb& operator=(const Xcb&) = delete;
 
@@ -92,9 +89,6 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::platform
             SOUNDOR_XCB_FUNCTIONS(SOUNDOR_XCB_DECLARE)
 #undef SOUNDOR_XCB_DECLARE
             bool available = false;
-
-        private:
-            void* library = dlopen("libxcb.so.1", RTLD_NOW | RTLD_LOCAL);
         };
 #undef SOUNDOR_XCB_FUNCTIONS
 
