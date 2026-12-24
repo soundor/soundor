@@ -16,7 +16,7 @@ export function node(
     ...extra,
   };
 }
-export const originalNodes = [
+export const originalNodes: DebugNode[] = [
   node('1', null, ['2']),
   node('2', '1', ['3']),
   node('3', '2', [], {
