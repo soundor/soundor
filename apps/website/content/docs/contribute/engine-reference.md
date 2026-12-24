@@ -1951,9 +1951,12 @@ posts.
 The state fields declared with `audio: true`, of any lifetime, reach the processor
 as one binary snapshot of `stateSize` bytes, laid out as a C struct
 (`describeAudioState()` in `@soundor/core`: the fields in name order, each
-array a `uint32` length then `maxLength` elements), which the SDK reads as its
+array a `uint32` length then `maxLength` elements, an enum its value's index
+in the config's list, a `uint32`), which the SDK reads as its
 generated `#[repr(C)] StateSnapshot` (compile-time asserts check every
-offset). The SDK checks the size and alignment, and null is the config's
+offset). The SDK checks the size, the alignment and that every enum's index is
+in its list (read as raw memory: as a Rust enum, any other would be undefined
+behavior; the snapshot is refused with `InvalidArgument`), and null is the config's
 defaults. `AudioState` is the streams' triple buffer the other way round:
 publishing (`publish()`, `publishWith()`, any thread but the audio thread, a
 mutex between publishers) writes a whole snapshot into the slot only it

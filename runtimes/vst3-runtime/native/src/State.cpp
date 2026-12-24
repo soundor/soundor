@@ -531,10 +531,19 @@ namespace soundor::vst3
         if (out.size() < snapshotSize)
             throw std::invalid_argument("audio state snapshot too small");
         std::fill(out.begin(), out.end(), std::byte {});
-        const auto element = [&](const std::string& type, const json::Value& value, std::byte* at)
+        const auto element = [&](const AudioField& field, const json::Value& value, std::byte* at)
         {
+            const auto& type = field.element;
             const auto put = [&](auto number) { std::memcpy(at, &number, sizeof number); };
-            if (type == "boolean")
+            if (! field.values.empty())
+            {
+                // The processor would read any other index as no value of its enum.
+                const auto found = std::find(field.values.begin(), field.values.end(), value.asString());
+                if (found == field.values.end())
+                    invalid("state." + field.name, "\"" + value.asString() + "\" is not a value of its enum");
+                put(static_cast<std::uint32_t>(found - field.values.begin()));
+            }
+            else if (type == "boolean")
                 put(static_cast<std::uint8_t>(value.asBoolean() ? 1 : 0));
             else if (type == "int8")
                 put(static_cast<std::int8_t>(*value.asInt64()));
@@ -575,7 +584,7 @@ namespace soundor::vst3
             const auto value = json::parse(found->second);
             if (! field.array)
             {
-                element(field.element, value, out.data() + field.offset);
+                element(field, value, out.data() + field.offset);
                 continue;
             }
             const auto& items = value.asArray();
@@ -583,7 +592,7 @@ namespace soundor::vst3
             std::memcpy(out.data() + field.offset, &length, sizeof length);
             const auto step = size(field.element);
             for (std::uint32_t i = 0; i < length; ++i)
-                element(field.element, items[i], out.data() + field.dataOffset + i * step);
+                element(field, items[i], out.data() + field.dataOffset + i * step);
         }
     }
 

@@ -5,6 +5,8 @@
 use soundor::ffi::{SoundorBlock, SoundorPrepare};
 use soundor::prelude::*;
 use soundor::testing::{CountingAllocator, NativeProcessor, Status, TestProcessor};
+use soundor::types::Quality;
+use soundor::wasm::WasmHandle;
 
 #[global_allocator]
 static ALLOCATOR: CountingAllocator = CountingAllocator;
@@ -19,6 +21,8 @@ struct Recorder {
     enabled: bool,
     seed: u64,
     weights: Vec<f32>,
+    quality: Quality,
+    stages: [Option<Quality>; 4],
     // Preallocated in `prepare`, so that `process` never allocates.
     last_pattern: [i32; 8],
     last_length: usize,
@@ -38,6 +42,14 @@ impl Processor for Recorder {
         self.depth = state.depth;
         self.enabled = state.enabled;
         self.seed = state.seed;
+        self.quality = match state.quality {
+            Quality::Draft => Quality::Draft,
+            Quality::High => Quality::High,
+            Quality::Best => Quality::Best,
+        };
+        for (index, stage) in self.stages.iter_mut().enumerate() {
+            *stage = state.stages.get(index).copied();
+        }
         if self.modes.len() < self.modes.capacity() {
             self.modes.push(state.processing_mode);
         }
@@ -69,6 +81,8 @@ fn has_the_audio_fields_only_with_the_configs_defaults() {
     assert_eq!(state.seed, 7);
     assert_eq!(&*state.pattern, &[60, 64, 67]);
     assert!(state.weights.is_empty());
+    assert_eq!(state.quality, Quality::High);
+    assert_eq!(&*state.stages, &[Quality::Draft, Quality::Best]);
     assert_eq!(soundor::STATE_SIZE, std::mem::size_of::<StateSnapshot>());
     assert_eq!(StateArray::<i32, 8>::CAPACITY, 8);
 }
@@ -106,6 +120,99 @@ fn arrays_hold_any_length_up_to_their_capacity() {
     processor.state_mut().pattern.clear();
     processor.process_silence(32);
     assert!(processor.processor().pattern().is_empty());
+}
+
+#[test]
+fn an_enum_reads_as_the_type_the_controller_has() {
+    let mut processor = TestProcessor::<Recorder>::new().build();
+    processor.state_mut().quality = Quality::Best;
+    assert!(
+        processor
+            .state_mut()
+            .stages
+            .set(&[Quality::Best, Quality::High])
+    );
+    processor.process_silence(32);
+    assert_eq!(processor.processor().quality, Quality::Best);
+    assert_eq!(
+        processor.processor().stages,
+        [Some(Quality::Best), Some(Quality::High), None, None]
+    );
+}
+
+/// Where the snapshot at `state` holds `quality`, and the first index of
+/// `stages` (after its length).
+fn enum_slots(state: *mut u8) -> (*mut u32, *mut u32) {
+    // SAFETY: offsets within the snapshot, whose alignment is theirs or more.
+    unsafe {
+        (
+            state
+                .add(std::mem::offset_of!(StateSnapshot, quality))
+                .cast(),
+            state
+                .add(std::mem::offset_of!(StateSnapshot, stages) + 4)
+                .cast(),
+        )
+    }
+}
+
+#[test]
+fn an_index_out_of_an_enums_list_is_refused_before_it_is_read() {
+    // The C ABI, with a snapshot as a runtime writes it: bytes.
+    let mut processor = native();
+    assert_eq!(processor.prepare(48_000.0, 16, &[], &[1]), 0);
+    let mut state = StateSnapshotBytes([0; soundor::STATE_SIZE / 8 + 1]);
+    let base = state.0.as_mut_ptr().cast::<u8>();
+    let (quality, stage) = enum_slots(base);
+    let mut output = [0.0f32; 4];
+    let outputs = [output.as_mut_ptr()];
+    let block = SoundorBlock {
+        size: std::mem::size_of::<SoundorBlock>() as u32,
+        abi_version: soundor::ABI_VERSION,
+        frames: 4,
+        input_count: 0,
+        inputs: std::ptr::null(),
+        output_count: 1,
+        outputs: outputs.as_ptr(),
+        parameter_count: 0,
+        parameters: std::ptr::null(),
+        published_count: 0,
+        published: std::ptr::null_mut(),
+        transport: std::ptr::null(),
+        streams: std::ptr::null(),
+        state_size: soundor::STATE_SIZE as u32,
+        state: base.cast(),
+    };
+    let refused = Status::InvalidArgument as i32;
+    // SAFETY: valid pointers; the snapshot's enums are what is checked.
+    unsafe {
+        quality.write(2);
+        assert_eq!(processor.process_block(&block), 0);
+        quality.write(3);
+        assert_eq!(processor.process_block(&block), refused);
+        quality.write(0);
+        // Past the array's length, nothing is read.
+        stage.write(9);
+        assert_eq!(processor.process_block(&block), 0);
+        stage.sub(1).write(1);
+        assert_eq!(processor.process_block(&block), refused);
+        stage.write(1);
+        assert_eq!(processor.process_block(&block), 0);
+    }
+
+    // The browser's glue, where JavaScript writes the snapshot.
+    let mut wasm = WasmHandle::<Recorder>::new();
+    assert_eq!(wasm.prepare(48_000.0, 16), Status::Ok);
+    let (quality, _) = enum_slots(wasm.state());
+    // SAFETY: the handle's own snapshot, between calls.
+    unsafe { quality.write(2) };
+    assert_eq!(wasm.process(16), Status::Ok);
+    assert_eq!(wasm.processor().quality, Quality::Best);
+    let (quality, _) = enum_slots(wasm.state());
+    // SAFETY: as above.
+    unsafe { quality.write(3) };
+    assert_eq!(wasm.process(16), Status::InvalidArgument);
+    assert_eq!(wasm.prepare(48_000.0, 16), Status::InvalidArgument);
 }
 
 #[test]

@@ -38,6 +38,44 @@ pub(crate) enum StateLifetime {
     Editor,
 }
 
+/// Whether the enum at `offset`, a `u32` index, holds one of its `count`
+/// values.
+///
+/// # Safety
+///
+/// `snapshot + offset` is valid for reads of a `u32`, and aligned for it.
+// A config may have no enum the processor reads.
+#[allow(dead_code)]
+pub(crate) unsafe fn enum_value(snapshot: *const u8, offset: usize, count: usize) -> bool {
+    // SAFETY: as the caller promises.
+    let index = unsafe { snapshot.add(offset).cast::<u32>().read() };
+    (index as usize) < count
+}
+
+/// [`enum_value`] for each element of the [`StateArray`] at `offset` (its
+/// length, a `u32`, then up to `capacity` indices).
+///
+/// # Safety
+///
+/// The whole array is valid for reads, and aligned as a `u32` is.
+#[allow(dead_code)]
+pub(crate) unsafe fn enum_array(
+    snapshot: *const u8,
+    offset: usize,
+    capacity: usize,
+    count: usize,
+) -> bool {
+    // SAFETY: as the caller promises.
+    let indices = unsafe {
+        let array = snapshot.add(offset).cast::<u32>();
+        std::slice::from_raw_parts(array.add(1), (array.read() as usize).min(capacity))
+    };
+    // Without an early exit, which would keep it from being vectorized.
+    indices
+        .iter()
+        .fold(true, |valid, &index| valid & ((index as usize) < count))
+}
+
 /// An array field, of up to `N` elements: its storage holds `N`, of which
 /// the first [`len`](<[T]>::len) are the value. It reads as a slice.
 #[repr(C)]

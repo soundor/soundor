@@ -57,8 +57,8 @@ export type StateDeclaration = StatePolicy & {
   readonly default: unknown;
   /**
    * Whether the Rust audio processor reads this field (`ctx.state`). A field
-   * the processor reads is a number, a boolean, or an array of them with a
-   * `maxLength`. Defaults to `false`.
+   * the processor reads is a number, a boolean, an enum, or an array of them
+   * with a `maxLength`. Defaults to `false`.
    */
   readonly audio?: boolean;
   /**
@@ -312,7 +312,7 @@ export function describeState(
       throw new TypeError(
         `state.${f.name}.maxLength: only an array has a maxLength`,
       );
-    if (f.audio === true) checkAudioField(f);
+    if (f.audio === true) checkAudioField(schema, f);
   }
   const resolved: StateSchema = {
     ...schema,
@@ -330,7 +330,10 @@ export function describeState(
   return resolved;
 }
 
-/** The numbers and booleans a field the audio processor reads may hold. */
+/**
+ * The numbers and booleans a field the audio processor reads may hold. An
+ * enum is held as its value's index, a `uint32`.
+ */
 export const AUDIO_STATE_ELEMENTS = [
   'boolean',
   'int8',
@@ -346,18 +349,43 @@ export const AUDIO_STATE_ELEMENTS = [
 ] as const;
 export type AudioStateElement = (typeof AUDIO_STATE_ELEMENTS)[number];
 
-function audioElement(type: NativeType): AudioStateElement | undefined {
+/** An enum the audio processor reads: its snapshot holds a value's index. */
+export interface AudioStateEnum {
+  /** Its name in `types`. */
+  readonly name: string;
+  /** Its values, in the config's order. */
+  readonly values: readonly string[];
+}
+
+interface AudioElement {
+  readonly element: AudioStateElement;
+  readonly enum?: AudioStateEnum;
+}
+
+function audioElement(
+  schema: StateSchema,
+  type: NativeType,
+): AudioElement | undefined {
+  if (type.kind === 'declared') {
+    const declared = schema.types.find((t) => t.name === type.name);
+    return declared?.kind === 'enum'
+      ? {
+          element: 'uint32',
+          enum: { name: declared.name, values: declared.values },
+        }
+      : undefined;
+  }
   return type.kind === 'primitive' &&
     (AUDIO_STATE_ELEMENTS as readonly string[]).includes(type.name)
-    ? (type.name as AudioStateElement)
+    ? { element: type.name as AudioStateElement }
     : undefined;
 }
 
-function checkAudioField(field: StateField): void {
+function checkAudioField(schema: StateSchema, field: StateField): void {
   const path = `state.${field.name}`;
-  const supported = `the audio processor reads a number or boolean (${AUDIO_STATE_ELEMENTS.join(', ')}), or an array of them with a maxLength`;
+  const supported = `the audio processor reads a number or boolean (${AUDIO_STATE_ELEMENTS.join(', ')}), an enum, or an array of them with a maxLength`;
   if (field.type.kind === 'array') {
-    if (audioElement(field.type.element) === undefined)
+    if (audioElement(schema, field.type.element) === undefined)
       throw new TypeError(
         `${path}: '${typeName(field.type)}' cannot be audio state; ${supported}`,
       );
@@ -367,7 +395,7 @@ function checkAudioField(field: StateField): void {
       );
     return;
   }
-  if (audioElement(field.type) === undefined)
+  if (audioElement(schema, field.type) === undefined)
     throw new TypeError(
       `${path}: '${typeName(field.type)}' cannot be audio state; ${supported}`,
     );
@@ -394,6 +422,8 @@ export type AudioStateField =
       readonly name: string;
       readonly kind: 'value';
       readonly element: AudioStateElement;
+      /** Set for an enum, whose element is its value's index. */
+      readonly enum?: AudioStateEnum;
       /** Where the value is. */
       readonly offset: number;
       readonly default: number | bigint | boolean;
@@ -402,6 +432,8 @@ export type AudioStateField =
       readonly name: string;
       readonly kind: 'array';
       readonly element: AudioStateElement;
+      /** Set for an array of an enum, whose elements are its values' indices. */
+      readonly enum?: AudioStateEnum;
       readonly maxLength: number;
       /** Where the array is: its length, a uint32, then its elements. */
       readonly offset: number;
@@ -451,7 +483,8 @@ export function describeAudioState(schema: StateSchema): AudioStateLayout {
   for (const field of schema.fields) {
     if (field.audio !== true) continue;
     if (field.type.kind === 'array') {
-      const element = audioElement(field.type.element)!;
+      const held = audioElement(schema, field.type.element)!;
+      const { element } = held;
       const size = AUDIO_STATE_ELEMENT_SIZE[element];
       const arrayAlign = Math.max(4, size);
       const maxLength = field.maxLength!;
@@ -460,30 +493,46 @@ export function describeAudioState(schema: StateSchema): AudioStateLayout {
       fields.push({
         name: field.name,
         kind: 'array',
-        element,
+        ...held,
         maxLength,
         offset,
         dataOffset,
-        default: field.default as readonly (number | bigint | boolean)[],
+        default: (field.default as readonly unknown[]).map((value) =>
+          heldValue(held.enum, value),
+        ),
       });
       offset = roundUp(dataOffset + size * maxLength, arrayAlign);
       align = Math.max(align, arrayAlign);
     } else {
-      const element = audioElement(field.type)!;
+      const held = audioElement(schema, field.type)!;
+      const { element } = held;
       const size = AUDIO_STATE_ELEMENT_SIZE[element];
       offset = roundUp(offset, size);
       fields.push({
         name: field.name,
         kind: 'value',
-        element,
+        ...held,
         offset,
-        default: field.default as number | bigint | boolean,
+        default: heldValue(held.enum, field.default),
       });
       offset += size;
       align = Math.max(align, size);
     }
   }
   return { fields, size: roundUp(offset, align), align };
+}
+
+/** A state value as the snapshot holds it: an enum's as its index. */
+function heldValue(
+  type: AudioStateEnum | undefined,
+  value: unknown,
+): number | bigint | boolean {
+  if (type === undefined) return value as number | bigint | boolean;
+  const index = type.values.indexOf(value as string);
+  // The processor would read any other index as no value of its enum.
+  if (index < 0)
+    throw new TypeError(`${String(value)} is not a value of ${type.name}`);
+  return index;
 }
 
 /**
@@ -499,7 +548,12 @@ export function writeAudioState(
   for (const field of layout.fields) {
     const value = values[field.name];
     if (field.kind === 'value') {
-      writeElement(bytes, field.offset, field.element, value);
+      writeElement(
+        bytes,
+        field.offset,
+        field.element,
+        heldValue(field.enum, value),
+      );
       continue;
     }
     const items = value as readonly unknown[];
@@ -511,7 +565,7 @@ export function writeAudioState(
         bytes,
         field.dataOffset + index * size,
         field.element,
-        items[index],
+        heldValue(field.enum, items[index]),
       );
   }
 }

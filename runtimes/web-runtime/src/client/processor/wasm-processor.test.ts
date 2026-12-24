@@ -211,7 +211,27 @@ describe('the Rust processor in WebAssembly', () => {
     expect(history()).toEqual([4, 5]);
     expect(history()).toEqual([4, 5]);
     // Instances keep their own.
-    expect(processor(0.5, [1, 0], [1]).state).toEqual(new Uint8Array(80));
+    expect(processor(0.5, [1, 0], [1]).state).toEqual(new Uint8Array(104));
+  });
+
+  it("refuses an index that is no value of the state's enum, silently", () => {
+    const gain = processor(0.5, [1, 0], [1]);
+    const input = new Float32Array(4).fill(1);
+    const output = new Float32Array(4);
+    // `quality`, an enum of three values.
+    const state = (index: number) => {
+      const bytes = fixtureState(1, 0);
+      new DataView(bytes.buffer).setUint32(52, index, true);
+      return bytes;
+    };
+    gain.setState(state(3));
+    expect(gain.process([input], [output], 4)).toBe(
+      WASM_STATUS.invalidArgument,
+    );
+    expect(output).toEqual(new Float32Array(4));
+    gain.setState(state(2));
+    expect(gain.process([input], [output], 4)).toBe(WASM_STATUS.ok);
+    expect(output).toEqual(new Float32Array(4).fill(0.5));
   });
 
   it('resets, and keeps instances independent', () => {

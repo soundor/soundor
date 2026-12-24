@@ -167,6 +167,14 @@ impl<P: Processor> WasmHandle<P> {
         std::ptr::from_mut::<StateSnapshot>(&mut self.state).cast()
     }
 
+    /// Whether the state JavaScript wrote is a [`StateSnapshot`]: every enum
+    /// in it holds one of its values.
+    fn state_valid(&self) -> bool {
+        // SAFETY: the snapshot's own storage, which JavaScript does not write
+        // during a call.
+        unsafe { StateSnapshot::enums_valid((&raw const *self.state).cast()) }
+    }
+
     /// The transport (see [`TRANSPORT_SLOTS`]).
     pub fn transport(&mut self) -> &mut [f64] {
         &mut self.transport
@@ -233,6 +241,7 @@ impl<P: Processor> WasmHandle<P> {
             || output_buses > MAX_BUSES
             || max_frames == 0
             || max_frames > MAX_FRAMES
+            || !self.state_valid()
         {
             return Status::InvalidArgument;
         }
@@ -304,7 +313,7 @@ impl<P: Processor> WasmHandle<P> {
     /// Processes the first `frames` samples of every channel.
     pub fn process(&mut self, frames: u32) -> Status {
         let frames = frames as usize;
-        if frames > self.max_frames && self.max_frames > 0 {
+        if (frames > self.max_frames && self.max_frames > 0) || !self.state_valid() {
             return Status::InvalidArgument;
         }
         let known = |value: f64| value.is_finite().then_some(value);

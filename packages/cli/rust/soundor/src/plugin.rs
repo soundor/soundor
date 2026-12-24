@@ -174,8 +174,12 @@ pub struct StateSnapshot {
     pub pattern: StateArray<i32, 8>,
     /// `processingMode` (int32).
     pub processing_mode: i32,
+    /// `quality` (Quality).
+    pub quality: types::Quality,
     /// `seed` (uint64).
     pub seed: u64,
+    /// `stages`: up to 4 Quality values.
+    pub stages: StateArray<types::Quality, 4>,
     /// `weights`: up to 3 float32s.
     pub weights: StateArray<f32, 3>,
 }
@@ -183,30 +187,49 @@ pub struct StateSnapshot {
 impl StateSnapshot {
     /// The config's defaults, allocated where they are (an array may be large).
     pub(crate) fn boxed_defaults() -> Box<Self> {
-        // SAFETY: every field is a number, a bool or a StateArray, which zero
-        // bytes are a valid value of.
+        // SAFETY: every field is a number, a bool, an enum (0 is its first
+        // value) or a StateArray of them, which zero bytes are a valid value of.
         #[allow(unused_mut)]
         let mut state = unsafe { Box::<Self>::new_zeroed().assume_init() };
         state.depth = 0.25;
         state.enabled = true;
         state.pattern.set(&[60, 64, 67]);
         state.processing_mode = 1;
+        state.quality = types::Quality::High;
         state.seed = 7;
+        state.stages.set(&[types::Quality::Draft, types::Quality::Best]);
         state.weights.clear();
         state
+    }
+
+    /// Whether every enum in the snapshot at `snapshot` holds one of its
+    /// values: checked in memory, before it is read as this type.
+    ///
+    /// # Safety
+    ///
+    /// `snapshot` is valid for reads of `STATE_SIZE` bytes, and aligned
+    /// as this type is.
+    pub(crate) unsafe fn enums_valid(snapshot: *const u8) -> bool {
+        // SAFETY: as the caller promises; the offsets are this layout's.
+        unsafe {
+            crate::state::enum_value(snapshot, 52, types::Quality::ALL.len())
+                && crate::state::enum_array(snapshot, 64, 4, types::Quality::ALL.len())
+        }
     }
 }
 
 /// The snapshot's size, which the runtimes write.
-pub const STATE_SIZE: usize = 80;
+pub const STATE_SIZE: usize = 104;
 const _: () = assert!(std::mem::size_of::<StateSnapshot>() == STATE_SIZE);
 const _: () = assert!(std::mem::align_of::<StateSnapshot>() == 8);
 const _: () = assert!(std::mem::offset_of!(StateSnapshot, depth) == 0);
 const _: () = assert!(std::mem::offset_of!(StateSnapshot, enabled) == 8);
 const _: () = assert!(std::mem::offset_of!(StateSnapshot, pattern) == 12);
 const _: () = assert!(std::mem::offset_of!(StateSnapshot, processing_mode) == 48);
+const _: () = assert!(std::mem::offset_of!(StateSnapshot, quality) == 52);
 const _: () = assert!(std::mem::offset_of!(StateSnapshot, seed) == 56);
-const _: () = assert!(std::mem::offset_of!(StateSnapshot, weights) == 64);
+const _: () = assert!(std::mem::offset_of!(StateSnapshot, stages) == 64);
+const _: () = assert!(std::mem::offset_of!(StateSnapshot, weights) == 84);
 
 /// The browser instance contract beyond native method dispatch:
 /// resource slots, parameter identities, metadata, presets and state defaults.
@@ -274,58 +297,80 @@ pub(crate) const WEB_INSTANCE_DESCRIPTOR: &[u8] = &[
     109, 101, 34, 58, 34, 105, 110, 116, 51, 50, 34, 125, 44, 34, 100, 101,
     102, 97, 117, 108, 116, 34, 58, 49, 44, 34, 97, 117, 100, 105, 111, 34,
     58, 116, 114, 117, 101, 125, 44, 123, 34, 110, 97, 109, 101, 34, 58, 34,
-    115, 99, 114, 97, 116, 99, 104, 34, 44, 34, 116, 121, 112, 101, 34, 58,
-    123, 34, 107, 105, 110, 100, 34, 58, 34, 112, 114, 105, 109, 105, 116, 105,
-    118, 101, 34, 44, 34, 110, 97, 109, 101, 34, 58, 34, 105, 110, 116, 51,
-    50, 34, 125, 44, 34, 100, 101, 102, 97, 117, 108, 116, 34, 58, 49, 44,
-    34, 108, 105, 102, 101, 116, 105, 109, 101, 34, 58, 34, 105, 110, 115, 116,
-    97, 110, 99, 101, 34, 125, 44, 123, 34, 110, 97, 109, 101, 34, 58, 34,
-    115, 101, 101, 100, 34, 44, 34, 116, 121, 112, 101, 34, 58, 123, 34, 107,
-    105, 110, 100, 34, 58, 34, 112, 114, 105, 109, 105, 116, 105, 118, 101, 34,
-    44, 34, 110, 97, 109, 101, 34, 58, 34, 117, 105, 110, 116, 54, 52, 34,
-    125, 44, 34, 100, 101, 102, 97, 117, 108, 116, 34, 58, 34, 55, 34, 44,
-    34, 97, 117, 100, 105, 111, 34, 58, 116, 114, 117, 101, 125, 44, 123, 34,
-    110, 97, 109, 101, 34, 58, 34, 115, 101, 108, 101, 99, 116, 101, 100, 80,
-    114, 101, 115, 101, 116, 34, 44, 34, 116, 121, 112, 101, 34, 58, 123, 34,
-    107, 105, 110, 100, 34, 58, 34, 110, 117, 108, 108, 97, 98, 108, 101, 34,
-    44, 34, 105, 110, 110, 101, 114, 34, 58, 123, 34, 107, 105, 110, 100, 34,
-    58, 34, 112, 114, 105, 109, 105, 116, 105, 118, 101, 34, 44, 34, 110, 97,
-    109, 101, 34, 58, 34, 115, 116, 114, 105, 110, 103, 34, 125, 125, 44, 34,
-    100, 101, 102, 97, 117, 108, 116, 34, 58, 110, 117, 108, 108, 125, 44, 123,
-    34, 110, 97, 109, 101, 34, 58, 34, 115, 101, 108, 101, 99, 116, 101, 100,
-    84, 97, 98, 34, 44, 34, 116, 121, 112, 101, 34, 58, 123, 34, 107, 105,
-    110, 100, 34, 58, 34, 112, 114, 105, 109, 105, 116, 105, 118, 101, 34, 44,
-    34, 110, 97, 109, 101, 34, 58, 34, 105, 110, 116, 51, 50, 34, 125, 44,
-    34, 100, 101, 102, 97, 117, 108, 116, 34, 58, 48, 125, 44, 123, 34, 110,
-    97, 109, 101, 34, 58, 34, 115, 111, 108, 111, 66, 97, 110, 100, 34, 44,
-    34, 116, 121, 112, 101, 34, 58, 123, 34, 107, 105, 110, 100, 34, 58, 34,
-    110, 117, 108, 108, 97, 98, 108, 101, 34, 44, 34, 105, 110, 110, 101, 114,
+    113, 117, 97, 108, 105, 116, 121, 34, 44, 34, 116, 121, 112, 101, 34, 58,
+    123, 34, 107, 105, 110, 100, 34, 58, 34, 100, 101, 99, 108, 97, 114, 101,
+    100, 34, 44, 34, 110, 97, 109, 101, 34, 58, 34, 81, 117, 97, 108, 105,
+    116, 121, 34, 44, 34, 100, 101, 99, 108, 97, 114, 97, 116, 105, 111, 110,
+    34, 58, 34, 101, 110, 117, 109, 34, 125, 44, 34, 100, 101, 102, 97, 117,
+    108, 116, 34, 58, 34, 104, 105, 103, 104, 34, 44, 34, 97, 117, 100, 105,
+    111, 34, 58, 116, 114, 117, 101, 125, 44, 123, 34, 110, 97, 109, 101, 34,
+    58, 34, 115, 99, 114, 97, 116, 99, 104, 34, 44, 34, 116, 121, 112, 101,
     34, 58, 123, 34, 107, 105, 110, 100, 34, 58, 34, 112, 114, 105, 109, 105,
     116, 105, 118, 101, 34, 44, 34, 110, 97, 109, 101, 34, 58, 34, 105, 110,
-    116, 51, 50, 34, 125, 125, 44, 34, 100, 101, 102, 97, 117, 108, 116, 34,
-    58, 110, 117, 108, 108, 44, 34, 112, 114, 101, 115, 101, 116, 34, 58, 34,
-    114, 101, 115, 101, 116, 34, 44, 34, 108, 105, 102, 101, 116, 105, 109, 101,
-    34, 58, 34, 101, 100, 105, 116, 111, 114, 34, 125, 44, 123, 34, 110, 97,
-    109, 101, 34, 58, 34, 116, 97, 103, 115, 34, 44, 34, 116, 121, 112, 101,
-    34, 58, 123, 34, 107, 105, 110, 100, 34, 58, 34, 97, 114, 114, 97, 121,
-    34, 44, 34, 101, 108, 101, 109, 101, 110, 116, 34, 58, 123, 34, 107, 105,
-    110, 100, 34, 58, 34, 112, 114, 105, 109, 105, 116, 105, 118, 101, 34, 44,
-    34, 110, 97, 109, 101, 34, 58, 34, 115, 116, 114, 105, 110, 103, 34, 125,
-    125, 44, 34, 100, 101, 102, 97, 117, 108, 116, 34, 58, 91, 93, 44, 34,
-    109, 97, 120, 76, 101, 110, 103, 116, 104, 34, 58, 52, 125, 44, 123, 34,
-    110, 97, 109, 101, 34, 58, 34, 119, 101, 105, 103, 104, 116, 115, 34, 44,
-    34, 116, 121, 112, 101, 34, 58, 123, 34, 107, 105, 110, 100, 34, 58, 34,
-    97, 114, 114, 97, 121, 34, 44, 34, 101, 108, 101, 109, 101, 110, 116, 34,
-    58, 123, 34, 107, 105, 110, 100, 34, 58, 34, 112, 114, 105, 109, 105, 116,
-    105, 118, 101, 34, 44, 34, 110, 97, 109, 101, 34, 58, 34, 102, 108, 111,
-    97, 116, 51, 50, 34, 125, 125, 44, 34, 100, 101, 102, 97, 117, 108, 116,
-    34, 58, 91, 93, 44, 34, 97, 117, 100, 105, 111, 34, 58, 116, 114, 117,
-    101, 44, 34, 109, 97, 120, 76, 101, 110, 103, 116, 104, 34, 58, 51, 125,
-    93, 44, 34, 116, 121, 112, 101, 115, 34, 58, 91, 123, 34, 107, 105, 110,
-    100, 34, 58, 34, 101, 110, 117, 109, 34, 44, 34, 110, 97, 109, 101, 34,
-    58, 34, 67, 117, 114, 118, 101, 34, 44, 34, 118, 97, 108, 117, 101, 115,
-    34, 58, 91, 34, 108, 105, 110, 101, 97, 114, 34, 44, 34, 101, 97, 115,
-    101, 45, 105, 110, 34, 93, 125, 93, 125, 93,
+    116, 51, 50, 34, 125, 44, 34, 100, 101, 102, 97, 117, 108, 116, 34, 58,
+    49, 44, 34, 108, 105, 102, 101, 116, 105, 109, 101, 34, 58, 34, 105, 110,
+    115, 116, 97, 110, 99, 101, 34, 125, 44, 123, 34, 110, 97, 109, 101, 34,
+    58, 34, 115, 101, 101, 100, 34, 44, 34, 116, 121, 112, 101, 34, 58, 123,
+    34, 107, 105, 110, 100, 34, 58, 34, 112, 114, 105, 109, 105, 116, 105, 118,
+    101, 34, 44, 34, 110, 97, 109, 101, 34, 58, 34, 117, 105, 110, 116, 54,
+    52, 34, 125, 44, 34, 100, 101, 102, 97, 117, 108, 116, 34, 58, 34, 55,
+    34, 44, 34, 97, 117, 100, 105, 111, 34, 58, 116, 114, 117, 101, 125, 44,
+    123, 34, 110, 97, 109, 101, 34, 58, 34, 115, 101, 108, 101, 99, 116, 101,
+    100, 80, 114, 101, 115, 101, 116, 34, 44, 34, 116, 121, 112, 101, 34, 58,
+    123, 34, 107, 105, 110, 100, 34, 58, 34, 110, 117, 108, 108, 97, 98, 108,
+    101, 34, 44, 34, 105, 110, 110, 101, 114, 34, 58, 123, 34, 107, 105, 110,
+    100, 34, 58, 34, 112, 114, 105, 109, 105, 116, 105, 118, 101, 34, 44, 34,
+    110, 97, 109, 101, 34, 58, 34, 115, 116, 114, 105, 110, 103, 34, 125, 125,
+    44, 34, 100, 101, 102, 97, 117, 108, 116, 34, 58, 110, 117, 108, 108, 125,
+    44, 123, 34, 110, 97, 109, 101, 34, 58, 34, 115, 101, 108, 101, 99, 116,
+    101, 100, 84, 97, 98, 34, 44, 34, 116, 121, 112, 101, 34, 58, 123, 34,
+    107, 105, 110, 100, 34, 58, 34, 112, 114, 105, 109, 105, 116, 105, 118, 101,
+    34, 44, 34, 110, 97, 109, 101, 34, 58, 34, 105, 110, 116, 51, 50, 34,
+    125, 44, 34, 100, 101, 102, 97, 117, 108, 116, 34, 58, 48, 125, 44, 123,
+    34, 110, 97, 109, 101, 34, 58, 34, 115, 111, 108, 111, 66, 97, 110, 100,
+    34, 44, 34, 116, 121, 112, 101, 34, 58, 123, 34, 107, 105, 110, 100, 34,
+    58, 34, 110, 117, 108, 108, 97, 98, 108, 101, 34, 44, 34, 105, 110, 110,
+    101, 114, 34, 58, 123, 34, 107, 105, 110, 100, 34, 58, 34, 112, 114, 105,
+    109, 105, 116, 105, 118, 101, 34, 44, 34, 110, 97, 109, 101, 34, 58, 34,
+    105, 110, 116, 51, 50, 34, 125, 125, 44, 34, 100, 101, 102, 97, 117, 108,
+    116, 34, 58, 110, 117, 108, 108, 44, 34, 112, 114, 101, 115, 101, 116, 34,
+    58, 34, 114, 101, 115, 101, 116, 34, 44, 34, 108, 105, 102, 101, 116, 105,
+    109, 101, 34, 58, 34, 101, 100, 105, 116, 111, 114, 34, 125, 44, 123, 34,
+    110, 97, 109, 101, 34, 58, 34, 115, 116, 97, 103, 101, 115, 34, 44, 34,
+    116, 121, 112, 101, 34, 58, 123, 34, 107, 105, 110, 100, 34, 58, 34, 97,
+    114, 114, 97, 121, 34, 44, 34, 101, 108, 101, 109, 101, 110, 116, 34, 58,
+    123, 34, 107, 105, 110, 100, 34, 58, 34, 100, 101, 99, 108, 97, 114, 101,
+    100, 34, 44, 34, 110, 97, 109, 101, 34, 58, 34, 81, 117, 97, 108, 105,
+    116, 121, 34, 44, 34, 100, 101, 99, 108, 97, 114, 97, 116, 105, 111, 110,
+    34, 58, 34, 101, 110, 117, 109, 34, 125, 125, 44, 34, 100, 101, 102, 97,
+    117, 108, 116, 34, 58, 91, 34, 100, 114, 97, 102, 116, 34, 44, 34, 98,
+    101, 115, 116, 34, 93, 44, 34, 97, 117, 100, 105, 111, 34, 58, 116, 114,
+    117, 101, 44, 34, 109, 97, 120, 76, 101, 110, 103, 116, 104, 34, 58, 52,
+    125, 44, 123, 34, 110, 97, 109, 101, 34, 58, 34, 116, 97, 103, 115, 34,
+    44, 34, 116, 121, 112, 101, 34, 58, 123, 34, 107, 105, 110, 100, 34, 58,
+    34, 97, 114, 114, 97, 121, 34, 44, 34, 101, 108, 101, 109, 101, 110, 116,
+    34, 58, 123, 34, 107, 105, 110, 100, 34, 58, 34, 112, 114, 105, 109, 105,
+    116, 105, 118, 101, 34, 44, 34, 110, 97, 109, 101, 34, 58, 34, 115, 116,
+    114, 105, 110, 103, 34, 125, 125, 44, 34, 100, 101, 102, 97, 117, 108, 116,
+    34, 58, 91, 93, 44, 34, 109, 97, 120, 76, 101, 110, 103, 116, 104, 34,
+    58, 52, 125, 44, 123, 34, 110, 97, 109, 101, 34, 58, 34, 119, 101, 105,
+    103, 104, 116, 115, 34, 44, 34, 116, 121, 112, 101, 34, 58, 123, 34, 107,
+    105, 110, 100, 34, 58, 34, 97, 114, 114, 97, 121, 34, 44, 34, 101, 108,
+    101, 109, 101, 110, 116, 34, 58, 123, 34, 107, 105, 110, 100, 34, 58, 34,
+    112, 114, 105, 109, 105, 116, 105, 118, 101, 34, 44, 34, 110, 97, 109, 101,
+    34, 58, 34, 102, 108, 111, 97, 116, 51, 50, 34, 125, 125, 44, 34, 100,
+    101, 102, 97, 117, 108, 116, 34, 58, 91, 93, 44, 34, 97, 117, 100, 105,
+    111, 34, 58, 116, 114, 117, 101, 44, 34, 109, 97, 120, 76, 101, 110, 103,
+    116, 104, 34, 58, 51, 125, 93, 44, 34, 116, 121, 112, 101, 115, 34, 58,
+    91, 123, 34, 107, 105, 110, 100, 34, 58, 34, 101, 110, 117, 109, 34, 44,
+    34, 110, 97, 109, 101, 34, 58, 34, 67, 117, 114, 118, 101, 34, 44, 34,
+    118, 97, 108, 117, 101, 115, 34, 58, 91, 34, 108, 105, 110, 101, 97, 114,
+    34, 44, 34, 101, 97, 115, 101, 45, 105, 110, 34, 93, 125, 44, 123, 34,
+    107, 105, 110, 100, 34, 58, 34, 101, 110, 117, 109, 34, 44, 34, 110, 97,
+    109, 101, 34, 58, 34, 81, 117, 97, 108, 105, 116, 121, 34, 44, 34, 118,
+    97, 108, 117, 101, 115, 34, 58, 91, 34, 100, 114, 97, 102, 116, 34, 44,
+    34, 104, 105, 103, 104, 34, 44, 34, 98, 101, 115, 116, 34, 93, 125, 93,
+    125, 93,
 ];
 
 /// The config's audio resources (`native.resources`): each one's handoff
@@ -490,6 +535,7 @@ pub mod types {
 
     /// `Curve` (`native.types`): one of its values.
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+    #[repr(u32)]
     pub enum Curve {
         /// "linear".
         #[default]
@@ -538,6 +584,64 @@ pub mod types {
                 Json::String(text) => Self::from_value(text)
                     .ok_or_else(|| JsonError(format!("invalid Curve: {text}"))),
                 _ => Err(JsonError("expected a Curve".into())),
+            }
+        }
+    }
+
+    /// `Quality` (`native.types`): one of its values.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+    #[repr(u32)]
+    pub enum Quality {
+        /// "draft".
+        #[default]
+        Draft,
+        /// "high".
+        High,
+        /// "best".
+        Best,
+    }
+
+    impl Quality {
+        /// Every value, in the config's order.
+        pub const ALL: [Self; 3] = [Self::Draft, Self::High, Self::Best];
+
+        /// Its value in soundor.config, as JavaScript has it.
+        pub fn value(self) -> &'static str {
+            match self {
+                Self::Draft => "draft",
+                Self::High => "high",
+                Self::Best => "best",
+            }
+        }
+
+        /// The value named `value`.
+        pub fn from_value(value: &str) -> Option<Self> {
+            Self::ALL.into_iter().find(|candidate| candidate.value() == value)
+        }
+    }
+
+    impl Wire for Quality {
+        fn encode(&self, out: &mut Vec<u8>) {
+            (*self as u32).encode(out);
+        }
+        fn decode(input: &mut Reader<'_>) -> Result<Self, WireError> {
+            Self::ALL
+                .get(u32::decode(input)? as usize)
+                .copied()
+                .ok_or(WireError("enum index"))
+        }
+    }
+
+    impl StateValue for Quality {
+        fn write_json(&self, out: &mut String) -> Result<(), JsonError> {
+            crate::json::write_string(self.value(), out);
+            Ok(())
+        }
+        fn read_json(value: &Json) -> Result<Self, JsonError> {
+            match value {
+                Json::String(text) => Self::from_value(text)
+                    .ok_or_else(|| JsonError(format!("invalid Quality: {text}"))),
+                _ => Err(JsonError("expected a Quality".into())),
             }
         }
     }
@@ -799,6 +903,8 @@ pub struct StateAccess<'a> {
     pub pattern: StateField<'a, Vec<i32>>,
     /// `processingMode`: int32.
     pub processing_mode: StateField<'a, i32>,
+    /// `quality`: Quality.
+    pub quality: StateField<'a, types::Quality>,
     /// `scratch`: int32, instance state: never saved.
     pub scratch: StateField<'a, i32>,
     /// `seed`: uint64.
@@ -809,6 +915,8 @@ pub struct StateAccess<'a> {
     pub selected_tab: StateField<'a, i32>,
     /// `soloBand`: int32?, editor state: back to its default when the last editor closes, never saved.
     pub solo_band: StateField<'a, Option<i32>>,
+    /// `stages`: Quality[], up to 4 elements.
+    pub stages: StateField<'a, Vec<types::Quality>>,
     /// `tags`: string[], up to 4 elements.
     pub tags: StateField<'a, Vec<String>>,
     /// `weights`: float32[], up to 3 elements.
@@ -826,28 +934,30 @@ impl<'a> StateAccess<'a> {
             enabled: StateField::new(host, 3, "enabled"),
             pattern: StateField::new(host, 4, "pattern"),
             processing_mode: StateField::new(host, 5, "processingMode"),
-            scratch: StateField::new(host, 6, "scratch"),
-            seed: StateField::new(host, 7, "seed"),
-            selected_preset: StateField::new(host, 8, "selectedPreset"),
-            selected_tab: StateField::new(host, 9, "selectedTab"),
-            solo_band: StateField::new(host, 10, "soloBand"),
-            tags: StateField::new(host, 11, "tags"),
-            weights: StateField::new(host, 12, "weights"),
+            quality: StateField::new(host, 6, "quality"),
+            scratch: StateField::new(host, 7, "scratch"),
+            seed: StateField::new(host, 8, "seed"),
+            selected_preset: StateField::new(host, 9, "selectedPreset"),
+            selected_tab: StateField::new(host, 10, "selectedTab"),
+            solo_band: StateField::new(host, 11, "soloBand"),
+            stages: StateField::new(host, 12, "stages"),
+            tags: StateField::new(host, 13, "tags"),
+            weights: StateField::new(host, 14, "weights"),
             _host: PhantomData,
         }
     }
 }
 
 /// Every state field's name, in the order the runtime numbers them.
-pub(crate) const STATE_FIELDS: [&str; 13] = ["curve", "delta", "depth", "enabled", "pattern", "processingMode", "scratch", "seed", "selectedPreset", "selectedTab", "soloBand", "tags", "weights"];
+pub(crate) const STATE_FIELDS: [&str; 15] = ["curve", "delta", "depth", "enabled", "pattern", "processingMode", "quality", "scratch", "seed", "selectedPreset", "selectedTab", "soloBand", "stages", "tags", "weights"];
 /// Every state field's default, as state JSON.
-pub(crate) const STATE_DEFAULTS: [&str; 13] = ["\"linear\"", "false", "0.25", "true", "[60,64,67]", "1", "1", "\"7\"", "null", "0", "null", "[]", "[]"];
+pub(crate) const STATE_DEFAULTS: [&str; 15] = ["\"linear\"", "false", "0.25", "true", "[60,64,67]", "1", "\"high\"", "1", "\"7\"", "null", "0", "null", "[\"draft\",\"best\"]", "[]", "[]"];
 /// Every state field's `maxLength`, if it has one.
-pub(crate) const STATE_MAX_LENGTHS: [Option<usize>; 13] = [None, None, None, None, Some(8), None, None, None, None, None, None, Some(4), Some(3)];
+pub(crate) const STATE_MAX_LENGTHS: [Option<usize>; 15] = [None, None, None, None, Some(8), None, None, None, None, None, None, None, Some(4), Some(4), Some(3)];
 /// Every state field's `lifetime`.
-pub(crate) const STATE_LIFETIMES: [StateLifetime; 13] = [StateLifetime::Persistent, StateLifetime::Persistent, StateLifetime::Persistent, StateLifetime::Persistent, StateLifetime::Persistent, StateLifetime::Persistent, StateLifetime::Instance, StateLifetime::Persistent, StateLifetime::Persistent, StateLifetime::Persistent, StateLifetime::Editor, StateLifetime::Persistent, StateLifetime::Persistent];
+pub(crate) const STATE_LIFETIMES: [StateLifetime; 15] = [StateLifetime::Persistent, StateLifetime::Persistent, StateLifetime::Persistent, StateLifetime::Persistent, StateLifetime::Persistent, StateLifetime::Persistent, StateLifetime::Persistent, StateLifetime::Instance, StateLifetime::Persistent, StateLifetime::Persistent, StateLifetime::Persistent, StateLifetime::Editor, StateLifetime::Persistent, StateLifetime::Persistent, StateLifetime::Persistent];
 /// The state fields a preset load sets back to their defaults (`preset: 'reset'`).
-pub(crate) const RESET_STATE: &[usize] = &[1, 10];
+pub(crate) const RESET_STATE: &[usize] = &[1, 11];
 /// The parameters a preset load sets back to their defaults (`preset: 'reset'`).
 pub(crate) const RESET_PARAMETERS: &[usize] = &[3];
 
@@ -894,43 +1004,47 @@ impl EventPublishers<'_> {
 /// The controller's descriptor (`describeController()`): its methods, events,
 /// types, parameters and state, which the runtime checks against its own.
 pub(crate) const DESCRIPTOR: &[u8] = &[
-    83, 78, 68, 67, 2, 0, 0, 0, 5, 0, 0, 0, 3, 0, 0, 0,
+    83, 78, 68, 67, 2, 0, 0, 0, 5, 0, 0, 0, 4, 0, 0, 0,
     1, 5, 0, 0, 0, 67, 117, 114, 118, 101, 2, 0, 0, 0, 6, 0,
     0, 0, 108, 105, 110, 101, 97, 114, 7, 0, 0, 0, 101, 97, 115, 101,
-    45, 105, 110, 0, 5, 0, 0, 0, 80, 111, 105, 110, 116, 2, 0, 0,
-    0, 1, 0, 0, 0, 120, 12, 1, 0, 0, 0, 121, 12, 0, 8, 0,
-    0, 0, 65, 110, 97, 108, 121, 115, 105, 115, 3, 0, 0, 0, 4, 0,
-    0, 0, 112, 101, 97, 107, 11, 6, 0, 0, 0, 112, 111, 105, 110, 116,
-    115, 14, 13, 1, 0, 0, 0, 5, 0, 0, 0, 108, 97, 98, 101, 108,
-    16, 2, 13, 0, 0, 0, 5, 0, 0, 0, 99, 117, 114, 118, 101, 13,
-    0, 0, 0, 0, 5, 0, 0, 0, 100, 101, 108, 116, 97, 1, 5, 0,
-    0, 0, 100, 101, 112, 116, 104, 12, 7, 0, 0, 0, 101, 110, 97, 98,
-    108, 101, 100, 1, 7, 0, 0, 0, 112, 97, 116, 116, 101, 114, 110, 14,
-    7, 14, 0, 0, 0, 112, 114, 111, 99, 101, 115, 115, 105, 110, 103, 77,
-    111, 100, 101, 7, 7, 0, 0, 0, 115, 99, 114, 97, 116, 99, 104, 7,
-    4, 0, 0, 0, 115, 101, 101, 100, 10, 14, 0, 0, 0, 115, 101, 108,
-    101, 99, 116, 101, 100, 80, 114, 101, 115, 101, 116, 16, 2, 11, 0, 0,
-    0, 115, 101, 108, 101, 99, 116, 101, 100, 84, 97, 98, 7, 8, 0, 0,
-    0, 115, 111, 108, 111, 66, 97, 110, 100, 16, 7, 4, 0, 0, 0, 116,
-    97, 103, 115, 14, 2, 7, 0, 0, 0, 119, 101, 105, 103, 104, 116, 115,
-    14, 11, 8, 0, 0, 0, 7, 0, 0, 0, 97, 110, 97, 108, 121, 122,
-    101, 0, 1, 0, 0, 0, 7, 0, 0, 0, 115, 97, 109, 112, 108, 101,
-    115, 15, 11, 13, 2, 0, 0, 0, 8, 0, 0, 0, 100, 101, 115, 99,
-    114, 105, 98, 101, 0, 3, 0, 0, 0, 4, 0, 0, 0, 103, 97, 105,
-    110, 11, 2, 0, 0, 0, 105, 100, 10, 4, 0, 0, 0, 116, 97, 103,
-    115, 14, 2, 2, 4, 0, 0, 0, 102, 97, 105, 108, 1, 1, 0, 0,
-    0, 7, 0, 0, 0, 109, 101, 115, 115, 97, 103, 101, 2, 0, 9, 0,
-    0, 0, 105, 110, 99, 114, 101, 109, 101, 110, 116, 0, 0, 0, 0, 0,
-    7, 14, 0, 0, 0, 105, 110, 99, 114, 101, 109, 101, 110, 116, 76, 97,
-    116, 101, 114, 1, 0, 0, 0, 0, 7, 9, 0, 0, 0, 108, 111, 97,
-    100, 84, 97, 98, 108, 101, 1, 1, 0, 0, 0, 6, 0, 0, 0, 108,
-    101, 110, 103, 116, 104, 8, 15, 11, 4, 0, 0, 0, 112, 105, 99, 107,
-    0, 1, 0, 0, 0, 5, 0, 0, 0, 99, 117, 114, 118, 101, 16, 13,
-    0, 0, 0, 0, 13, 0, 0, 0, 0, 5, 0, 0, 0, 114, 101, 115,
-    101, 116, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 13, 0, 0, 0,
-    97, 110, 97, 108, 121, 115, 105, 115, 82, 101, 97, 100, 121, 3, 0, 0,
-    0, 5, 0, 0, 0, 108, 97, 98, 101, 108, 16, 2, 5, 0, 0, 0,
-    99, 117, 114, 118, 101, 13, 0, 0, 0, 0, 7, 0, 0, 0, 115, 97,
-    109, 112, 108, 101, 115, 15, 11, 5, 0, 0, 0, 114, 101, 97, 100, 121,
-    0, 0, 0, 0,
+    45, 105, 110, 1, 7, 0, 0, 0, 81, 117, 97, 108, 105, 116, 121, 3,
+    0, 0, 0, 5, 0, 0, 0, 100, 114, 97, 102, 116, 4, 0, 0, 0,
+    104, 105, 103, 104, 4, 0, 0, 0, 98, 101, 115, 116, 0, 5, 0, 0,
+    0, 80, 111, 105, 110, 116, 2, 0, 0, 0, 1, 0, 0, 0, 120, 12,
+    1, 0, 0, 0, 121, 12, 0, 8, 0, 0, 0, 65, 110, 97, 108, 121,
+    115, 105, 115, 3, 0, 0, 0, 4, 0, 0, 0, 112, 101, 97, 107, 11,
+    6, 0, 0, 0, 112, 111, 105, 110, 116, 115, 14, 13, 2, 0, 0, 0,
+    5, 0, 0, 0, 108, 97, 98, 101, 108, 16, 2, 15, 0, 0, 0, 5,
+    0, 0, 0, 99, 117, 114, 118, 101, 13, 0, 0, 0, 0, 5, 0, 0,
+    0, 100, 101, 108, 116, 97, 1, 5, 0, 0, 0, 100, 101, 112, 116, 104,
+    12, 7, 0, 0, 0, 101, 110, 97, 98, 108, 101, 100, 1, 7, 0, 0,
+    0, 112, 97, 116, 116, 101, 114, 110, 14, 7, 14, 0, 0, 0, 112, 114,
+    111, 99, 101, 115, 115, 105, 110, 103, 77, 111, 100, 101, 7, 7, 0, 0,
+    0, 113, 117, 97, 108, 105, 116, 121, 13, 1, 0, 0, 0, 7, 0, 0,
+    0, 115, 99, 114, 97, 116, 99, 104, 7, 4, 0, 0, 0, 115, 101, 101,
+    100, 10, 14, 0, 0, 0, 115, 101, 108, 101, 99, 116, 101, 100, 80, 114,
+    101, 115, 101, 116, 16, 2, 11, 0, 0, 0, 115, 101, 108, 101, 99, 116,
+    101, 100, 84, 97, 98, 7, 8, 0, 0, 0, 115, 111, 108, 111, 66, 97,
+    110, 100, 16, 7, 6, 0, 0, 0, 115, 116, 97, 103, 101, 115, 14, 13,
+    1, 0, 0, 0, 4, 0, 0, 0, 116, 97, 103, 115, 14, 2, 7, 0,
+    0, 0, 119, 101, 105, 103, 104, 116, 115, 14, 11, 8, 0, 0, 0, 7,
+    0, 0, 0, 97, 110, 97, 108, 121, 122, 101, 0, 1, 0, 0, 0, 7,
+    0, 0, 0, 115, 97, 109, 112, 108, 101, 115, 15, 11, 13, 3, 0, 0,
+    0, 8, 0, 0, 0, 100, 101, 115, 99, 114, 105, 98, 101, 0, 3, 0,
+    0, 0, 4, 0, 0, 0, 103, 97, 105, 110, 11, 2, 0, 0, 0, 105,
+    100, 10, 4, 0, 0, 0, 116, 97, 103, 115, 14, 2, 2, 4, 0, 0,
+    0, 102, 97, 105, 108, 1, 1, 0, 0, 0, 7, 0, 0, 0, 109, 101,
+    115, 115, 97, 103, 101, 2, 0, 9, 0, 0, 0, 105, 110, 99, 114, 101,
+    109, 101, 110, 116, 0, 0, 0, 0, 0, 7, 14, 0, 0, 0, 105, 110,
+    99, 114, 101, 109, 101, 110, 116, 76, 97, 116, 101, 114, 1, 0, 0, 0,
+    0, 7, 9, 0, 0, 0, 108, 111, 97, 100, 84, 97, 98, 108, 101, 1,
+    1, 0, 0, 0, 6, 0, 0, 0, 108, 101, 110, 103, 116, 104, 8, 15,
+    11, 4, 0, 0, 0, 112, 105, 99, 107, 0, 1, 0, 0, 0, 5, 0,
+    0, 0, 99, 117, 114, 118, 101, 16, 13, 0, 0, 0, 0, 13, 0, 0,
+    0, 0, 5, 0, 0, 0, 114, 101, 115, 101, 116, 0, 0, 0, 0, 0,
+    0, 2, 0, 0, 0, 13, 0, 0, 0, 97, 110, 97, 108, 121, 115, 105,
+    115, 82, 101, 97, 100, 121, 3, 0, 0, 0, 5, 0, 0, 0, 108, 97,
+    98, 101, 108, 16, 2, 5, 0, 0, 0, 99, 117, 114, 118, 101, 13, 0,
+    0, 0, 0, 7, 0, 0, 0, 115, 97, 109, 112, 108, 101, 115, 15, 11,
+    5, 0, 0, 0, 114, 101, 97, 100, 121, 0, 0, 0, 0,
 ];

@@ -658,7 +658,8 @@ calling `parseConfig({ path })`.
 
 The optional `schema.state` section declares typed application data, persisted
 with the plugin unless its `lifetime` is shorter. Its types are `schema.types`'s
-and the built-in ones; every field requires a validated default. A field may set `audio: true` for the Rust
+and the built-in ones; every field requires a validated default. A number, a boolean, an enum
+or an array of them may set `audio: true` for the Rust
 audio processor to read it (`ctx.state`), and an array a `maxLength`, which an
 audio array requires. Two more options say when a value is kept:
 

@@ -200,6 +200,12 @@ unsafe fn state<'a>(
     {
         return Err(Status::InvalidArgument);
     }
+    // An index out of an enum's list would be undefined behavior to read as
+    // the enum. The runtimes never write one; a compare per value makes sure.
+    // SAFETY: as the caller promises, of the size and alignment just checked.
+    if !unsafe { StateSnapshot::enums_valid(pointer.cast()) } {
+        return Err(Status::InvalidArgument);
+    }
     // SAFETY: as the caller promises; the runtime writes the snapshot with
     // its layout, so every field holds a valid value.
     Ok(Some(unsafe { &*pointer.cast::<StateSnapshot>() }))

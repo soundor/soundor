@@ -132,8 +132,8 @@ editor rather than copying the contract into Rust.
 
 The state fields declared with `audio: true`, whatever their lifetime, arrive as
 `ctx.state` (a generated `soundor::StateSnapshot`, also in `PrepareContext`),
-typed as declared: `ctx.state.processing_mode` is an `i32`, an array a
-`StateArray` that reads as a slice. A block sees one snapshot throughout, and
+typed as declared: `ctx.state.processing_mode` is an `i32`, an enum its type in
+`soundor::types`, an array a `StateArray` that reads as a slice. A block sees one snapshot throughout, and
 a change reaches the next block; see
 [`soundor:state`](/docs/api/state#state-the-audio-processor-reads).
 

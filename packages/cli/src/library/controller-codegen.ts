@@ -81,6 +81,7 @@ function renderType(type: NativeTypeModel, names: RustNames): string {
     );
     return `    /// \`${type.name}\` (\`native.types\`): one of its values.
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+    #[repr(u32)]
     pub enum ${type.name} {
 ${type.values.map((value, index) => `        /// ${names.string(value)}.\n${index === 0 ? '        #[default]\n' : ''}        ${variants[index]},`).join('\n')}
     }

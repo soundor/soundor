@@ -17,8 +17,9 @@ import {
   describeAudioState,
   describeNativeApi,
   describeState,
+  enumeratorName,
   stateJson,
-  type AudioStateElement,
+  type AudioStateField,
   type AudioStateLayout,
   type NativeResourceModel,
   type NativeStreamModel,
@@ -435,14 +436,17 @@ ${streams
 `;
 }
 
-function rustElement(element: AudioStateElement): string {
+function rustElement({ element, enum: type }: AudioStateField): string {
+  if (type !== undefined) return `types::${type.name}`;
   return element === 'boolean' ? 'bool' : RUST_NUMBERS[element]!;
 }
 
 function rustStateLiteral(
-  element: AudioStateElement,
+  { element, enum: type }: AudioStateField,
   value: number | bigint | boolean,
 ): string {
+  if (type !== undefined)
+    return `types::${type.name}::${enumeratorName(type.values[Number(value)]!)}`;
   if (element === 'boolean') return String(value);
   if (element === 'float32' || element === 'float64')
     return rustFloat(value as number);
@@ -452,15 +456,24 @@ function rustStateLiteral(
 function renderState(state: AudioStateLayout): string {
   const fields = state.fields.map((field) =>
     field.kind === 'value'
-      ? `    /// \`${field.name}\` (${field.element}).\n    pub ${rustField(field.name)}: ${rustElement(field.element)},`
-      : `    /// \`${field.name}\`: up to ${field.maxLength} ${field.element}s.\n    pub ${rustField(field.name)}: StateArray<${rustElement(field.element)}, ${field.maxLength}>,`,
+      ? `    /// \`${field.name}\` (${field.enum?.name ?? field.element}).\n    pub ${rustField(field.name)}: ${rustElement(field)},`
+      : `    /// \`${field.name}\`: up to ${field.maxLength} ${field.enum === undefined ? `${field.element}s` : `${field.enum.name} values`}.\n    pub ${rustField(field.name)}: StateArray<${rustElement(field)}, ${field.maxLength}>,`,
+  );
+  const enums = state.fields.flatMap((field) =>
+    field.enum === undefined
+      ? []
+      : [
+          field.kind === 'value'
+            ? `crate::state::enum_value(snapshot, ${field.offset}, types::${field.enum.name}::ALL.len())`
+            : `crate::state::enum_array(snapshot, ${field.offset}, ${field.maxLength}, types::${field.enum.name}::ALL.len())`,
+        ],
   );
   const defaults = state.fields.map((field) =>
     field.kind === 'value'
-      ? `        state.${rustField(field.name)} = ${rustStateLiteral(field.element, field.default)};`
+      ? `        state.${rustField(field.name)} = ${rustStateLiteral(field, field.default)};`
       : field.default.length === 0
         ? `        state.${rustField(field.name)}.clear();`
-        : `        state.${rustField(field.name)}.set(&[${field.default.map((value) => rustStateLiteral(field.element, value)).join(', ')}]);`,
+        : `        state.${rustField(field.name)}.set(&[${field.default.map((value) => rustStateLiteral(field, value)).join(', ')}]);`,
   );
   const offsets = state.fields.map(
     (field) =>
@@ -478,12 +491,30 @@ ${fields.join('\n')}
 impl StateSnapshot {
     /// The config's defaults, allocated where they are (an array may be large).
     pub(crate) fn boxed_defaults() -> Box<Self> {
-        // SAFETY: every field is a number, a bool or a StateArray, which zero
-        // bytes are a valid value of.
+        // SAFETY: every field is a number, a bool, an enum (0 is its first
+        // value) or a StateArray of them, which zero bytes are a valid value of.
         #[allow(unused_mut)]
         let mut state = unsafe { Box::<Self>::new_zeroed().assume_init() };
 ${defaults.join('\n')}
         state
+    }
+
+    /// Whether every enum in the snapshot at \`snapshot\` holds one of its
+    /// values: checked in memory, before it is read as this type.
+    ///
+    /// # Safety
+    ///
+    /// \`snapshot\` is valid for reads of \`STATE_SIZE\` bytes, and aligned
+    /// as this type is.
+    pub(crate) unsafe fn enums_valid(snapshot: *const u8) -> bool {
+        ${
+          enums.length === 0
+            ? 'true'
+            : `// SAFETY: as the caller promises; the offsets are this layout's.
+        unsafe {
+            ${enums.join('\n                && ')}
+        }`
+        }
     }
 }
 

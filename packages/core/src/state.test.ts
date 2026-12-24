@@ -306,6 +306,13 @@ it.each([
 });
 
 describe('state the audio processor reads', () => {
+  const audioNative = {
+    ...native,
+    types: {
+      ...native.types,
+      FftSize: { enum: ['fft2048', 'fft4096', 'fft8192'] },
+    },
+  };
   const audio = describeState(
     {
       tab: { type: 'int32', default: 0 },
@@ -319,9 +326,17 @@ describe('state the audio processor reads', () => {
         maxLength: 5,
       },
       gates: { type: 'boolean[]', default: [], audio: true, maxLength: 2 },
+      // Enums: last in name order, so that nothing above moves.
+      size: { type: 'FftSize', default: 'fft4096', audio: true },
+      sizes: {
+        type: 'FftSize[]',
+        default: ['fft8192'],
+        audio: true,
+        maxLength: 2,
+      },
       labels: { type: 'string[]', default: [], maxLength: 2 },
     },
-    native,
+    audioNative,
   );
 
   it('keeps audio and maxLength on the fields, false by default', () => {
@@ -349,8 +364,11 @@ describe('state the audio processor reads', () => {
       ['pattern', 16, 20],
       // seed: aligned to 8 after pattern's 4 + 10 bytes.
       ['seed', 32, undefined],
+      // Enums: a uint32 index each.
+      ['size', 40, undefined],
+      ['sizes', 44, 48],
     ]);
-    expect(layout.size).toBe(40);
+    expect(layout.size).toBe(56);
     expect(layout.align).toBe(8);
     expect(describeAudioState(schema)).toEqual({
       fields: [],
@@ -370,6 +388,8 @@ describe('state the audio processor reads', () => {
         seed: 2n ** 64n - 1n,
         pattern: [7],
         gates: [false, true],
+        size: 'fft8192',
+        sizes: ['fft4096', 'fft2048'],
       },
       bytes,
     );
@@ -380,6 +400,34 @@ describe('state the audio processor reads', () => {
     expect(bytes.getUint32(16, true)).toBe(1);
     expect(bytes.getInt16(20, true)).toBe(7);
     expect(bytes.getBigUint64(32, true)).toBe(2n ** 64n - 1n);
+    expect(bytes.getUint32(40, true)).toBe(2);
+    expect([44, 48, 52].map((offset) => bytes.getUint32(offset, true))).toEqual(
+      [2, 1, 0],
+    );
+  });
+
+  it("holds an enum as its value's index, defaults included", () => {
+    const fields = describeAudioState(audio).fields;
+    const type = { name: 'FftSize', values: ['fft2048', 'fft4096', 'fft8192'] };
+    expect(fields.find((f) => f.name === 'size')).toMatchObject({
+      element: 'uint32',
+      enum: type,
+      default: 1,
+    });
+    expect(fields.find((f) => f.name === 'sizes')).toMatchObject({
+      element: 'uint32',
+      enum: type,
+      default: [2],
+    });
+    // Never an index out of the list.
+    const layout = describeAudioState(audio);
+    expect(() =>
+      writeAudioState(
+        layout,
+        { ...new StateStore(audio).snapshot(), size: 'fft1' },
+        new DataView(new ArrayBuffer(layout.size)),
+      ),
+    ).toThrow('fft1 is not a value of FftSize');
   });
 
   it.each([
@@ -399,6 +447,11 @@ describe('state the audio processor reads', () => {
       },
       /'Band' cannot be audio state/,
     ],
+    [
+      { type: 'FftSize?', default: null, audio: true },
+      /'FftSize\?' cannot be audio state/,
+    ],
+    [{ type: 'FftSize[]', default: [], audio: true }, /needs maxLength/],
     [
       { type: 'string[]', default: [], audio: true, maxLength: 2 },
       /'string\[\]' cannot be audio state/,
@@ -420,7 +473,9 @@ describe('state the audio processor reads', () => {
       /3 elements, more than its maxLength of 2/,
     ],
   ])('rejects %j', (field, message) => {
-    expect(() => describeState({ field } as never, native)).toThrow(message);
+    expect(() => describeState({ field } as never, audioNative)).toThrow(
+      message,
+    );
   });
 
   it('rejects audio state larger than a snapshot may be', () => {
