@@ -68,8 +68,10 @@ schema: {
 - **A reset happens once per successful load**, of any preset, also of the one
   already selected. It is part of the load: observers see the preset's
   values and the resets together, before the controller's `preset_loaded`. A
-  load that failed resets nothing, nor does saving, listing, restoring a project,
-  undo or redo.
+  load that failed resets nothing, nor does saving, listing, undo or redo.
+- **Restoring a project resets instance and editor state only.** It has the
+  value of every parameter and persistent field, and sets those (see
+  [Saving and restoration](/docs/api/state#saving-and-restoration)).
 - **It is not a lock.** The value is free to change right after. Automation is
   not touched: when the host plays automation for a parameter, its next
   value replaces what the load set, whether by a preset's value or a reset.
@@ -313,9 +315,10 @@ A DAW's own presets (VST3 preset files, a host's preset menu) save and
 restore the **whole instance**: every parameter and persistent state field,
 whatever presets carry, including the selected preset. Loading one is like copying
 the plugin from another project, so it also restores, for example, "Vocal
-Presence ● modified" and the view settings it was saved with. A host preset
-is not one of the plugin's presets, and hosts do not tell the plugin which
-file they loaded. Use the plugin's presets for presets.
+Presence ● modified" and the view settings it was saved with. Instance and
+editor state declared `preset: 'reset'`, such as a band solo, goes back to its
+default. A host preset is not one of the plugin's presets, and hosts do not
+tell the plugin which file they loaded. Use the plugin's presets for presets.
 
 Factory presets are not a host program list: the plugin's UI shows and loads
 them. A program list identifies presets by index, shows only their names, and

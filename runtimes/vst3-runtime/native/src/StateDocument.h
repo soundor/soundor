@@ -51,7 +51,9 @@ namespace soundor::vst3
     {
         // Plain values, in the config's order.
         std::vector<double> parameters;
-        // Canonical JSON by field name.
+        // Canonical JSON by field name: every persistent field, and the
+        // instance and editor state a restore resets (`preset: 'reset'`), at
+        // its default. The rest of it keeps its value.
         std::map<std::string, std::string> state;
         // What reading it replaced and ignored.
         RestoreReport report;

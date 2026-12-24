@@ -15,7 +15,8 @@ export { resolveSetter, type ValueOrUpdater } from './setter';
  * What presets do with a parameter or a state field: `true` carries its
  * value (saved in presets, written by a load), `false` leaves it alone, and
  * `'reset'` is not carried either, but every preset load sets it back to its
- * declared default, once.
+ * declared default, once. Restoring a project does so too for instance and
+ * editor state, which it has no value for.
  */
 export type PresetBehavior = boolean | 'reset';
 
@@ -44,7 +45,10 @@ export type StatePolicy =
   | {
       /** How long the field keeps its value: never saved, with the project or in presets. */
       readonly lifetime: 'instance' | 'editor';
-      /** Whether a preset load sets the field back to its default. Defaults to `false`. */
+      /**
+       * Whether a preset load, and a project restored into the instance, set
+       * the field back to its default. Defaults to `false`.
+       */
       readonly preset?: false | 'reset';
     };
 
@@ -919,7 +923,7 @@ export function restoreParameters(
 
 /**
  * Persistent state from a document's `state`, every persistent field a valid
- * value, as {@link StateStore.restore} takes them. Instance and editor state
+ * value. Instance and editor state
  * is not a document's: a value an older one has for it is ignored, as one
  * the schema does not declare. A missing or unusable field is
  * its default, and inside a value, a missing or unusable struct member or
@@ -1123,10 +1127,30 @@ export function zeroValue(schema: StateSchema, type: NativeType): unknown {
   }
 }
 
+/** The defaults of the instance and editor state a restore resets: what declares `preset: 'reset'`. */
+function restoreResets(schema: StateSchema): Record<string, unknown> {
+  return Object.fromEntries(
+    schema.fields
+      .filter((field) => !persistentField(field) && field.preset === 'reset')
+      .map((field) => [
+        field.name,
+        stateFieldValue(
+          schema,
+          field,
+          field.default,
+          `state.${field.name}`,
+          true,
+        ),
+      ]),
+  );
+}
+
 /**
  * Restores a document's values without applying them: the parameters' (in
  * `parameters`' order) and the state's, with the report of what was
- * replaced and ignored. `versions` says what the runtime did before (a
+ * replaced and ignored. The state is every persistent field, from the
+ * document, and the instance and editor state declared `preset: 'reset'`, at
+ * its default; the rest of it keeps its value, and is not in `state`. `versions` says what the runtime did before (a
  * migration) and does after (preserving a newer document); the document's
  * own version is `snapshot.schema`. Throws for a preset document, which
  * only a preset load reads, and for state over the resource limits.
@@ -1150,7 +1174,7 @@ export function restoreSnapshot(
   const state = restoreState(schema, snapshot.state, log);
   return {
     parameters: values,
-    state,
+    state: { ...state, ...restoreResets(schema) },
     report: restoreReport(log, { ...versions, savedVersion: snapshot.schema }),
   };
 }
@@ -1387,7 +1411,7 @@ export class StateStore {
   }
   /**
    * Installs a restored document's values (as {@link prepare} or
-   * {@link restoreState} returns them; a field without one keeps its value)
+   * {@link restoreSnapshot} returns them; a field without one keeps its value)
    * and tells `onRestored` listeners, with `report`.
    */
   restore(

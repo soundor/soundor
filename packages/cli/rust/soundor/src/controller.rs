@@ -180,7 +180,8 @@ pub trait Controller: 'static {
 
     /// Called after the runtime restored a saved document (a project the
     /// host loaded), on the control thread, with what restoring it replaced
-    /// and ignored: the values are already in place. Repair what matters, or
+    /// and ignored: the values are already in place, and instance and editor
+    /// state declared `preset: 'reset'` is back at its default. Repair what matters, or
     /// remember to tell the user. Also called, with the last report, when the
     /// controller is created after a restore. Does nothing by default.
     fn restored(_ctx: &mut TaskContext<'_, Self>, _report: &crate::restore::RestoreReport)

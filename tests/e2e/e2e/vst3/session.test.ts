@@ -147,9 +147,12 @@ test('editor state ends with the editor, instance state with the instance', asyn
   await expect(audition).toHaveText('Takes 1, delta off');
   await plugin.getByRole('button', { name: 'Audition' }).click();
   await expect(audition).toHaveText('Takes 2, delta on');
-  // A project restored into the instance leaves both as they are.
+  await expect.poll(async () => Math.max(...(await play()))).toBe(0);
+  // A project restored into the instance keeps the takes, and ends delta,
+  // declared `preset: 'reset'`: in the UI and in the processor.
   await plugin.host.setState(await plugin.host.getState());
-  await expect(audition).toHaveText('Takes 2, delta on');
+  await expect(audition).toHaveText('Takes 2, delta off');
+  expect(await play()).toBeCloseToAudio(input);
 });
 
 test('every preset load resets what is declared so, and automation goes on', async () => {

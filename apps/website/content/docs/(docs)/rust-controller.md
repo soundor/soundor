@@ -553,13 +553,15 @@ also runs when the JavaScript failed or never started.
 Do not write hooks to reset values: declare it in the config. State with
 [`lifetime: 'editor'`](/docs/api/state#editor-state) returns to its default when
 the last editor closes, and a parameter or state with
-[`preset: 'reset'`](/docs/api/presets#preset-behaviors) when a preset loads. By
+[`preset: 'reset'`](/docs/api/presets#preset-behaviors) when a preset loads
+(instance and editor state also when a project is restored). By
 the time a hook runs, it is done:
 
 | Hook                                | Already happened                                                      |
 | ----------------------------------- | --------------------------------------------------------------------- |
 | `editor_opened`, the first editor's | the editor session started: editor state may be written               |
 | `editor_closed`, the last editor's  | the session ended: editor state is at its default, and stays there    |
+| `restored`                          | the document's values and the resets are in place, outside History    |
 | `preset_loaded`                     | the preset's values and the resets are in place, in one History entry |
 
 Everything else stays as it is, the stores included.
@@ -710,7 +712,7 @@ fn publishes_the_wavetable() {
 `controller.host()` reads what the controller did to the parameters, state
 (as JSON), History and presets; `call()` and `call_async()` call a method by
 name as the runtime does, with encoded arguments; `restored(&report)` runs
-`Controller::restored` as a restore does, and `load_preset(&preset)`
+`Controller::restored` as a restore does, after the resets, and `load_preset(&preset)`
 `preset_loaded`; `cancel()` and
 `shutdown()` do what an editor closing and the plugin's destruction do.
 Editor state and resets follow the config, as in a runtime: open an editor

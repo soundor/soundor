@@ -184,6 +184,17 @@ impl TestHost {
         }
     }
 
+    /// Instance and editor state declared `preset: 'reset'` back to its
+    /// default, as a runtime sets it with the values it restores.
+    fn reset_for_restore(&self) {
+        let mut services = self.services();
+        for index in RESET_STATE {
+            if STATE_LIFETIMES[*index] != StateLifetime::Persistent {
+                services.state[*index] = STATE_DEFAULTS[*index].to_owned();
+            }
+        }
+    }
+
     fn apply(&self, change: &Change, forward: bool) {
         let mut services = self.services();
         match change {
@@ -821,11 +832,13 @@ impl<C: NativeMethods> TestController<C> {
         }
     }
 
-    /// Restores a saved document as far as the runtime would have: the
-    /// controller's [`restored`](crate::Controller::restored) runs, with
-    /// `report`. Set the values the document restores first, through
+    /// Restores a saved document as far as the runtime would have: instance
+    /// and editor state declared `preset: 'reset'` goes back to its default,
+    /// then the controller's [`restored`](crate::Controller::restored) runs,
+    /// with `report`. Set the values the document restores first, through
     /// [`host`](Self::host).
     pub fn restored(&self, report: &crate::RestoreReport) {
+        self.host.reset_for_restore();
         if let Err(error) = self.instance.restored(report.to_json().as_bytes()) {
             panic!("{}", error.message());
         }

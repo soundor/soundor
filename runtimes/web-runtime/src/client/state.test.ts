@@ -26,6 +26,12 @@ function application(
       bands: { type: 'Band[]', default: [] },
       scratch: { type: 'int32', default: 0, lifetime: 'instance' },
       solo: { type: 'int32', default: 0, lifetime: 'editor' },
+      audition: {
+        type: 'int32',
+        default: 0,
+        lifetime: 'editor',
+        preset: 'reset',
+      },
     },
     { types: { Band: { struct: { gain: 'float64' } } } },
   );
@@ -238,15 +244,21 @@ it('saves persistent state only', async () => {
   a.store.fields.selected!.set('Warm');
   a.store.fields.scratch!.set(1);
   a.store.fields.solo!.set(1);
+  a.store.fields.audition!.set(1);
   await a.flush();
   const text = String(await saved(a.manifest.plugin.id));
   expect(JSON.parse(text).state).toEqual({ selected: 'Warm', bands: [] });
-  // Restored into the running instance, it keeps the rest.
+  // Restored into the running instance, it keeps the rest, but for what is
+  // declared `preset: 'reset'`.
   const report = a.restore(
     readSnapshot(text.replace('"state":{', '"state":{"scratch":9,"solo":9,')),
   );
   expect(report.ignored).toEqual(['state.scratch', 'state.solo']);
-  expect(a.store.snapshot()).toMatchObject({ scratch: 1, solo: 1 });
+  expect(a.store.snapshot()).toMatchObject({
+    scratch: 1,
+    solo: 1,
+    audition: 0,
+  });
 });
 
 it('keeps gestures transient while updates and saves remain immediate', async () => {
