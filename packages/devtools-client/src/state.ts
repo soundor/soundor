@@ -47,7 +47,7 @@ export class InspectorState {
   clientId = '';
   connected = false;
   tree: DebugTree | undefined;
-  nodes = new Map<string, DebugNode>();
+  nodes: Map<string, DebugNode> = new Map();
   selected: NodeRef | undefined;
   readonly expanded = new Set<string>();
   readonly logs: LogEntry[] = [];

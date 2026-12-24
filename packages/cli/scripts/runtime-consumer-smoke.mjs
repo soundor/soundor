@@ -381,7 +381,7 @@ void bad; void broken;
   run(tsc, ['-b']);
   const badPath = resolve(temporary, 'audio/invalid.ts');
   await writeFile(badPath, 'const bad: AudioContext = document; export {};');
-  assert.match(run(tsc, ['-b'], { status: 1 }), /AudioContext/);
+  assert.match(run(tsc, ['-b'], { status: 2 }), /AudioContext/);
   await rm(badPath);
   run(tsc, ['-b']);
 

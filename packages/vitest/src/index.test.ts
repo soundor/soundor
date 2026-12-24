@@ -129,6 +129,7 @@ test('unknown Soundor modules fail clearly', async () => {
     attributes: {},
     importerRawId: undefined,
     importerAttributes: {},
+    importerPhase: 'evaluation' as const,
   };
   expect(() =>
     resolveId.call({} as never, 'soundor:unknown', undefined, options),

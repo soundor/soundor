@@ -32,7 +32,9 @@ export function Mermaid({ chart }: MermaidProps) {
           startOnLoad: false,
           securityLevel: 'strict',
           theme: dark ? 'dark' : 'default',
-          fontFamily: 'inherit',
+          // The page's font by name: Mermaid measures labels on a canvas,
+          // where `inherit` is not a font, and boxes would not fit them.
+          fontFamily: getComputedStyle(document.body).fontFamily,
         });
         const { svg } = await mermaid.render(id, chart);
         if (current) setRendered({ kind: 'svg', svg });
