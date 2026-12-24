@@ -41,6 +41,7 @@ interface Exports {
   soundor_wasm_transport(handle: number): number;
   soundor_wasm_published(handle: number): number;
   soundor_wasm_state(handle: number): number;
+  soundor_wasm_editors(handle: number, flags: number): void;
   soundor_wasm_prepare(handle: number, rate: number, frames: number): number;
   soundor_wasm_input(handle: number, index: number): number;
   soundor_wasm_output(handle: number, index: number): number;
@@ -72,8 +73,13 @@ export const WASM_STATUS = {
   abiMismatch: 5,
 } as const;
 
+/** `editors`: at least one editor is open (SOUNDOR_EDITORS_OPEN). */
+export const EDITORS_OPEN = 1;
+/** `editors`: at least one open editor is visible (SOUNDOR_EDITORS_VISIBLE). */
+export const EDITORS_VISIBLE = 2;
+
 /** The ABI the module must have been built for. */
-export const WASM_ABI_VERSION = 2;
+export const WASM_ABI_VERSION = 3;
 
 // Statuses are the numbers of WASM_STATUS, written out: the class cannot
 // refer to anything outside itself. Its fields are declared, never defined
@@ -111,6 +117,11 @@ export class WasmProcessor {
   declare readonly state: Uint8Array;
   declare stateChanged: boolean;
   declare stateView: Uint8Array;
+  /**
+   * The instance's editors, all of them together: EDITORS_OPEN and
+   * EDITORS_VISIBLE. Set between blocks, and passed on with each.
+   */
+  declare editors: number;
   declare inputViews: Float32Array[];
   declare outputViews: Float32Array[];
   declare parameterView: Float64Array;
@@ -153,9 +164,9 @@ export class WasmProcessor {
     const built = [0, 1, 2, 3, 4].map((index) =>
       exports.soundor_wasm_contract(index),
     );
-    if (built[0] !== 2)
+    if (built[0] !== 3)
       throw new Error(
-        `The audio processor was built for Soundor ABI ${built[0]}, not ${2}: rebuild it`,
+        `The audio processor was built for Soundor ABI ${built[0]}, not ${3}: rebuild it`,
       );
     if (
       built[1] !== contract.parameters ||
@@ -178,6 +189,7 @@ export class WasmProcessor {
     this.state = new Uint8Array(contract.state ?? 0);
     // The module starts with the config's defaults: nothing to write yet.
     this.stateChanged = false;
+    this.editors = 0;
     this.inputViews = [];
     this.outputViews = [];
     this.midiInputBuffer = new Uint32Array(2048);
@@ -486,10 +498,11 @@ export class WasmProcessor {
     this.stateChanged = true;
   }
 
-  /** The parameters, transport and a changed state, into the module's memory. */
+  /** The parameters, transport, editors and a changed state, into the module. */
   writeValues(): void {
     this.parameterView.set(this.parameters);
     this.transportView.set(this.transport);
+    this.exports.soundor_wasm_editors(this.handle, this.editors);
     if (this.stateChanged) {
       this.stateView.set(this.state);
       this.stateChanged = false;

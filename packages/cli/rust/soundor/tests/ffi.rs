@@ -188,6 +188,7 @@ fn refuses_other_abis_and_null_arguments() {
         streams: std::ptr::null(),
         state_size: 0,
         state: std::ptr::null(),
+        editors: 0,
     };
     // SAFETY: valid pointers; only the version is wrong.
     assert_eq!(

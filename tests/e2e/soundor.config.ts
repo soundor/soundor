@@ -62,6 +62,14 @@ export default defineSoundorConfig({
         default: 1,
         preset: 'reset',
       },
+      // Plays what the processor sees of the plugin's editors instead: 0
+      // none, 0.25 one open, 0.75 a visible one. The UI has no control for it.
+      watch: {
+        type: 'boolean',
+        label: 'Watch editors',
+        default: false,
+        preset: 'reset',
+      },
     },
     // `note` is the UI's, saved with the session; `level` the processor's too.
     // Both are in presets, which carry no state otherwise. `takes` lasts as

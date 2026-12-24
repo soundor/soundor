@@ -58,7 +58,9 @@ ID. `transport_mut` supplies transport snapshots. `state_mut` is the
 `ctx.state` the processor reads (`audio: true` fields), the config's defaults
 to start with: change it as the plugin's state would, and the next block sees
 it (`processor.state_mut().pattern.set(&[60, 67])`, false when longer than its
-`maxLength`; `processor.state_mut().fft_size = FftSize::Fft8192` for an enum). `process_buses` and `try_process_buses` exercise sidechains and
+`maxLength`; `processor.state_mut().fft_size = FftSize::Fft8192` for an enum). `open_editor()`, `hide_editor()` and `close_editor()` set what
+[`ctx.editors`](/docs/rust-processor#work-only-an-editor-shows) says from the next block on; there is no editor to
+start with, as in an offline render. `process_buses` and `try_process_buses` exercise sidechains and
 multiple outputs.
 
 Test unity and zero gain, negative samples, silence, mono and stereo, irregular
@@ -66,6 +68,21 @@ and empty blocks, repeated blocks, changed parameters, sample-rate changes,
 reset and separate instances. Add tests of state particular to your DSP, such
 as clearing a delay line on reset. Parameter smoothing means a changed value
 may take time to settle; include that transition in expected audio.
+
+A processor that works only for a visible editor should sound the same without
+one:
+
+```rust
+#[test]
+fn the_output_does_not_depend_on_the_editor() {
+    let input = [vec![0.5; 512]];
+    let mut processor = TestProcessor::<PluginProcessor>::new().channels(1).build();
+    let alone = processor.process(&input);
+    let mut watched = TestProcessor::<PluginProcessor>::new().channels(1).build();
+    watched.open_editor();
+    assert_eq!(watched.process(&input), alone);
+}
+```
 
 ## Count allocations
 

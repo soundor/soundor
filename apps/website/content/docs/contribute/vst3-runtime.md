@@ -105,7 +105,9 @@ build's UI directory and log file.
 - **Component and controller never assume they share a process.** The
   component's state is the whole state; the controller learns it through
   `setComponentState`, and sends every state change back (message
-  `soundor.state`, the values as JSON). The component sends `soundor.link`,
+  `soundor.state`, the values as JSON). What the processing is told of the open
+  editors goes the same way (`soundor.editors`, the flags), again when the two
+  are connected. The component sends `soundor.link`,
   a token only this module resolves: when the controller does, it gets a
   `Link` (shared pointers to the `RustProcessor`, the streams and the host
   state), so the processor outlives the Rust controller that publishes to it,

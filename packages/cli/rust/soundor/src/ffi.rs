@@ -20,6 +20,7 @@ use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use crate::ABI_VERSION;
+use crate::context::EditorPresence;
 pub use crate::instance::Status;
 use crate::instance::{Block, Instance, MAX_BUSES};
 use crate::plugin::{PUBLISHED, Parameters, STATE_SIZE, STREAMS, StateSnapshot};
@@ -179,6 +180,9 @@ pub struct SoundorBlock {
     /// config's defaults.
     pub state_size: u32,
     pub state: *const c_void,
+    /// The instance's editors, all of them together: bit 0 when one is open,
+    /// bit 1 when an open one is visible.
+    pub editors: u32,
 }
 
 /// The state at `pointer`: `None` for null, and an error when its size or
@@ -414,6 +418,7 @@ pub unsafe fn process<P: Processor>(handle: *mut Handle<P>, block: *const Soundo
             transport,
             streams,
             state,
+            editors: EditorPresence::from_flags(block.editors),
         });
         if !block.published.is_null() {
             let count = (block.published_count as usize).min(PUBLISHED.len());

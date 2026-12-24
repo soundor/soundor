@@ -18,7 +18,7 @@
 #include <cstdint>
 
 // The version every structure carries, as the SDK's ffi.rs has it.
-inline constexpr std::uint32_t SOUNDOR_PROCESSOR_ABI_VERSION = 2;
+inline constexpr std::uint32_t SOUNDOR_PROCESSOR_ABI_VERSION = 3;
 
 extern "C"
 {
@@ -81,6 +81,14 @@ extern "C"
         void (*commit)(void* user, std::uint32_t index, std::uint32_t length);
     };
 
+    // SoundorBlock::editors: at least one editor is open, and at least one
+    // open editor is visible (an open one whose visibility is unknown is).
+    enum SoundorEditorsFlags : std::uint32_t
+    {
+        SOUNDOR_EDITORS_OPEN = 1,
+        SOUNDOR_EDITORS_VISIBLE = 2,
+    };
+
     struct SoundorBlock
     {
         std::uint32_t size;
@@ -104,6 +112,9 @@ extern "C"
         // the config's defaults.
         std::uint32_t stateSize;
         const void* state;
+        // The plugin instance's editors, all of them together: any of
+        // SoundorEditorsFlags.
+        std::uint32_t editors;
     };
 
     std::int32_t soundor_processor_info(SoundorProcessorInfo* info);

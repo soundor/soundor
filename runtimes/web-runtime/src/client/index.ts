@@ -106,6 +106,7 @@ export async function startSoundorWebHost(
           char.charCodeAt(0),
         ),
         resources: controller,
+        editors: controller,
         parameters: context.parameters.list,
         streams,
         publishStream: (index, value) => {

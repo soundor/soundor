@@ -1,4 +1,5 @@
 #include <soundor/processor/RustController.h>
+#include <soundor/processor/RustProcessorAbi.h>
 
 #include <algorithm>
 #include <cmath>
@@ -432,7 +433,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
                 try
                 {
                     // A copy: the editor may close meanwhile.
-                    const auto request = found->second;
+                    const auto request = found->second.request;
                     return request ? request(width, height) : SOUNDOR_EDITOR_REQUEST_UNSUPPORTED;
                 }
                 catch (...)
@@ -555,15 +556,29 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
         if (editors.empty())
             services.editorSessionStarted();
         // Before its hook, which may ask for a size.
-        editors.emplace(id, std::move(request));
+        editors.emplace(id, OpenEditor { .request = std::move(request), .visible = state.visible != 0 });
+        updateEditorFlags();
         tellEditor(SOUNDOR_EDITOR_OPENED, id, &state);
         return id;
     }
 
     void RustController::editorChanged(std::uint64_t id, const SoundorEditorState& state)
     {
-        if (editors.contains(id))
-            tellEditor(SOUNDOR_EDITOR_CHANGED, id, &state);
+        const auto found = editors.find(id);
+        if (found == editors.end())
+            return;
+        found->second.visible = state.visible != 0;
+        updateEditorFlags();
+        tellEditor(SOUNDOR_EDITOR_CHANGED, id, &state);
+    }
+
+    void RustController::updateEditorFlags() noexcept
+    {
+        std::uint32_t flags = editors.empty() ? 0U : SOUNDOR_EDITORS_OPEN;
+        if (std::any_of(editors.begin(), editors.end(), [](const auto& entry) { return entry.second.visible; }))
+            flags |= SOUNDOR_EDITORS_VISIBLE;
+        if (std::exchange(editorFlags, flags) != flags)
+            services.editorsChanged(flags);
     }
 
     void RustController::editorClosed(std::uint64_t id)
@@ -572,6 +587,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
             return;
         if (editors.empty())
             services.editorSessionEnded();
+        updateEditorFlags();
         tellEditor(SOUNDOR_EDITOR_CLOSED, id, nullptr);
     }
 

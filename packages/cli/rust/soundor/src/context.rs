@@ -50,6 +50,45 @@ impl<'a> ActiveLayout<'a> {
     }
 }
 
+/// Whether anyone can see what the processing publishes: the plugin
+/// instance's editors, all of them together.
+///
+/// It is for work only a display needs, such as an analyzer's FFT or a
+/// scope's points. The output must not depend on it: an offline render may
+/// have no editor, and has to sound the same.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct EditorPresence {
+    flags: u32,
+}
+
+impl EditorPresence {
+    /// `SOUNDOR_EDITORS_OPEN`.
+    const OPEN: u32 = 1;
+    /// `SOUNDOR_EDITORS_VISIBLE`.
+    const VISIBLE: u32 = 2;
+
+    pub(crate) const HIDDEN: Self = Self { flags: Self::OPEN };
+    pub(crate) const SHOWN: Self = Self {
+        flags: Self::OPEN | Self::VISIBLE,
+    };
+
+    /// As a runtime passes it: bits this version does not know are ignored.
+    pub(crate) fn from_flags(flags: u32) -> Self {
+        Self { flags }
+    }
+
+    /// Whether at least one editor is open, visible or not.
+    pub fn open(&self) -> bool {
+        self.flags & Self::OPEN != 0
+    }
+
+    /// Whether at least one open editor is visible. Where the runtime cannot
+    /// tell, an open editor counts as visible.
+    pub fn visible(&self) -> bool {
+        self.open() && self.flags & Self::VISIBLE != 0
+    }
+}
+
 /// What [`prepare`](crate::Processor::prepare) is given.
 #[non_exhaustive]
 pub struct PrepareContext<'a> {
@@ -106,6 +145,10 @@ pub struct ProcessContext<'a> {
     /// The config's audio resources, as published before this block: each
     /// the same throughout the block (`ctx.resources.wavetable.get()`).
     pub resources: Resources<'a>,
+    /// Whether an editor is open, and visible: the same throughout the block,
+    /// a change reaches the processing at the next one. Only for work a
+    /// display needs; see [`EditorPresence`].
+    pub editors: EditorPresence,
     /// The sample rate, in hertz, as prepared.
     pub sample_rate: f64,
     pub(crate) tail_seconds: &'a AtomicU64,

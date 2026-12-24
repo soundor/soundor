@@ -19,6 +19,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 // AllocationCounter.cpp's (0 counted under AddressSanitizer, which owns
@@ -65,6 +66,13 @@ namespace
     const SoundorStreamSink* lastSink = nullptr;
     // What the last prepare and block read of the state (none: null).
     std::optional<State> preparedState, processedState;
+    // The editors of each call since the last look: one per chunk of a block.
+    std::array<std::uint32_t, 8> seenEditors {};
+    std::size_t seenCount = 0;
+    std::vector<std::uint32_t> takeEditors()
+    {
+        return { seenEditors.begin(), seenEditors.begin() + static_cast<std::ptrdiff_t>(std::exchange(seenCount, 0)) };
+    }
 
     // How each processor processes: a gain in place, or (sidechain) the aux
     // output written before the sidechain is read.
@@ -124,6 +132,8 @@ namespace
         fake.longest = std::max(fake.longest, block->frames);
         lastTransport = block->transport;
         lastSink = block->streams;
+        if (seenCount < seenEditors.size())
+            seenEditors[seenCount++] = block->editors;
         if (block->parameters != nullptr)
             fake.gain = block->parameters[0];
         if (block->state != nullptr && block->stateSize != sizeof(State))
@@ -426,6 +436,36 @@ TEST_CASE("the state reaches prepare and each block, as AudioState hands it over
     CHECK_FALSE(processedState.has_value());
 }
 
+TEST_CASE("each block has the editors as they are when it starts, the same in all its parts")
+{
+    mode = Mode::Gain;
+    processor::RustProcessor rust(contract, functions);
+    const std::array<double, 1> gain { 1 };
+    REQUIRE(rust.prepare(48000, 32, stereo(), gain) == SOUNDOR_STATUS_OK);
+    Channels block(2, 80);
+    std::array<double, 1> published {};
+    (void)takeEditors();
+    const auto seen = [&]
+    {
+        CHECK(rust.process(block.span(), 80, gain, published, noTransport, nullptr) == SOUNDOR_STATUS_OK);
+        return takeEditors();
+    };
+    using Parts = std::vector<std::uint32_t>;
+    // None until told; three parts of at most 32 frames.
+    CHECK(seen() == Parts { 0, 0, 0 });
+    constexpr std::uint32_t shown = SOUNDOR_EDITORS_OPEN | SOUNDOR_EDITORS_VISIBLE;
+    rust.setEditors(shown);
+    CHECK(seen() == Parts { shown, shown, shown });
+    // Kept by a new preparation and a reset, until told again.
+    REQUIRE(rust.prepare(44100, 80, stereo(), gain) == SOUNDOR_STATUS_OK);
+    (void)rust.reset();
+    CHECK(seen() == Parts { shown });
+    rust.setEditors(SOUNDOR_EDITORS_OPEN);
+    CHECK(seen() == Parts { SOUNDOR_EDITORS_OPEN });
+    rust.setEditors(0);
+    CHECK(seen() == Parts { 0 });
+}
+
 TEST_CASE("process and reset do not allocate, after preparing or preparing again")
 {
     mode = Mode::Gain;
@@ -448,6 +488,7 @@ TEST_CASE("process and reset do not allocate, after preparing or preparing again
                       (void)rust.process(block.span(), 300, gain, published, noTransport, nullptr);
                       (void)rust.process(block.span(), 0, gain, published, noTransport, nullptr);
                       (void)rust.reset();
+                      rust.setEditors(SOUNDOR_EDITORS_OPEN);
                       (void)rust.process(block.span(), 300, gain, published, noTransport, nullptr, state.acquire());
                   })
               == 0);

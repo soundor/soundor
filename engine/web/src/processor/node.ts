@@ -25,6 +25,8 @@ export interface ProcessorNodeOptions {
   readonly parameters: readonly number[];
   /** The state snapshot to start with (contract.state bytes), if any. */
   readonly state?: Uint8Array;
+  /** The editors to start with (EDITORS_OPEN, EDITORS_VISIBLE); none by default. */
+  readonly editors?: number;
   /** The most frames a block holds; 1024 by default. */
   readonly maxFrames?: number;
   /** Read-only parameters' values the processing published, by slot. */
@@ -50,6 +52,11 @@ export interface ProcessorNode {
    * contract.state bytes, laid out as describeAudioState() says.
    */
   setState(snapshot: Uint8Array): void;
+  /**
+   * The plugin instance's editors, all of them together, as the processing
+   * sees them from its next block: EDITORS_OPEN and EDITORS_VISIBLE.
+   */
+  setEditors(flags: number): void;
   /** Posts a generated, owned resource payload for installation between blocks. */
   publishResource(index: number, bytes: Uint8Array): void;
   /** Bounded next-block or host-timed input. Source 1 host, 2 UI, 3 controller. */
@@ -97,6 +104,7 @@ export async function createProcessorNode(
     streams: options.streams,
     parameters: options.parameters,
     ...(options.state !== undefined ? { state: options.state.slice() } : {}),
+    ...(options.editors !== undefined ? { editors: options.editors } : {}),
     maxFrames: options.maxFrames ?? 1024,
   };
   const node = new AudioWorkletNode(context, PROCESSOR_NAME, {
@@ -150,6 +158,7 @@ export async function createProcessorNode(
       post({ type: 'parameters', values: [...values] }),
     setTransport: (values) => post({ type: 'transport', values: [...values] }),
     setState: (snapshot) => post({ type: 'state', snapshot: snapshot.slice() }),
+    setEditors: (flags) => post({ type: 'editors', flags }),
     publishResource: (index, bytes) => {
       if (disposed) return;
       const payload = bytes.slice();

@@ -174,7 +174,7 @@ it('publishes actual controller resources into a separate processor instance', a
   );
   processor.process([new Float32Array(4)], [new Float32Array(4)], 4);
   expect(processor.streamChanges().find(([index]) => index === 0)?.[1]).toEqual(
-    new Float32Array([0.5, 0, 1, 3, 23]),
+    new Float32Array([0.5, 0, 1, 3, 23, 0]),
   );
   await a.call('loadTable', 7);
   processor.process([new Float32Array(4)], [new Float32Array(4)], 4);
@@ -389,6 +389,38 @@ it("runs the editors' hooks, each change once and a resize whole", async () => {
   // Never numbered as one before it.
   a.controller.openEditor(editorView());
   expect(hooks(a)).toEqual(['closed 2 of 0 800 Err(Closed)', 'opened 3 of 1']);
+});
+it('tells the processing of its editors together, and only of changes', async () => {
+  const a = instance();
+  const told: number[] = [];
+  const stop = a.controller.subscribeEditorFlags((flags) => told.push(flags));
+  expect(a.controller.editorFlags).toBe(0);
+  const first = editorView();
+  const second = editorView();
+  const closeFirst = a.controller.openEditor(first);
+  expect(told).toEqual([3]);
+  const closeSecond = a.controller.openEditor(second);
+  first.set({ visible: false });
+  await Promise.resolve();
+  // One of them is still visible, and a focus is nothing to it.
+  second.set({ focused: true });
+  await Promise.resolve();
+  expect(told).toEqual([3]);
+  second.set({ visible: false });
+  await Promise.resolve();
+  expect(told).toEqual([3, 1]);
+  closeSecond();
+  first.set({ visible: true });
+  await Promise.resolve();
+  expect(told).toEqual([3, 1, 3]);
+  // Without the controller too: the editors are the page's.
+  a.controller.dispose();
+  closeFirst();
+  expect(told).toEqual([3, 1, 3, 0]);
+  expect(a.controller.editorFlags).toBe(0);
+  stop();
+  a.controller.openEditor(editorView());
+  expect(told).toHaveLength(4);
 });
 it('asks the page for a size, and tells the controller when it cannot', async () => {
   const a = instance();

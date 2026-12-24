@@ -27,6 +27,8 @@ export interface WorkletOptions {
   readonly parameters: readonly number[];
   /** The state snapshot to start with (contract.state bytes), if any. */
   readonly state?: Uint8Array;
+  /** The editors to start with (EDITORS_OPEN, EDITORS_VISIBLE); none by default. */
+  readonly editors?: number;
   /** The most frames a block holds; longer render quanta go in parts. */
   readonly maxFrames: number;
 }
@@ -57,6 +59,7 @@ export type WorkletCommand =
   | { readonly type: 'parameters'; readonly values: readonly number[] }
   | { readonly type: 'transport'; readonly values: readonly number[] }
   | { readonly type: 'state'; readonly snapshot: Uint8Array }
+  | { readonly type: 'editors'; readonly flags: number }
   | {
       readonly type: 'resource';
       readonly index: number;
@@ -148,6 +151,7 @@ function workletMain(Processor: typeof WasmProcessor, name: string): void {
         );
         processor.parameters.set(settings.parameters);
         if (settings.state !== undefined) processor.setState(settings.state);
+        processor.editors = settings.editors ?? 0;
         const status = processor.prepare(sampleRate, settings.maxFrames);
         if (status !== 0)
           throw new Error(
@@ -180,6 +184,7 @@ function workletMain(Processor: typeof WasmProcessor, name: string): void {
           processor.transport.set(command.values);
         // Between render quanta: the next block reads it whole.
         else if (command.type === 'state') processor.setState(command.snapshot);
+        else if (command.type === 'editors') processor.editors = command.flags;
         else if (command.type === 'resource')
           processor.publishResource(command.index, command.bytes);
         else if (command.type === 'reset') {

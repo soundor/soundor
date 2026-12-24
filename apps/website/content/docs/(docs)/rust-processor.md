@@ -89,7 +89,7 @@ when the processing configuration changes. `reset` clears history between
 blocks while retaining allocated capacity. Destruction happens outside processing.
 
 `process` receives borrowed parameters, audio, transport, publication endpoints,
-and the sample rate. Nothing borrowed from a context may be retained after the
+[the open editors](#work-only-an-editor-shows), and the sample rate. Nothing borrowed from a context may be retained after the
 call. Parameter values arrive once per block, already mapped by Soundor's
 existing parameter expressions. The context does not define another parameter
 or state system.
@@ -144,6 +144,39 @@ existing publication semantics. The UI's native methods are the
 [controller](/docs/rust-controller)'s (or, in the web runtime, its own
 implementation); there are no arbitrary UI/audio message queues, and the
 controller never reaches the processor's fields.
+
+### Work only an editor shows
+
+An analyzer's FFT or a scope's points are wasted when nobody can see them.
+`ctx.editors` says whether anyone can:
+
+```rust
+fn process(&mut self, ctx: &mut ProcessContext) {
+    self.filter(ctx);
+    if ctx.editors.visible() {
+        self.analyze(ctx); // publishes to ctx.streams
+    }
+}
+```
+
+- `open()`: at least one of the plugin instance's editors is open.
+- `visible()`: at least one open editor is visible. In the web runtime, that is
+  whether the page's tab is; VST3 does not say when a host hides an editor's
+  window, so there an open editor counts as visible.
+
+Several editors count together, as in the controller's `ctx.editor_count()` and
+`ctx.is_editor_visible()`, which have the same source: the runtime, never the UI's
+JavaScript. Both are plain values, safe on the audio thread, and the same
+throughout a block; a change reaches a later block.
+
+**The output must not depend on them.** An offline render may have no editor,
+and a user may close the editor at any moment: the audio has to stay the same.
+Use them only for what is published for display. `reset` is not called when an
+editor opens, so an analysis that starts again must expect old history: clear
+its buffers when `visible()` turns true.
+
+`PrepareContext` does not have them, as they may change before the first block:
+allocate what the analysis needs whether or not an editor is open.
 
 ## Audio resources
 

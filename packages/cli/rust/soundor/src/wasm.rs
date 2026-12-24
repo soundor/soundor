@@ -17,7 +17,7 @@
 //! 3. per block of at most `max_frames`: write each input channel's samples
 //!    at `input(i)` (a main input channel processed in place is its output's
 //!    address), the parameters, the transport and the state when it changed,
-//!    `process(frames)`, read the
+//!    `editors(flags)` when they changed, `process(frames)`, read the
 //!    outputs at `output(i)`, `published`, and the streams that changed;
 //! 4. `reset` between blocks; `destroy`.
 //!
@@ -29,6 +29,7 @@
 use std::cell::{Cell, UnsafeCell};
 
 use crate::ABI_VERSION;
+use crate::context::EditorPresence;
 pub use crate::instance::Status;
 use crate::instance::{Block, Instance, MAX_BUSES, MAX_FRAMES};
 use crate::plugin::{PUBLISHED, Parameters, STATE_SIZE, STREAMS, StateSnapshot};
@@ -113,6 +114,7 @@ pub struct WasmHandle<P: Processor> {
     transport: [f64; TRANSPORT_SLOTS],
     mailbox: Mailbox,
     state: Box<StateSnapshot>,
+    editors: EditorPresence,
     #[cfg(target_arch = "wasm32")]
     resource_input: Vec<u8>,
 }
@@ -145,6 +147,7 @@ impl<P: Processor> WasmHandle<P> {
             transport: [f64::NAN, f64::NAN, f64::NAN, 0.0, 0.0, 0.0],
             mailbox: Mailbox::new(),
             state: StateSnapshot::boxed_defaults(),
+            editors: EditorPresence::default(),
             #[cfg(target_arch = "wasm32")]
             resource_input: Vec::new(),
         }
@@ -173,6 +176,12 @@ impl<P: Processor> WasmHandle<P> {
         // SAFETY: the snapshot's own storage, which JavaScript does not write
         // during a call.
         unsafe { StateSnapshot::enums_valid((&raw const *self.state).cast()) }
+    }
+
+    /// The instance's editors from the next block on: bit 0 when one is open,
+    /// bit 1 when an open one is visible. None until told.
+    pub fn editors(&mut self, flags: u32) {
+        self.editors = EditorPresence::from_flags(flags);
     }
 
     /// The transport (see [`TRANSPORT_SLOTS`]).
@@ -334,6 +343,7 @@ impl<P: Processor> WasmHandle<P> {
             transport,
             streams: &self.mailbox,
             state: Some(&self.state),
+            editors: self.editors,
         });
         for (wire, event) in self
             .midi_output
@@ -474,6 +484,10 @@ macro_rules! __export_wasm {
             #[unsafe(no_mangle)]
             pub extern "C" fn soundor_wasm_state(pointer: *mut __Handle) -> *mut u8 {
                 handle(pointer).state()
+            }
+            #[unsafe(no_mangle)]
+            pub extern "C" fn soundor_wasm_editors(pointer: *mut __Handle, flags: u32) {
+                handle(pointer).editors(flags)
             }
             #[unsafe(no_mangle)]
             pub extern "C" fn soundor_wasm_published(pointer: *mut __Handle) -> *const f64 {

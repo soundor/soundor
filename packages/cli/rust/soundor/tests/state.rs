@@ -182,6 +182,7 @@ fn an_index_out_of_an_enums_list_is_refused_before_it_is_read() {
         streams: std::ptr::null(),
         state_size: soundor::STATE_SIZE as u32,
         state: base.cast(),
+        editors: 0,
     };
     let refused = Status::InvalidArgument as i32;
     // SAFETY: valid pointers; the snapshot's enums are what is checked.
@@ -270,6 +271,7 @@ fn the_c_abi_refuses_a_state_of_another_size_or_alignment() {
         streams: std::ptr::null(),
         state_size: size as u32,
         state: state.cast(),
+        editors: 0,
     };
     let base = state.0.as_ptr().cast::<u8>();
     // SAFETY: every block's pointers are valid; the state's size or

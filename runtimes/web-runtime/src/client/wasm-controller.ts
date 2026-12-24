@@ -64,6 +64,12 @@ export interface EditorView {
   subscribeFocus(listener: () => void): () => void;
 }
 
+/**
+ * The engine's constants of the same names (`@soundor/engine/web/processor`),
+ * which a page loads only once it starts the audio.
+ */
+const EDITORS_OPEN = 1;
+const EDITORS_VISIBLE = 2;
 /** SoundorEditorEvent. */
 const EDITOR_OPENED = 0;
 const EDITOR_CHANGED = 1;
@@ -123,6 +129,9 @@ export class WasmController {
   /** The open editors, by id: never one used before. */
   readonly #editors = new Map<number, EditorView>();
   #lastEditor = 0;
+  /** What the processing was last told of them. */
+  #editorFlags = 0;
+  readonly #editorListeners = new Set<(flags: number) => void>();
 
   constructor(
     module: WebAssembly.Module,
@@ -334,6 +343,7 @@ export class WasmController {
     const flush = () => {
       if (!changed) return;
       changed = false;
+      this.#editorsChanged();
       tell(EDITOR_CHANGED, editorState(view));
     };
     const change = () => {
@@ -349,15 +359,41 @@ export class WasmController {
     if (this.#editors.size === 0) this.context.state.store.beginEditorSession();
     // Last: its hook may ask for a size, which may change at once.
     this.#editors.set(id, view);
+    this.#editorsChanged();
     tell(EDITOR_OPENED, editorState(view));
     return () => {
       if (!this.#editors.has(id)) return;
       for (const stop of off) stop();
       flush();
       this.#editors.delete(id);
+      this.#editorsChanged();
       if (this.#editors.size === 0) this.context.state.store.endEditorSession();
       tell(EDITOR_CLOSED, new Uint8Array());
     };
+  }
+
+  /**
+   * The open editors, all of them together, as the processing sees them
+   * (EDITORS_OPEN, EDITORS_VISIBLE): whether or not the controller is still
+   * there to hear of them.
+   */
+  get editorFlags(): number {
+    return this.#editorFlags;
+  }
+
+  /** Hears each change of `editorFlags`. */
+  subscribeEditorFlags(listener: (flags: number) => void): () => void {
+    this.#editorListeners.add(listener);
+    return () => this.#editorListeners.delete(listener);
+  }
+
+  #editorsChanged(): void {
+    let flags = this.#editors.size > 0 ? EDITORS_OPEN : 0;
+    for (const view of this.#editors.values())
+      if (view.isVisible()) flags |= EDITORS_VISIBLE;
+    if (flags === this.#editorFlags) return;
+    this.#editorFlags = flags;
+    for (const listener of [...this.#editorListeners]) listener(flags);
   }
 
   /** Cancels the calls of a disposed UI context without destroying stores. */

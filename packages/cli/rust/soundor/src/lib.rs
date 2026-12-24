@@ -112,7 +112,7 @@ pub mod wasm;
 pub mod wire;
 
 pub use audio::{Audio, Bus, BusMut, Channels as ChannelIter, ChannelsMut};
-pub use context::{ActiveLayout, PrepareContext, ProcessContext};
+pub use context::{ActiveLayout, EditorPresence, PrepareContext, ProcessContext};
 #[doc(hidden)]
 pub use controller::ParameterValue;
 pub use controller::{
@@ -159,6 +159,6 @@ pub mod prelude {
 
 /// The version of the ABI between the runtimes and the processor. A runtime
 /// refuses a processor built with another.
-pub const ABI_VERSION: u32 = 2;
+pub const ABI_VERSION: u32 = 3;
 
 pub use host::CONTROLLER_ABI_VERSION;

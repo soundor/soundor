@@ -83,6 +83,17 @@ test('the Rust controller answers, and the processor streams what it plays', asy
   );
 });
 
+test("the processor knows of the page's editor", async ({ page }) => {
+  await openPlugin(page);
+  await page
+    .getByRole('button', { name: 'Host settings', exact: true })
+    .click();
+  await page.getByLabel('Watch editors', { exact: true }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  // Open, and visible.
+  await expect(byDebugId(page, 'native.peak')).toHaveText('Peak 0.750');
+});
+
 test('saveFile() downloads the file', async ({ page }) => {
   await openPlugin(page);
   const downloading = page.waitForEvent('download');

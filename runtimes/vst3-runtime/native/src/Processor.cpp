@@ -227,6 +227,16 @@ namespace soundor::vst3
             }
             return kResultOk;
         }
+        if (std::strcmp(message->getMessageID(), "soundor.editors") == 0)
+        {
+            // Whether an editor is open, and visible: the next block has it.
+            int64 flags = 0;
+            if (message->getAttributes()->getInt("flags", flags) != kResultOk)
+                return kInvalidArgument;
+            if (rust != nullptr)
+                rust->setEditors(static_cast<std::uint32_t>(flags));
+            return kResultOk;
+        }
         if (std::strcmp(message->getMessageID(), "soundor.state") != 0)
             return AudioEffect::notify(message);
         // The controller's state changed (the UI, the Rust

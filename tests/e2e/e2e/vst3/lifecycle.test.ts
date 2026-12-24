@@ -1,7 +1,7 @@
 // The Rust controller's lifecycle in a real host: its hooks for the editors
 // the host opens, resizes and closes, for preset loads and restores, and the
 // sizes it asks the host for.
-import { launchPlugin, type Vst3Plugin } from '@soundor/vitest-e2e';
+import { launchHost, launchPlugin, type Vst3Plugin } from '@soundor/vitest-e2e';
 import { expect, test } from 'vitest';
 
 /** Shows the hooks so far, as the controller wrote them down. */
@@ -34,6 +34,30 @@ test('each editor opens and closes once, numbered anew', async () => {
       'opened 3 of 1',
     ),
   );
+});
+
+/** What the processor sees of the editors, which `watch` makes it play. */
+async function watched(host: Awaited<ReturnType<typeof launchHost>>) {
+  const { outputs } = await host.process({ frames: 512 });
+  return outputs[0]![0]![0];
+}
+
+test('the processor knows of a visible editor, until the host closes it', async () => {
+  const plugin = await launchPlugin();
+  await plugin.host.parameter('Watch editors').set(1);
+  await expect.poll(() => watched(plugin.host)).toBe(0.75);
+
+  await plugin.host.closeEditor();
+  await expect.poll(() => watched(plugin.host)).toBe(0);
+
+  await plugin.openEditor();
+  await expect.poll(() => watched(plugin.host)).toBe(0.75);
+});
+
+test('without an editor, as a host renders offline, the processor sees none', async () => {
+  const host = await launchHost();
+  await host.parameter('Watch editors').set(1);
+  expect(await watched(host)).toBe(0);
 });
 
 test('a size the controller asks for, and one the host sets, are told as they are', async () => {
