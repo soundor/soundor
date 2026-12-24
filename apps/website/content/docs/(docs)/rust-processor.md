@@ -130,7 +130,7 @@ types; choices become generated enums. Config defaults, ranges, snapping and
 mapping remain authoritative. Use the generated type's documentation in your
 editor rather than copying the contract into Rust.
 
-The persistent state fields declared with `audio: true` arrive as
+The state fields declared with `audio: true`, whatever their lifetime, arrive as
 `ctx.state` (a generated `soundor::StateSnapshot`, also in `PrepareContext`),
 typed as declared: `ctx.state.processing_mode` is an `i32`, an array a
 `StateArray` that reads as a slice. A block sees one snapshot throughout, and

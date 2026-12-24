@@ -62,6 +62,9 @@ const config = resolveConfig({
         default: [{ gain: 1, shape: 'sine', solo: false }],
       },
       compare: { type: 'Snapshot?', default: null },
+      // Not a document's: a value one has is ignored.
+      scratch: { type: 'int32', default: 1, lifetime: 'instance' },
+      solo: { type: 'int8?', default: null, lifetime: 'editor' },
     },
   },
 });
@@ -97,6 +100,10 @@ const document = (
 const documents: Record<string, string> = {
   'a document that fits': document({ parameters, state: current }),
   'an empty document': '{"version":1}',
+  'values of state that is no longer saved': document({
+    parameters,
+    state: { ...current, scratch: 7, solo: 'junk' },
+  }),
   'envelope keys and values a later version added': document(
     {
       parameters: { ...parameters, width: 0.5 },

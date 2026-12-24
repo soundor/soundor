@@ -69,8 +69,10 @@ use crate::schedule::{ControlItem, ControlQueue, Schedule, ScheduleError};
 /// ```
 ///
 /// Neither store is persistent: nothing in them is saved with the plugin,
-/// recorded in History or seen by the processor. Persistent data belongs in
-/// soundor.config's `schema.state`, which [`TaskContext::state`] reads and writes.
+/// recorded in History or seen by the processor. Data the UI, the processor
+/// or a saved project needs belongs in soundor.config's `schema.state`, whose
+/// `lifetime` says how long it lasts, and which [`TaskContext::state`] reads
+/// and writes.
 pub trait Controller: 'static {
     /// Opts into explicitly published processor MIDI. Called through the
     /// existing controller task pump on the control thread, without an editor.
@@ -110,7 +112,9 @@ pub trait Controller: 'static {
     /// Called after a preset was loaded, by the UI, the host page or the
     /// controller itself: its values are in place, and it is the selection
     /// ([`PresetsAccess::selection`] has its name, and
-    /// [`list`](PresetsAccess::list) its metadata). A load inside a History
+    /// [`list`](PresetsAccess::list) its metadata). What soundor.config
+    /// declares `preset: 'reset'` is back at its default: declare that
+    /// rather than resetting it here. A load inside a History
     /// transaction counts once the transaction ended, and not if it failed.
     ///
     /// Not called for a load that failed, a preset saved, undo and redo, or
@@ -126,7 +130,9 @@ pub trait Controller: 'static {
 
     /// Called once for each editor that opens, before its UI's code runs:
     /// it is in [`TaskContext::editors`], with the size it opens at, and
-    /// takes requests. Does nothing by default.
+    /// takes requests. The first one to open begins the editor session:
+    /// editor state (`lifetime: 'editor'`) is at its defaults, and takes
+    /// writes from now on. Does nothing by default.
     fn editor_opened(_ctx: &mut TaskContext<'_, Self>, _editor: &Editor)
     where
         Self: Sized,
@@ -137,8 +143,10 @@ pub trait Controller: 'static {
     /// became of its JavaScript: it is no longer in
     /// [`TaskContext::editors`], `editor` is as last known, and requests to
     /// it fail. The controller and the audio go on, with
-    /// [`editor_count`](TaskContext::editor_count) editors left. Does
-    /// nothing by default.
+    /// [`editor_count`](TaskContext::editor_count) editors left. After the
+    /// last one, editor state (`lifetime: 'editor'`) is already back at its
+    /// defaults, and keeps them until an editor opens. Does nothing by
+    /// default.
     fn editor_closed(_ctx: &mut TaskContext<'_, Self>, _editor: &Editor)
     where
         Self: Sized,
@@ -264,8 +272,8 @@ pub struct TaskContext<'a, C: Controller> {
     /// `set()`, which edits one as the UI does (constrained, recorded in
     /// History, told to the host).
     pub params: ParameterAccess<'a>,
-    /// The persistent state, typed as declared, through the state store the
-    /// UI uses: a change reaches the UI, History and the processor's
+    /// The state (`schema.state`), typed as declared, through the state store
+    /// the UI uses: a change reaches the UI, History and the processor's
     /// snapshot as the UI's own do.
     pub state: StateAccess<'a>,
     /// Publishes typed native events to open editors on their next delivery.
@@ -519,7 +527,7 @@ impl<'a, T: ParameterValue> ReadOnlyParameter<'a, T> {
     }
 }
 
-/// A persistent state field, through the runtime's state store.
+/// A state field, through the runtime's state store.
 pub struct StateField<'a, T> {
     host: &'a Host,
     index: u32,
@@ -528,7 +536,7 @@ pub struct StateField<'a, T> {
 }
 
 impl<'a, T: StateValue> StateField<'a, T> {
-    // Unused by a plugin without persistent state.
+    // Unused by a plugin without state.
     #[allow(dead_code)]
     pub(crate) fn new(host: &'a Host, index: u32, name: &'static str) -> Self {
         Self {
@@ -555,6 +563,12 @@ impl<'a, T: StateValue> StateField<'a, T> {
     /// `maxLength`), recorded in History, and published to the UI and, for
     /// an `audio: true` field, to the processing. Panics with the reason
     /// when the value is refused; [`try_set`](Self::try_set) returns it.
+    ///
+    /// Editor state (`lifetime: 'editor'`) keeps its default while no editor
+    /// is open: any other value is refused then. So is a write
+    /// [`schedule`](AsyncTaskContext::schedule)d by an async task that
+    /// outlived the editor session it was started in, which must not reach
+    /// a later one: use `try_set` there.
     pub fn set(&self, value: impl Into<T>) {
         if let Err(error) = self.try_set(value) {
             panic!("state.{}: {error}", self.name);
@@ -624,6 +638,8 @@ pub struct AsyncTaskContext<C: Controller> {
     /// The plugin's identity.
     pub plugin: PluginInfo,
     core: Arc<Core<C>>,
+    // The editor session it was made in; 0 when no editor was open.
+    session: u64,
 }
 
 impl<C: Controller> Clone for AsyncTaskContext<C> {
@@ -634,12 +650,13 @@ impl<C: Controller> Clone for AsyncTaskContext<C> {
             midi: self.midi.clone(),
             plugin: self.plugin,
             core: self.core.clone(),
+            session: self.session,
         }
     }
 }
 
 impl<C: Controller> AsyncTaskContext<C> {
-    pub(crate) fn new(core: &Arc<Core<C>>) -> Self {
+    pub(crate) fn new(core: &Arc<Core<C>>, session: u64) -> Self {
         Self {
             store: AsyncStore {
                 shared: SharedStore { core: core.clone() },
@@ -648,6 +665,7 @@ impl<C: Controller> AsyncTaskContext<C> {
             midi: core.midi.clone(),
             plugin: PluginInfo::CURRENT,
             core: core.clone(),
+            session,
         }
     }
 
@@ -667,12 +685,16 @@ impl<C: Controller> AsyncTaskContext<C> {
     /// down before the callback ran, and [`ScheduleError::Panicked`] when it
     /// panicked. A callback's own errors are its return value:
     /// `ctx.schedule(|ctx| ctx.presets.load(&PresetRef::factory("warm"))).await??`.
+    ///
+    /// The editors may have closed meanwhile. The callback runs all the
+    /// same, but editor state refuses what a task of an earlier editor
+    /// session writes ([`StateField::try_set`] returns why).
     pub fn schedule<R, F>(&self, callback: F) -> Schedule<C, F, R>
     where
         F: FnOnce(&mut TaskContext<'_, C>) -> R + Send + 'static,
         R: Send + 'static,
     {
-        Schedule::new(self.core.clone(), callback)
+        Schedule::new(self.core.clone(), self.session, callback)
     }
 }
 
@@ -756,10 +778,40 @@ pub(crate) struct Instance<C: NativeMethods> {
     shut_down: Cell<bool>,
     initialized: Cell<bool>,
     editors: Rc<Editors>,
+    sessions: RefCell<Sessions>,
     // Events whose hooks are still to run: they came during a call.
     events: RefCell<VecDeque<Event>>,
     wake: Wake,
     midi: RefCell<Option<crate::midi::MidiReceiver>>,
+}
+
+/// The editor sessions: one lasts from the first editor that opens to the
+/// last that closes. Kept as the runtime tells, ahead of the hooks, which
+/// may have to wait.
+#[derive(Default)]
+struct Sessions {
+    open: Vec<u64>,
+    last: u64,
+}
+
+impl Sessions {
+    fn told(&mut self, event: &Event) {
+        match event {
+            Event::EditorOpened(id, _) if !self.open.contains(id) => {
+                if self.open.is_empty() {
+                    self.last += 1;
+                }
+                self.open.push(*id);
+            }
+            Event::EditorClosed(id) => self.open.retain(|open| open != id),
+            _ => {}
+        }
+    }
+
+    /// The session there is, or 0: a number never used before.
+    fn current(&self) -> u64 {
+        if self.open.is_empty() { 0 } else { self.last }
+    }
 }
 
 /// Polls a method's future, turning a panic into its failure.
@@ -809,6 +861,7 @@ impl<C: NativeMethods> Instance<C> {
             }),
             local: RefCell::new(C::Local::default()),
             editors: Editors::new(host.clone()),
+            sessions: RefCell::new(Sessions::default()),
             events: RefCell::new(VecDeque::new()),
             wake,
             initialized: Cell::new(false),
@@ -820,12 +873,20 @@ impl<C: NativeMethods> Instance<C> {
     }
 
     pub fn async_context(&self) -> AsyncTaskContext<C> {
-        AsyncTaskContext::new(&self.core)
+        AsyncTaskContext::new(&self.core, self.sessions.borrow().current())
     }
 
     /// Runs `body` with a fresh [`TaskContext`].
     pub fn with_context<R>(
         &self,
+        body: impl FnOnce(&mut TaskContext<'_, C>) -> R,
+    ) -> Result<R, CallError> {
+        self.with_host(&self.host, body)
+    }
+
+    fn with_host<R>(
+        &self,
+        host: &Host,
         body: impl FnOnce(&mut TaskContext<'_, C>) -> R,
     ) -> Result<R, CallError> {
         if self.shut_down.get() {
@@ -840,11 +901,11 @@ impl<C: NativeMethods> Instance<C> {
                 local: &mut *local,
                 shared: &self.core.shared,
             },
-            params: ParameterAccess::new(&self.host),
-            state: StateAccess::new(&self.host),
-            events: plugin::event_publishers(&self.host),
-            history: HistoryAccess { host: &self.host },
-            presets: PresetsAccess { host: &self.host },
+            params: ParameterAccess::new(host),
+            state: StateAccess::new(host),
+            events: plugin::event_publishers(host),
+            history: HistoryAccess { host },
+            presets: PresetsAccess { host },
             processor: &self.core.processor,
             midi: self.core.midi.clone(),
             plugin: PluginInfo::CURRENT,
@@ -887,6 +948,7 @@ impl<C: NativeMethods> Instance<C> {
         if self.shut_down.get() {
             return Err(CallError::ShutDown);
         }
+        self.sessions.borrow_mut().told(&event);
         {
             let mut events = self.events.borrow_mut();
             match (events.back_mut(), &event) {
@@ -1032,12 +1094,16 @@ impl<C: NativeMethods> Instance<C> {
                 }
                 // A cancelled callback is dropped: it never runs, and is no
                 // task of the control thread's.
-                Some(ControlItem::Task(task)) if !task.pending() => {}
-                Some(ControlItem::Task(task)) => {
+                Some(ControlItem::Task { task, .. }) if !task.pending() => {}
+                Some(ControlItem::Task { task, session }) => {
                     // A callback's panic is its future's error, not ours. Its
                     // future may cancel it between `pending` and here: `run`
                     // decides under the slot's lock.
-                    self.with_context(|ctx| task.run(ctx))?;
+                    if session == self.sessions.borrow().current() {
+                        self.with_context(|ctx| task.run(ctx))?;
+                    } else {
+                        self.with_host(&self.host.expired(), |ctx| task.run(ctx))?;
+                    }
                     return Ok(Ran::Task);
                 }
                 Some(ControlItem::Completion { operation, result }) => {
@@ -1075,7 +1141,7 @@ impl<C: NativeMethods> Instance<C> {
         self.midi.borrow_mut().take();
         for item in self.core.control.close() {
             match item {
-                ControlItem::Task(task) => task.shut_down(),
+                ControlItem::Task { task, .. } => task.shut_down(),
                 ControlItem::Completion { .. } => {}
             }
         }
@@ -1083,7 +1149,7 @@ impl<C: NativeMethods> Instance<C> {
         self.operations.borrow_mut().clear();
         // What tasks dropped meanwhile queued, discarded.
         for item in self.core.control.close() {
-            if let ControlItem::Task(task) = item {
+            if let ControlItem::Task { task, .. } = item {
                 task.shut_down();
             }
         }

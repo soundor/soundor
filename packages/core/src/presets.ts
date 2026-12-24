@@ -211,6 +211,8 @@ export interface PresetsOptions {
   readonly history?: StateHistory;
   /** The ids of the parameters presets carry, in the config's order. Without it, the factory presets' (all writable ones without any). */
   readonly presetParameters?: readonly string[];
+  /** The ids of the parameters a load sets back to their defaults (`preset: 'reset'`), which `restorable` has. */
+  readonly resetParameters?: readonly string[];
   /** The parameters' restore rules (`RestorableParameter`), for reading preset files. */
   readonly restorable?: readonly RestorableParameter[];
   /** The user's preset files; without them, there are no user presets. */
@@ -306,6 +308,8 @@ export class Presets {
   readonly history: StateHistory;
   readonly #options: PresetsOptions;
   readonly #scope: readonly string[];
+  /** The parameters a load resets, and their defaults. */
+  readonly #resets: readonly (readonly [PresetParameter, unknown])[];
   /** The first read of the user's preset files (at once without any). */
   readonly ready: Promise<void>;
   constructor(
@@ -322,6 +326,13 @@ export class Presets {
       (catalog[0] === undefined
         ? parameters.map((p) => p.id)
         : Object.keys(catalog[0].parameters));
+    this.#resets = (options.resetParameters ?? []).map((id) => {
+      const parameter = parameters.find((p) => p.id === id);
+      const declared = options.restorable?.find((p) => p.id === id);
+      if (!parameter || !declared)
+        throw new TypeError(`Unknown preset parameter '${id}'`);
+      return [parameter, declared.default] as const;
+    });
     // Only the fields a preset holds: a load writes those and leaves the
     // rest of the state alone.
     this.#factory = catalog.map((preset) => ({
@@ -368,7 +379,8 @@ export class Presets {
   /** Every preset: the factory ones in the config's order, then the user's. Frozen; the same array until the list changes. */
   list = (): readonly Preset[] => this.#list;
   /**
-   * Writes the preset's values (only what presets carry) and selects it, as
+   * Writes the preset's values (only what presets carry), sets what is
+   * declared `preset: 'reset'` back to its default, and selects the preset, as
    * one History entry when `options` record it. Throws a TypeError for a
    * preset that is not in the list.
    */
@@ -391,6 +403,9 @@ export class Presets {
           }
           for (const [key, value] of Object.entries(entry.state))
             this.state.fields[key]!.set(value);
+          for (const [parameter, value] of this.#resets)
+            parameter.set(value as never);
+          this.state.resetForPreset();
           this.history.edit('presets:selection', () =>
             Object.freeze({ ...wanted, name }),
           );

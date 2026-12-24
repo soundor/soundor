@@ -106,9 +106,7 @@ it("hands each restore's report to the controller's restored()", () => {
         version: 1,
         parameters: { removed: 1 },
         state: {
-          ...(JSON.parse(
-            stateJson(a.context.state.store.snapshot()),
-          ) as object),
+          ...(JSON.parse(stateJson(a.context.state.store.saved())) as object),
           old: true,
         },
       }),
@@ -450,4 +448,51 @@ it('shuts the controller down once, its open editors closed first', () => {
   close();
   a.context.state.presets.load({ source: 'factory', id: 'warm' });
   expect(a.context.state.store.fields['tags']!.get()).toEqual([]);
+});
+
+it('keeps editor state from the first editor to the last, with or without the controller', () => {
+  const a = instance();
+  const { store } = a.context.state;
+  const solo = store.fields['soloBand']!;
+  const heard: unknown[] = [];
+  solo.subscribe((value) => heard.push(value));
+  expect(() => solo.set(1)).toThrow('no editor is open');
+  const first = a.controller.openEditor(editorView());
+  solo.set(1);
+  store.fields['scratch']!.set(5);
+  const second = a.controller.openEditor(editorView());
+  first();
+  first();
+  expect(solo.get()).toBe(1);
+  second();
+  expect(solo.get()).toBe(null);
+  expect(store.fields['scratch']!.get()).toBe(5);
+  const last = a.controller.openEditor(editorView());
+  expect(solo.get()).toBe(null);
+  solo.set(2);
+  // Gone (a trap does the same): the editor closes all the same.
+  a.controller.dispose();
+  expect(solo.get()).toBe(2);
+  last();
+  expect(heard).toEqual([1, null, 2, null]);
+});
+it('resets what is declared so before the controller hears of the preset', () => {
+  const a = instance();
+  const { presets, store } = a.context.state;
+  const steps = a.context.parameters.list.find((p) => p.id === 'steps')!;
+  a.controller.openEditor(editorView());
+  steps.set(3 as never);
+  store.fields['delta']!.set(true);
+  store.fields['soloBand']!.set(4);
+  store.fields['scratch']!.set(5);
+  presets.load({ source: 'factory', id: 'warm' }, { history: true });
+  expect(steps.get()).toBe(0);
+  expect(store.snapshot()).toMatchObject({
+    delta: false,
+    soloBand: null,
+    scratch: 5,
+  });
+  a.context.parameters.history.undo();
+  expect(steps.get()).toBe(3);
+  expect(store.snapshot()).toMatchObject({ delta: true, soloBand: null });
 });

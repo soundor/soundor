@@ -14,7 +14,7 @@ read or hear.
 | Module (`src/`) | What it exercises                                                                                 |
 | --------------- | ------------------------------------------------------------------------------------------------- |
 | `rendering/`    | One opaque color drawn by a view's style, a 2D canvas, WebGL 2 and an SVG image; text             |
-| `controls/`     | Parameters as a slider, a radio group and a toggle; presets; state the session saves              |
+| `controls/`     | Parameters as a slider, a radio group and a toggle; presets and resets; state of each lifetime    |
 | `native/`       | The Rust controller's sync and async methods and its event; the processor's streams               |
 | `web-apis/`     | The JavaScript language and Web globals, checked inside the runtime; `fetch()`; `soundor:storage` |
 | `scrolling/`    | A list clipped to its box, scrolled by the wheel                                                  |

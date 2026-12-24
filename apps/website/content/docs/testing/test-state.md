@@ -36,6 +36,12 @@ test('restores a 0.1.0 project', async () => {
   what the test sees is what a host loading the project gets.
 - **Not a Soundor document** (not JSON, not an object, another `version`)
   throws, and nothing changes.
+- **Persistent state only:** instance and editor state keeps its value, and a
+  value the document holds for it is in `ignored`.
+- **An editor is open** throughout a test, so state with
+  [`lifetime: 'editor'`](/docs/api/state#editor-state) can be written. Test what
+  closing the editor does in [Rust](/docs/rust-controller#testing) or
+  [end to end](/docs/testing).
 - **History is cleared,** as after a host's restore.
 - **No Rust runs:** a document older than `schema.version` is restored as it
   is, without the plugin's `migrate`. Test the migration in Rust, and pass

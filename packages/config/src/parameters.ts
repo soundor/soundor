@@ -10,6 +10,7 @@
  * implement it, from one definition.
  */
 
+import type { PresetBehavior } from '@soundor/core';
 import type { Expression, ExpressionContext } from '@soundor/expression';
 
 /**
@@ -68,12 +69,15 @@ export interface ParameterBase {
   /** Who may change it; `'automatable'` by default. */
   access?: ParameterAccess;
   /**
-   * Whether presets carry it: `true` by default. `false` keeps a preset load
-   * from writing it, for a parameter that is not part of the sound (a
-   * listening aid, an editing mode). The bypass parameter and read-only ones
-   * are never in presets, and cannot set it to `true`.
+   * What presets do with it: `true`, the default, carries its value. `false`
+   * keeps a preset load from changing it, for a parameter that is not part of
+   * the sound (an output trim). `'reset'` is not carried either, but each
+   * preset load sets it back to its default, once: the user and the host's
+   * automation change it afterwards as ever. The host saves and automates
+   * the parameter the same whichever it is. Presets never touch the bypass
+   * parameter and read-only ones, which only take `false`.
    */
-  preset?: boolean;
+  preset?: PresetBehavior;
 }
 
 /** What a mapping's `toValue` receives: `e.normalized`, a float64 in [0, 1]. */
@@ -344,21 +348,26 @@ interface ResolvedParameterBase {
   readonly id: string;
   readonly label: string;
   readonly access: ParameterAccess;
-  /** Present, and `false`, when the declaration keeps it out of presets. */
-  readonly preset?: false;
+  /** Present when presets do not carry it: whether a load leaves it alone or resets it. */
+  readonly preset?: false | 'reset';
   readonly semantics: ParameterSemantics;
 }
 
 /**
- * Whether presets carry the parameter: not when it declares `preset: false`,
- * nor the bypass parameter, nor a read-only one.
+ * Whether presets carry the parameter: not when it declares `preset: false`
+ * or `'reset'`, nor the bypass parameter, nor a read-only one.
  */
 export function inPreset(parameter: ResolvedParameter): boolean {
   return (
-    parameter.preset !== false &&
+    parameter.preset === undefined &&
     parameter.role !== 'bypass' &&
     parameter.access !== 'readOnly'
   );
+}
+
+/** Whether a preset load sets the parameter back to its default (`preset: 'reset'`). */
+export function resetsWithPreset(parameter: ResolvedParameter): boolean {
+  return parameter.preset === 'reset';
 }
 
 export interface ResolvedNumericParameter extends ResolvedParameterBase {

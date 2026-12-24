@@ -124,13 +124,15 @@ namespace soundor::vst3
         for (std::size_t i = 0; i < stateSchema.size(); ++i)
         {
             const auto& field = stateSchema.field(i);
-            stateStore->initialize(field.name, field.defaultJson,
-                                   [this, i](const std::string& json)
-                                   {
-                                       if (stateSchema.canonical(i, std::string_view(json)) != json)
-                                           throw std::invalid_argument("state." + stateSchema.field(i).name
-                                                                       + ": not canonical state JSON");
-                                   });
+            stateStore->initialize(
+                field.name, field.defaultJson,
+                [this, i](const std::string& json)
+                {
+                    if (stateSchema.canonical(i, std::string_view(json)) != json)
+                        throw std::invalid_argument("state." + stateSchema.field(i).name
+                                                    + ": not canonical state JSON");
+                },
+                field.lifetime);
         }
         for (std::size_t i = 0; i < plugin.parameters.size(); ++i)
             parameterEditors.push_back(std::make_unique<ParameterEditor>(plugin, i, *this, stateHistory));
@@ -148,8 +150,9 @@ namespace soundor::vst3
                                       stateSchema, migrateDocument);
         // Every state change, from any path, reaches the processor whole.
         for (std::size_t i = 0; i < stateSchema.size(); ++i)
-            stateSubscriptions.push_back(
-                stateStore->subscribe(stateSchema.field(i).name, [this](const std::string&) { sendState(); }));
+            stateSubscriptions.push_back(stateStore->subscribe(
+                stateSchema.field(i).name, [this, saved = stateSchema.field(i).lifetime == Lifetime::Persistent](
+                                               const std::string&) { sendState(saved); }));
     }
 
     Controller::~Controller()
@@ -379,6 +382,30 @@ namespace soundor::vst3
             tellRestored();
     }
 
+    void Controller::editorSessionStarted() noexcept
+    {
+        try
+        {
+            stateStore->beginEditorSession();
+        }
+        catch (const std::exception& error)
+        {
+            hookFailed(error.what());
+        }
+    }
+
+    void Controller::editorSessionEnded() noexcept
+    {
+        try
+        {
+            stateStore->endEditorSession();
+        }
+        catch (const std::exception& error)
+        {
+            hookFailed(error.what());
+        }
+    }
+
     void Controller::hookFailed(std::string_view message) noexcept
     {
         try
@@ -432,6 +459,8 @@ namespace soundor::vst3
             }
             stateStore->resetGestures();
             stateStore->replace(document.state);
+            // Its entries are of the values the restore replaced.
+            stateHistory.clear();
             stateStore->restored(json::write(document.report.toJson()));
             restored = true;
             factoryPresets->restored(document.preset);
@@ -567,7 +596,7 @@ namespace soundor::vst3
         endEdit(definition.parameters[index].vstId);
     }
 
-    void Controller::sendState()
+    void Controller::sendState(bool saved)
     {
         if (restoring || shutDown)
             return;
@@ -576,12 +605,13 @@ namespace soundor::vst3
             return;
         try
         {
-            const auto values = json::write(stateSchema.write(stateStore->snapshot()));
+            const auto values = json::write(stateSchema.write(stateStore->snapshot(), StateSchema::Scope::All));
             message->setMessageID("soundor.state");
             message->getAttributes()->setBinary("values", values.data(), static_cast<uint32>(values.size()));
             sendMessage(message);
             // The host's parameters do not show it: the project is modified.
-            setDirty(true);
+            if (saved)
+                setDirty(true);
         }
         catch (const std::exception& error)
         {

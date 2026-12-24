@@ -166,7 +166,7 @@ gets a `&mut TaskContext`, made for that one call:
 | `store.local`  | `&mut LocalStore`                                                                                                                                                                                         |
 | `store.shared` | `&SharedStore`                                                                                                                                                                                            |
 | `params`       | every parameter, typed as declared: `get()`, and `set()` for writable ones, as the UI edits them (constrained, recorded in History, told to the host)                                                     |
-| `state`        | every persistent state field, typed as declared: `get()`, `set()` and `try_set()`, through the state store the UI uses                                                                                    |
+| `state`        | every state field, typed as declared: `get()`, `set()` and `try_set()`, through the state store the UI uses                                                                                               |
 | `events`       | typed [native event](/docs/api/native#events) publishers                                                                                                                                                  |
 | `history`      | `undo()`, `redo()`, `can_undo()`, `can_redo()`: the plugin's one History                                                                                                                                  |
 | `presets`      | `list()`, `load(&PresetRef)`, `load_recorded()`, `selection()`, and the user presets' `save()`, `overwrite()`, `rename()`, `delete()` and `export()`: the plugin's presets, as `soundor:presets` has them |
@@ -548,9 +548,41 @@ impl Controller for PluginController {
 
 The audio does not depend on any of this: stop what is for display only.
 `editor_closed` comes from the editor itself, not from the UI's code, so it
-also runs when the JavaScript failed or never started. Nothing resets by
-itself when an editor closes or a preset loads: state, parameters and the
-stores stay as they are.
+also runs when the JavaScript failed or never started.
+
+Do not write hooks to reset values: declare it in the config. State with
+[`lifetime: 'editor'`](/docs/api/state#editor-state) returns to its default when
+the last editor closes, and a parameter or state with
+[`preset: 'reset'`](/docs/api/presets#preset-behaviors) when a preset loads. By
+the time a hook runs, it is done:
+
+| Hook                                | Already happened                                                      |
+| ----------------------------------- | --------------------------------------------------------------------- |
+| `editor_opened`, the first editor's | the editor session started: editor state may be written               |
+| `editor_closed`, the last editor's  | the session ended: editor state is at its default, and stays there    |
+| `preset_loaded`                     | the preset's values and the resets are in place, in one History entry |
+
+Everything else stays as it is, the stores included.
+
+### Editor state in async tasks
+
+Closing an editor cancels the calls it made, but a task's work can still outlast
+the editor session it started in: a context kept by a detached `unblock`
+thread, for instance. What it then schedules cannot write editor state, even if a new session has started:
+`try_set()` returns the error (`the editor session this task was started in is
+over`), and `set()` panics. Use `try_set()` where that can happen:
+
+```rust
+async fn find_resonance(ctx: AsyncTaskContext<Self>) -> Result<(), Error> {
+    let band = analyse().await;
+    ctx.schedule(move |ctx| {
+        // Refused when the last editor closed meanwhile.
+        let _ = ctx.state.solo_band.try_set(band);
+    })
+    .await?;
+    Ok(())
+}
+```
 
 ### In each runtime
 
@@ -680,7 +712,9 @@ fn publishes_the_wavetable() {
 name as the runtime does, with encoded arguments; `restored(&report)` runs
 `Controller::restored` as a restore does, and `load_preset(&preset)`
 `preset_loaded`; `cancel()` and
-`shutdown()` do what an editor closing and the plugin's destruction do. Editors are the test's to open:
+`shutdown()` do what an editor closing and the plugin's destruction do.
+Editor state and resets follow the config, as in a runtime: open an editor
+before writing state with `lifetime: 'editor'`. Editors are the test's to open:
 
 ```rust
 use soundor::testing::{TestController, TestEditor};

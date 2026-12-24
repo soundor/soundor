@@ -1,6 +1,11 @@
 import { expect, it } from 'vitest';
 
-import { ConfigError, resolveConfig } from '../index';
+import {
+  ConfigError,
+  inPreset,
+  resetsWithPreset,
+  resolveConfig,
+} from '../index';
 
 function issues(config: unknown): { path: string; message: string }[] {
   try {
@@ -128,7 +133,25 @@ it.each([
     },
     'a read-only parameter is never in presets',
   ],
-  [{ type: 'boolean', default: false, preset: 'yes' }, 'expected a boolean'],
+  [
+    { type: 'boolean', default: false, preset: 'yes' },
+    "expected true, false or 'reset'",
+  ],
+  [
+    { type: 'boolean', default: false, role: 'bypass', preset: 'reset' },
+    'a preset load never changes the bypass parameter',
+  ],
+  [
+    {
+      type: 'float32',
+      min: 0,
+      max: 1,
+      default: 0,
+      access: 'readOnly',
+      preset: 'reset',
+    },
+    'a preset load cannot change a read-only parameter',
+  ],
 ])('rejects a preset flag that cannot apply %#', (declaration, message) => {
   expect(
     issues({
@@ -136,6 +159,53 @@ it.each([
       schema: { ...base.schema, parameters: { flag: declaration } },
     }),
   ).toEqual([{ path: 'schema.parameters.flag.preset', message }]);
+});
+
+it('keeps what a preset load resets out of the factory presets', () => {
+  const config = {
+    ...base,
+    schema: {
+      ...base.schema,
+      parameters: {
+        ...base.schema.parameters,
+        delta: { type: 'boolean', default: false, preset: 'reset' },
+      },
+    },
+  };
+  const resolved = resolveConfig({
+    ...config,
+    presets: [{ id: 'a', name: 'A' }],
+  } as never);
+  const delta = resolved.parameters.find((p) => p.id === 'delta')!;
+  expect([inPreset(delta), resetsWithPreset(delta)]).toEqual([false, true]);
+  // Automation and access are none of a preset's business.
+  expect(delta.access).toBe('automatable');
+  expect(resolved.presets![0]!.parameters).not.toHaveProperty('delta');
+  expect(
+    issues({
+      ...config,
+      presets: [{ id: 'a', name: 'A', parameters: { delta: true } }],
+    }),
+  ).toEqual([
+    {
+      path: 'presets[0].parameters.delta',
+      message: "'delta' declares preset: 'reset', so presets do not carry it",
+    },
+  ]);
+});
+
+it('gives parameters no lifetime', () => {
+  expect(() =>
+    resolveConfig({
+      ...base,
+      schema: {
+        ...base.schema,
+        parameters: {
+          flag: { type: 'boolean', default: false, lifetime: 'instance' },
+        },
+      },
+    } as never),
+  ).toThrow('Invalid Soundor config');
 });
 
 it('rejects a state preset flag that is not a boolean', () => {
@@ -188,10 +258,12 @@ it('checks factory value types against the declared parameters and state', async
         },
         bypass: { type: 'boolean', default: false, role: 'bypass' },
         solo: { type: 'boolean', default: false, preset: false },
+        delta: { type: 'boolean', default: false, preset: 'reset' },
       },
       state: {
         title: { type: 'string', default: 'Init', preset: true },
         view: { type: 'int32', default: 0 },
+        mode: { type: 'int32', default: 0, preset: 'reset' },
       },
     },
     presets: [
@@ -207,8 +279,12 @@ it('checks factory value types against the declared parameters and state', async
           bypass: true,
           // @ts-expect-error a parameter with preset: false is not in presets
           solo: true,
+          // @ts-expect-error a parameter a load resets is not in presets
+          delta: true,
         },
         state: {
+          // @ts-expect-error nor is state a load resets
+          mode: 1,
           // @ts-expect-error preset state follows the field's declared type
           title: 1,
           // @ts-expect-error presets carry only state with preset: true

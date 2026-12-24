@@ -281,7 +281,10 @@ mkdir -p ~/.vst3 && ln -sfn "$PWD/.soundor/dist/vst3/Acme Reverb.vst3" ~/.vst3/
   State the UI or the controller changes reaches the processor as a message,
   so it works when a host runs the component and the controller apart, and
   marks the host's project modified. After a restore, the host is told to
-  read the parameters back (`restartComponent`).
+  read the parameters back (`restartComponent`). State with a shorter
+  [lifetime](/docs/api/state#lifetimes) is not saved, and changing it does not
+  mark the project modified. An editor session lasts from the host attaching
+  the instance's first view to it removing the last.
 - **Presets.** [Factory presets](/docs/api/presets) are the plugin's own,
   shown and loaded by its UI; the plugin has no program list. A host's own
   presets (`.vstpreset` files) save and restore the whole state, as a project

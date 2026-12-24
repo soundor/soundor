@@ -99,6 +99,9 @@ build's UI directory and log file.
   It hears of each editor from the engine's `editor::Editor`, which
   `Editor` gives it to: opened when the host attaches the view, closed in
   `removed()`, or in the controller's `terminate()`, before its own shutdown.
+  The first and the last bound the editor session, for state with
+  `lifetime: 'editor'`. Every connected UI has its own queue of state events,
+  so closing one leaves the others notified.
 - **Component and controller never assume they share a process.** The
   component's state is the whole state; the controller learns it through
   `setComponentState`, and sends every state change back (message
@@ -110,8 +113,9 @@ build's UI directory and log file.
   `kDistributable` (factory and `moduleinfo.json`), as JUCE's VST3 plugins are
   not: what
   needs one process would be lost, so hosts are not invited to split them.
-- **What the host is told.** A state change is `setDirty(true)` (parameters
-  speak for themselves); a restore ends with
+- **What the host is told.** A change of persistent state is `setDirty(true)`
+  (parameters speak for themselves); one of instance or editor state is not,
+  but reaches the component by the same message, for the processor; a restore ends with
   `restartComponent(kParamValuesChanged)`; a factory preset load tells the
   host the parameters it changed, as any edit does. There is no program list.
 - **The editor** owns a native window (`NativeWindow`) and the engine's

@@ -81,7 +81,7 @@ namespace soundor::vst3
         StateDocument out;
         for (const auto& parameter : plugin.parameters)
             out.parameters.push_back(parameter.info.defaultValue);
-        out.state = schema.defaults();
+        out.state = schema.defaults(StateSchema::Scope::Saved);
         return out;
     }
 

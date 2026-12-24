@@ -11,7 +11,44 @@ import { resolveSetter, type ValueOrUpdater } from './setter';
 
 export { resolveSetter, type ValueOrUpdater } from './setter';
 
-export interface StateDeclaration {
+/**
+ * What presets do with a parameter or a state field: `true` carries its
+ * value (saved in presets, written by a load), `false` leaves it alone, and
+ * `'reset'` is not carried either, but every preset load sets it back to its
+ * declared default, once.
+ */
+export type PresetBehavior = boolean | 'reset';
+
+/**
+ * How long a state field keeps its value: `'persistent'` is saved with the
+ * host's project, `'instance'` lasts as long as the plugin instance, and
+ * `'editor'` as long as an editor is open (from the first that opens to the
+ * last that closes, which sets it back to its default).
+ */
+export type StateLifetime = 'persistent' | 'instance' | 'editor';
+
+/** The lifetimes and preset behaviors that go together: presets carry persistent state only. */
+export type StatePolicy =
+  | {
+      /** How long the field keeps its value. Defaults to `'persistent'`. */
+      readonly lifetime?: 'persistent';
+      /**
+       * What presets do with the field. Defaults to `false`: state is the
+       * plugin's own (view settings, A/B slots), and a preset load leaves it
+       * alone. `true` is for sound-defining data that fixed parameters
+       * cannot hold, such as a pattern, a curve or a table; `'reset'` sets
+       * the field back to its default at each preset load.
+       */
+      readonly preset?: PresetBehavior;
+    }
+  | {
+      /** How long the field keeps its value: never saved, with the project or in presets. */
+      readonly lifetime: 'instance' | 'editor';
+      /** Whether a preset load sets the field back to its default. Defaults to `false`. */
+      readonly preset?: false | 'reset';
+    };
+
+export type StateDeclaration = StatePolicy & {
   readonly type: string;
   readonly default: unknown;
   /**
@@ -26,14 +63,7 @@ export interface StateDeclaration {
    * whose storage is allocated for it.
    */
   readonly maxLength?: number;
-  /**
-   * Whether presets carry this field. Defaults to `false`: state is the
-   * plugin's own (view settings, selections, A/B slots), and a preset load
-   * leaves it alone. Set it for sound-defining data that fixed parameters
-   * cannot hold, such as a pattern, a curve or a table.
-   */
-  readonly preset?: boolean;
-}
+};
 export type StateDeclarations = Readonly<Record<string, StateDeclaration>>;
 export interface StateField {
   readonly name: string;
@@ -43,8 +73,14 @@ export interface StateField {
   readonly audio?: boolean;
   /** An array's capacity (`maxLength`). */
   readonly maxLength?: number;
-  /** Presets carry it (`preset: true`). */
-  readonly preset?: boolean;
+  /** Presets carry it (`true`) or set it back to its default; absent, they leave it alone. */
+  readonly preset?: true | 'reset';
+  /** How long it keeps its value, when it is not persistent. */
+  readonly lifetime?: 'instance' | 'editor';
+}
+/** Whether documents save the field: not when it is instance or editor state. */
+export function persistentField(field: StateField): boolean {
+  return field.lifetime === undefined;
 }
 export interface StateSchema {
   readonly fields: readonly StateField[];
@@ -93,8 +129,7 @@ export type CheckedState<
     readonly default: StateValue<S[K]['type'], NonNullable<N['types']>>;
     readonly audio?: boolean;
     readonly maxLength?: number;
-    readonly preset?: boolean;
-  };
+  } & StatePolicy;
 };
 export const MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024;
 /** The most elements a state array's `maxLength` may declare. */
@@ -170,16 +205,49 @@ export function describeState(
       !Object.hasOwn(field, 'default')
     )
       throw new TypeError(`state.${name}: requires type and default`);
-    if (
-      Object.keys(field).some(
-        (k) => !['type', 'default', 'audio', 'maxLength', 'preset'].includes(k),
-      )
-    )
-      throw new TypeError(`state.${name}: unknown declaration property`);
+    const unknown = Object.keys(field).find(
+      (k) =>
+        ![
+          'type',
+          'default',
+          'audio',
+          'maxLength',
+          'preset',
+          'lifetime',
+        ].includes(k),
+    );
+    if (unknown !== undefined)
+      throw new TypeError(
+        `state.${name}: unknown declaration property '${unknown}'${
+          unknown === 'automatable' || unknown === 'access'
+            ? ' (state is never automated: declare a parameter)'
+            : ''
+        }`,
+      );
     if (field.audio !== undefined && typeof field.audio !== 'boolean')
       throw new TypeError(`state.${name}.audio: expected a boolean`);
-    if (field.preset !== undefined && typeof field.preset !== 'boolean')
-      throw new TypeError(`state.${name}.preset: expected a boolean`);
+    const { preset, lifetime } = field as Record<string, unknown>;
+    if (
+      preset !== undefined &&
+      typeof preset !== 'boolean' &&
+      preset !== 'reset'
+    )
+      throw new TypeError(
+        `state.${name}.preset: expected true, false or 'reset'`,
+      );
+    if (
+      lifetime !== undefined &&
+      lifetime !== 'persistent' &&
+      lifetime !== 'instance' &&
+      lifetime !== 'editor'
+    )
+      throw new TypeError(
+        `state.${name}.lifetime: expected 'persistent', 'instance' or 'editor'`,
+      );
+    if (preset === true && lifetime !== undefined && lifetime !== 'persistent')
+      throw new TypeError(
+        `state.${name}.preset: presets carry persistent state only, and this field's lifetime is '${lifetime}': use false or 'reset'`,
+      );
     if (
       field.maxLength !== undefined &&
       (typeof field.maxLength !== 'number' ||
@@ -208,13 +276,16 @@ export function describeState(
     );
   const schema: StateSchema = {
     fields: result.model.methods[0]!.args.map((f) => {
-      const { audio, maxLength, preset } = declaration[f.name]!;
+      const { audio, maxLength, preset, lifetime } = declaration[f.name]!;
       return {
         ...f,
         default: declaration[f.name]!.default,
         ...(audio === true ? { audio } : {}),
         ...(maxLength !== undefined ? { maxLength } : {}),
-        ...(preset === true ? { preset } : {}),
+        ...(preset === true || preset === 'reset' ? { preset } : {}),
+        ...(lifetime === 'instance' || lifetime === 'editor'
+          ? { lifetime }
+          : {}),
       };
     }),
     types: result.model.types,
@@ -847,8 +918,10 @@ export function restoreParameters(
 }
 
 /**
- * Persistent state from a document's `state`, every field a valid value,
- * as {@link StateStore.prepare} returns them: a missing or unusable field is
+ * Persistent state from a document's `state`, every persistent field a valid
+ * value, as {@link StateStore.restore} takes them. Instance and editor state
+ * is not a document's: a value an older one has for it is ignored, as one
+ * the schema does not declare. A missing or unusable field is
  * its default, and inside a value, a missing or unusable struct member or
  * array element is its type's zero value (false, 0, '', an enum's first
  * value, null, [], a struct of zero values). Numbers out of range are
@@ -862,12 +935,13 @@ export function restoreState(
   saved: Readonly<Record<string, unknown>>,
   log: RestoreLog,
 ): Record<string, unknown> {
-  const known = new Set(schema.fields.map((f) => f.name));
+  const fields = schema.fields.filter(persistentField);
+  const known = new Set(fields.map((f) => f.name));
   for (const key of Object.keys(saved))
     if (!known.has(key)) log.ignored.push(`state.${key}`);
   const budget = { left: 100000 };
   return Object.fromEntries(
-    schema.fields.map((field) => {
+    fields.map((field) => {
       const path = `state.${field.name}`;
       const fallback = () =>
         stateFieldValue(schema, field, field.default, path, true);
@@ -1106,6 +1180,7 @@ export class StateStore {
   readonly #listeners = new Map<string, Set<(value: unknown) => void>>();
   readonly #restored = new Set<(report: RestoreReport) => void>();
   #lastRestore: RestoreReport | null = null;
+  #editorSession = false;
   // Notifications are serialized even when a listener writes another value.
   // Writes themselves still commit immediately; this queue stages no state.
   readonly #notifications: {
@@ -1129,6 +1204,12 @@ export class StateStore {
           this.history.register({
             id,
             label: f.name,
+            recording:
+              f.lifetime === 'editor'
+                ? 'never'
+                : f.lifetime === 'instance'
+                  ? 'explicit'
+                  : 'always',
             read: () => this.#values.get(f.name),
             equal: (a, b) => stateJson(a) === stateJson(b),
             prepare: (raw) => {
@@ -1200,8 +1281,76 @@ export class StateStore {
   };
   /** The last restore's report, or null before the first. */
   lastRestore = (): RestoreReport | null => this.#lastRestore;
+  /** Every field's value: what the processor and the UI see. */
   snapshot(): Record<string, unknown> {
     return Object.fromEntries(this.#values);
+  }
+  /** The persistent fields' values: what a project document saves. */
+  saved(): Record<string, unknown> {
+    return Object.fromEntries(
+      this.schema.fields
+        .filter(persistentField)
+        .map((f) => [f.name, this.#values.get(f.name)]),
+    );
+  }
+  /**
+   * The plugin instance's first editor opened: its editor state, at the
+   * defaults, takes writes until {@link endEditorSession}. For runtimes.
+   */
+  beginEditorSession(): void {
+    this.#resetEditorState();
+    this.#editorSession = true;
+  }
+  /**
+   * The last editor closed: editor state goes back to its defaults, outside
+   * History and whatever transaction or gesture was in progress, and stays
+   * there until the next session.
+   */
+  endEditorSession(): void {
+    this.#editorSession = false;
+    this.#resetEditorState();
+  }
+  #resetEditorState(): void {
+    const defaults: Record<string, unknown> = {};
+    for (const field of this.schema.fields) {
+      if (field.lifetime !== 'editor') continue;
+      this.history.discard(`state:${field.name}`);
+      this.#gestures.delete(field.name);
+      defaults[field.name] = this.#default(field);
+    }
+    this.publish(this.#install(defaults));
+  }
+  #default(field: StateField): unknown {
+    // Wire: a manifest's defaults hold 64-bit integers as strings.
+    return stateFieldValue(
+      this.schema,
+      field,
+      field.default,
+      `state.${field.name}`,
+      true,
+    );
+  }
+  /** Installs the values that differ; what their listeners are to be told. */
+  #install(values: Readonly<Record<string, unknown>>) {
+    const changed = this.schema.fields.filter(
+      (f) =>
+        Object.hasOwn(values, f.name) &&
+        stateJson(this.#values.get(f.name)) !== stateJson(values[f.name]),
+    );
+    for (const f of changed) this.#values.set(f.name, values[f.name]);
+    return changed.map((f) => ({
+      listeners: [...this.#listeners.get(f.name)!],
+      value: values[f.name],
+    }));
+  }
+  /**
+   * Sets every field declared `preset: 'reset'` back to its default, as
+   * edits of the preset load's transaction.
+   */
+  resetForPreset(): void {
+    for (const field of this.schema.fields)
+      if (field.preset === 'reset')
+        this.fields[field.name]!.set(this.#default(field));
   }
   prepare(values: Readonly<Record<string, unknown>>): Record<string, unknown> {
     return Object.fromEntries(
@@ -1237,27 +1386,20 @@ export class StateStore {
     );
   }
   /**
-   * Installs a restored document's values (every field, as {@link prepare}
-   * or {@link restoreState} returns them) and tells `onRestored` listeners,
-   * with `report`.
+   * Installs a restored document's values (as {@link prepare} or
+   * {@link restoreState} returns them; a field without one keeps its value)
+   * and tells `onRestored` listeners, with `report`.
    */
   restore(
     prepared: Readonly<Record<string, unknown>>,
     report: RestoreReport = CLEAN_RESTORE,
   ): void {
     this.resetGestures();
-    const changed = this.schema.fields.filter(
-      (f) =>
-        stateJson(this.#values.get(f.name)) !== stateJson(prepared[f.name]),
-    );
-    for (const f of changed) this.#values.set(f.name, prepared[f.name]);
+    const changed = this.#install(prepared);
     this.#lastRestore = report;
     this.history.clear();
     this.publish([
-      ...changed.map((f) => ({
-        listeners: [...this.#listeners.get(f.name)!],
-        value: prepared[f.name],
-      })),
+      ...changed,
       {
         listeners: [...this.#restored] as ((value: unknown) => void)[],
         value: report,
@@ -1279,7 +1421,15 @@ export class StateStore {
           resolveSetter(raw, () => this.history.read(id)),
           `state.${field.name}`,
         );
-        stateJson(value);
+        const json = stateJson(value);
+        if (
+          field.lifetime === 'editor' &&
+          !this.#editorSession &&
+          json !== stateJson(this.#default(field))
+        )
+          throw new TypeError(
+            `state.${field.name}: editor state keeps its default while no editor is open`,
+          );
         return value;
       },
       options,

@@ -5,7 +5,11 @@
  * parameters and persistent state as a `TaskContext` reaches them, and the
  * controller descriptor the runtime checks.
  */
-import type { ResolvedParameter, ResolvedSoundorConfig } from '@soundor/config';
+import {
+  resetsWithPreset,
+  type ResolvedParameter,
+  type ResolvedSoundorConfig,
+} from '@soundor/config';
 import {
   byteLiterals,
   describeController,
@@ -421,18 +425,28 @@ ${publishers.join('\n\n')}
   );
 }
 
-function renderStateAccess(state: StateSchema, names: RustNames): string {
+function renderStateAccess(
+  state: StateSchema,
+  parameters: readonly ResolvedParameter[],
+  names: RustNames,
+): string {
   const fields = state.fields.map((field, index) => ({
     field,
     index,
     rust: names.field(field.name),
     type: rustValueType(field.type, names),
   }));
-  return `/// The persistent state (soundor.config's \`schema.state\`), as a controller
+  const lifetimes = {
+    persistent: '',
+    instance: ', instance state: never saved',
+    editor:
+      ', editor state: back to its default when the last editor closes, never saved',
+  };
+  return `/// The state (soundor.config's \`schema.state\`), as a controller
 /// reaches it on the control thread: every field, typed as declared, through
 /// the runtime's state store.
 pub struct StateAccess<'a> {
-${fields.map((field) => `    /// \`${field.field.name}\`: ${describeType(field.field.type)}${field.field.maxLength === undefined ? '' : `, up to ${field.field.maxLength} elements`}.\n    pub ${field.rust}: StateField<'a, ${field.type}>,`).join('\n')}
+${fields.map((field) => `    /// \`${field.field.name}\`: ${describeType(field.field.type)}${field.field.maxLength === undefined ? '' : `, up to ${field.field.maxLength} elements`}${lifetimes[field.field.lifetime ?? 'persistent']}.\n    pub ${field.rust}: StateField<'a, ${field.type}>,`).join('\n')}
     _host: PhantomData<&'a Host>,
 }
 
@@ -452,6 +466,17 @@ pub(crate) const STATE_FIELDS: [&str; ${fields.length}] = [${fields.map((field) 
 pub(crate) const STATE_DEFAULTS: [&str; ${fields.length}] = [${fields.map((field) => names.string(stateJson(field.field.default))).join(', ')}];
 /// Every state field's \`maxLength\`, if it has one.
 pub(crate) const STATE_MAX_LENGTHS: [Option<usize>; ${fields.length}] = [${fields.map((field) => (field.field.maxLength === undefined ? 'None' : `Some(${field.field.maxLength})`)).join(', ')}];
+/// Every state field's \`lifetime\`.
+pub(crate) const STATE_LIFETIMES: [StateLifetime; ${fields.length}] = [${fields.map((field) => `StateLifetime::${{ persistent: 'Persistent', instance: 'Instance', editor: 'Editor' }[field.field.lifetime ?? 'persistent']}`).join(', ')}];
+/// The state fields a preset load sets back to their defaults (\`preset: 'reset'\`).
+pub(crate) const RESET_STATE: &[usize] = &[${fields
+    .filter(({ field }) => field.preset === 'reset')
+    .map(({ index }) => index)
+    .join(', ')}];
+/// The parameters a preset load sets back to their defaults (\`preset: 'reset'\`).
+pub(crate) const RESET_PARAMETERS: &[usize] = &[${parameters
+    .flatMap((parameter, index) => (resetsWithPreset(parameter) ? [index] : []))
+    .join(', ')}];
 `;
 }
 
@@ -497,6 +522,7 @@ export function renderControllerRs(
     `use crate::error::Error;`,
     `use crate::host::Host;`,
     `use crate::json::{Json, JsonError, StateValue};`,
+    `use crate::state::StateLifetime;`,
     `use crate::wire::{Reader, Wire, WireError};\n`,
     `/// The ids of the config's factory presets (\`presets\`), in its order.`,
     `pub const PRESET_IDS: &[&str] = &[${(config.presets ?? []).map((preset) => names.string(preset.id)).join(', ')}];\n`,
@@ -512,7 +538,7 @@ export function renderControllerRs(
     renderNativeMethods(list),
     renderDispatch(list),
     renderParameterAccess(config, names),
-    renderStateAccess(state, names),
+    renderStateAccess(state, config.parameters, names),
     renderEventPublishers(native, names),
     `/// The controller's descriptor (\`describeController()\`): its methods, events,`,
     `/// types, parameters and state, which the runtime checks against its own.`,

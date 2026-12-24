@@ -466,7 +466,7 @@ function renderState(state: AudioStateLayout): string {
     (field) =>
       `const _: () = assert!(std::mem::offset_of!(StateSnapshot, ${rustField(field.name)}) == ${field.offset});`,
   );
-  return `/// The persistent state the audio processing reads: the fields soundor.config
+  return `/// The state the audio processing reads: the fields soundor.config
 /// declares with \`audio: true\`, as one snapshot the runtime hands every
 /// block. Its layout is the runtimes' (\`describeAudioState()\`).
 #[repr(C)]

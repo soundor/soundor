@@ -136,7 +136,7 @@ test.each(cases)(
   'the VST3 and the WebAssembly build play the same: $name',
   async ({ settings }) => {
     const vst3 = await throughVst3(settings);
-    const wasm = throughWasm(vst3.plain, { level: 1, note: '' });
+    const wasm = throughWasm(vst3.plain, { level: 1, delta: false });
 
     for (const channel of [0, 1])
       expect(wasm[channel]).toBeCloseToAudio(vst3.output[channel]!, {
@@ -148,11 +148,11 @@ test.each(cases)(
 // Natively, the preset that sets it is session.test.ts's.
 test('the WebAssembly build reads the audio state', () => {
   // Gain 0.5, inverted, at level 0.5.
-  const plain = [0.25, 1, 0].map((normalized, index) =>
+  const plain = [0.25, 1, 0, 1].map((normalized, index) =>
     behaviors[index]!.toValue(normalized),
   );
 
-  const output = throughWasm(plain, { level: 0.5, note: '' });
+  const output = throughWasm(plain, { level: 0.5, delta: false });
 
   expect(output[0]).toBeCloseToAudio(
     input[0]!.map((sample) => -0.25 * sample),

@@ -61,7 +61,7 @@ pub struct PrepareContext<'a> {
     pub layout: ActiveLayout<'a>,
     /// The parameters' current values.
     pub params: &'a Parameters,
-    /// The persistent state the processing reads (`audio: true`), as it is
+    /// The state the processing reads (`audio: true`), as it is
     /// now.
     pub state: &'a StateSnapshot,
     /// The config's audio resources, to publish: prepare a wavetable or an
@@ -88,7 +88,7 @@ pub struct ProcessContext<'a> {
     /// The parameters' values for this block, typed as soundor.config
     /// declares them. Automation reaches the processing once a block.
     pub params: &'a Parameters,
-    /// The persistent state the processing reads (`audio: true`), typed as
+    /// The state the processing reads (`audio: true`), typed as
     /// soundor.config declares it. The block sees one snapshot from start to
     /// end, every field as of the same state change: a change reaches the
     /// processing at the next block, and changes in between are coalesced.

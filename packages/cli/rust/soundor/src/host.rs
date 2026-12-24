@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::editor::EditorError;
 use crate::error::Error;
+use crate::state::StateLifetime;
 
 /// The version of the controller's ABI, which every structure carries.
 pub const CONTROLLER_ABI_VERSION: u32 = 5;
@@ -137,6 +138,9 @@ impl SoundorWriter {
 #[derive(Clone)]
 pub(crate) struct Host {
     table: SoundorControllerHost,
+    // Whether a task of an editor session that is over calls: it cannot
+    // change the editor state of a later one.
+    expired: bool,
 }
 
 fn text(bytes: Vec<u8>) -> String {
@@ -148,7 +152,18 @@ impl Host {
     pub fn new(table: SoundorControllerHost) -> Option<Self> {
         (table.abi_version == CONTROLLER_ABI_VERSION
             && table.size as usize >= std::mem::size_of::<SoundorControllerHost>())
-        .then_some(Self { table })
+        .then_some(Self {
+            table,
+            expired: false,
+        })
+    }
+
+    /// The same services, for a task of an editor session that is over.
+    pub fn expired(&self) -> Self {
+        Self {
+            expired: true,
+            ..self.clone()
+        }
     }
 
     // A plugin with no events generates no calls to this method.
@@ -178,7 +193,7 @@ impl Host {
 
     pub fn state(&self, index: u32) -> Result<String, Error> {
         let Some(get) = self.table.state_get else {
-            return Err(Error::new("this runtime has no persistent state"));
+            return Err(Error::new("this runtime has no state"));
         };
         let mut out = Vec::new();
         // SAFETY: as `parameter`; the writer is valid for the call.
@@ -191,8 +206,14 @@ impl Host {
     }
 
     pub fn set_state(&self, index: u32, json: &str) -> Result<(), Error> {
+        let lifetime = crate::plugin::STATE_LIFETIMES.get(index as usize);
+        if self.expired && lifetime == Some(&StateLifetime::Editor) {
+            return Err(Error::new(
+                "the editor session this task was started in is over",
+            ));
+        }
         let Some(set) = self.table.state_set else {
-            return Err(Error::new("this runtime has no persistent state"));
+            return Err(Error::new("this runtime has no state"));
         };
         let mut error = Vec::new();
         // SAFETY: as `state`.

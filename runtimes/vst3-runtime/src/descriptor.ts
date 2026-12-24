@@ -18,6 +18,7 @@ import {
   describeNativeApi,
   describeState,
   inPreset,
+  resetsWithPreset,
   initialBusLayout,
   resolveEditor,
   stateJson,
@@ -347,6 +348,7 @@ export function describePlugin(
         default: stateJson(field.default),
         maxLength: field.maxLength ?? null,
         audio: field.audio === true,
+        lifetime: field.lifetime ?? 'persistent',
       })),
       types: state.types,
       audio: {
@@ -363,8 +365,15 @@ export function describePlugin(
       },
     },
     presetParameters: config.parameters.filter(inPreset).map((p) => p.id),
-    presetState: describeState(config.state, config.native)
-      .fields.filter((field) => field.preset === true)
+    presetState: state.fields
+      .filter((field) => field.preset === true)
+      .map((field) => field.name),
+    // What a preset load sets back to its default, which presets do not carry.
+    presetResetParameters: config.parameters
+      .filter(resetsWithPreset)
+      .map((p) => p.id),
+    presetResetState: state.fields
+      .filter((field) => field.preset === 'reset')
       .map((field) => field.name),
     userPresets: {
       extension: config.userPresets?.extension ?? '.preset.json',

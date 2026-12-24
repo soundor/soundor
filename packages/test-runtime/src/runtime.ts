@@ -12,6 +12,7 @@ import {
   readSnapshot,
   restoreSnapshot,
   stateJson,
+  type PresetBehavior,
   type RestoreReport,
   type SoundorDocument,
 } from '@soundor/core/state';
@@ -235,6 +236,8 @@ export class TestRuntime {
       options.state ?? { fields: [], types: [] },
       this.history,
     );
+    // A test's UI is one in an open editor.
+    this.state.beginEditorSession();
     this.env = resolveEnvironment(options.env, 'development');
     this.environment = Object.freeze({
       runtime: 'test',
@@ -256,13 +259,16 @@ export class TestRuntime {
       {
         presetParameters: (options.parameters ?? [])
           .filter((p) => {
-            const scoped = p as { preset?: boolean; role?: string };
+            const scoped = p as { preset?: PresetBehavior; role?: string };
             return (
-              scoped.preset !== false &&
+              (scoped.preset ?? true) === true &&
               scoped.role !== 'bypass' &&
               p.access !== 'readOnly'
             );
           })
+          .map((p) => p.id),
+        resetParameters: (options.parameters ?? [])
+          .filter((p) => (p as { preset?: PresetBehavior }).preset === 'reset')
           .map((p) => p.id),
         restorable: this.parameters.restorable,
         files: this.presetFiles,

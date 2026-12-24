@@ -69,7 +69,11 @@ pub(crate) trait Scheduled<C: Controller>: Send {
 }
 
 pub(crate) enum ControlItem<C: Controller> {
-    Task(Box<dyn Scheduled<C>>),
+    /// A scheduled callback, and the editor session its task was started in.
+    Task {
+        task: Box<dyn Scheduled<C>>,
+        session: u64,
+    },
     /// An async method finished: its operation and its encoded result.
     Completion {
         operation: u64,
@@ -221,6 +225,7 @@ where
 #[must_use = "futures do nothing unless awaited: the callback is queued at the first poll"]
 pub struct Schedule<C: Controller, F, R> {
     core: Arc<Core<C>>,
+    session: u64,
     callback: Option<F>,
     slot: Option<Arc<Slot<C, F, R>>>,
 }
@@ -234,9 +239,10 @@ where
     F: FnOnce(&mut TaskContext<'_, C>) -> R + Send + 'static,
     R: Send + 'static,
 {
-    pub(crate) fn new(core: Arc<Core<C>>, callback: F) -> Self {
+    pub(crate) fn new(core: Arc<Core<C>>, session: u64, callback: F) -> Self {
         Self {
             core,
+            session,
             callback: Some(callback),
             slot: None,
         }
@@ -266,8 +272,11 @@ where
                 }),
                 _controller: PhantomData,
             });
-            let entry: Box<dyn Scheduled<C>> = Box::new(Entry(slot.clone()));
-            if this.core.control.push(ControlItem::Task(entry)).is_err() {
+            let entry = ControlItem::Task {
+                task: Box::new(Entry(slot.clone())),
+                session: this.session,
+            };
+            if this.core.control.push(entry).is_err() {
                 // Shut down: the callback goes with the slot, never run.
                 lock(&slot.state).phase = Phase::Cancelled;
                 return Poll::Ready(Err(ScheduleError::ShutDown));

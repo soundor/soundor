@@ -58,6 +58,8 @@ export interface WebManifest {
   readonly presets?: readonly import('@soundor/runtime-sdk/client').FactoryPreset[];
   /** The ids of the parameters presets carry, in the config's order. */
   readonly presetParameters?: readonly string[];
+  /** The ids of the parameters a preset load sets back to their defaults (`preset: 'reset'`). */
+  readonly resetParameters?: readonly string[];
   /** The user's preset files' extension, for import and export. */
   readonly userPresets?: { readonly extension: string };
   /** Host-visible group names. */

@@ -176,3 +176,69 @@ TEST_CASE("What waits for a commit runs once the outermost transaction is in pla
     history.transaction("Same", [&] { history.afterCommit(look); });
     CHECK(seen == std::vector<double> { 0, 2, 2 });
 }
+TEST_CASE("Fields say whether transactions and edits of theirs are recorded")
+{
+    StateHistory history;
+    Number always("a"), asked("b"), never("c");
+    asked.recording = Recording::Explicit;
+    never.recording = Recording::Never;
+    for (auto* field : { &always, &asked, &never })
+        history.registerField(*field);
+    const auto set = [&](Number& field, double value, const Options& options = {})
+    { history.edit(field.id, [&]() -> Value { return value; }, options); };
+
+    CHECK_THROWS_WITH(set(never, 1, Options(true)), "c is editor state, which History never records");
+    CHECK_THROWS(history.beginGesture(never.id, Options(true)));
+    history.transaction("Alone", [&] { set(never, 1); });
+    CHECK(never.value == 1);
+    CHECK_FALSE(history.canUndo());
+
+    const auto all = [&]
+    {
+        set(always, 2);
+        set(asked, 2);
+        set(never, 2);
+    };
+    history.transaction("All", all);
+    history.undo();
+    CHECK(always.value == 0);
+    CHECK(asked.value == 2);
+    CHECK(never.value == 2);
+    // Their own edits leave the redo there is.
+    set(asked, 3);
+    set(never, 3);
+    CHECK(history.canRedo());
+    history.redo();
+    CHECK(always.value == 2);
+    CHECK(asked.value == 3);
+    CHECK(never.value == 3);
+
+    set(asked, 4, Options(true));
+    history.undo();
+    CHECK(asked.value == 3);
+    history.transaction("Asked", [&] { set(asked, 5, Options(true)); });
+    CHECK_FALSE(history.canRedo());
+    history.undo();
+    CHECK(asked.value == 3);
+}
+TEST_CASE("Discarding a field forgets its gesture and its part of a transaction")
+{
+    StateHistory history;
+    Number a("a"), b("b");
+    history.registerField(a);
+    history.registerField(b);
+    history.beginGesture(a.id, Options(true));
+    history.edit(a.id, []() -> Value { return 1.0; });
+    history.discard(a.id);
+    history.endGesture(a.id);
+    CHECK_FALSE(history.canUndo());
+    history.transaction("Both",
+                        [&]
+                        {
+                            history.edit(a.id, []() -> Value { return 5.0; });
+                            history.edit(b.id, []() -> Value { return 5.0; });
+                            history.discard(a.id);
+                        });
+    CHECK(a.value == 1);
+    CHECK(b.value == 5);
+}

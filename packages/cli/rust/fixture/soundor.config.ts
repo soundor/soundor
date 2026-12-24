@@ -44,7 +44,14 @@ export default defineSoundorConfig({
         ],
         default: 'warm',
       },
-      steps: { type: 'int32', label: 'Steps', min: -4, max: 4, default: 0 },
+      steps: {
+        type: 'int32',
+        label: 'Steps',
+        min: -4,
+        max: 4,
+        default: 0,
+        preset: 'reset',
+      },
       peak: {
         type: 'float32',
         label: 'Peak',
@@ -71,6 +78,15 @@ export default defineSoundorConfig({
       selectedPreset: { type: 'string?', default: null },
       curve: { type: 'Curve', default: 'linear' },
       tags: { type: 'string[]', default: [], maxLength: 4 },
+      // Each lifetime and preset behavior but the defaults.
+      scratch: { type: 'int32', default: 1, lifetime: 'instance' },
+      delta: { type: 'boolean', default: false, preset: 'reset' },
+      soloBand: {
+        type: 'int32?',
+        default: null,
+        lifetime: 'editor',
+        preset: 'reset',
+      },
     },
   },
   presets: [

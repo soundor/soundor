@@ -55,6 +55,24 @@ test('a factory preset sets parameters, the UI state and the audio state', async
   );
 });
 
+test('a restored project leaves nothing of the one before to undo or redo', async () => {
+  const plugin = await launchPlugin();
+  const history = plugin.getByDebugId('history');
+  const state = await plugin.host.getState();
+  const load = plugin.getByRole('button', { name: 'Quiet invert' });
+
+  await load.click();
+  await expect(history).toHaveText('Undo Load Quiet invert, redo nothing');
+  await plugin.host.setState(state);
+  await expect(history).toHaveText('Undo nothing, redo nothing');
+
+  await load.click();
+  await plugin.getByRole('button', { name: 'Undo' }).click();
+  await expect(history).toHaveText('Undo nothing, redo Load Quiet invert');
+  await plugin.host.setState(state);
+  await expect(history).toHaveText('Undo nothing, redo nothing');
+});
+
 test('the editor closed and opened again shows the plugin as it is', async () => {
   const plugin = await launchPlugin();
   await plugin.getByRole('button', { name: 'Count later' }).click();
@@ -101,4 +119,57 @@ test('two instances keep apart', async () => {
   await expect(second.parameter('Bypass')).toHaveNormalizedValue(0);
   await second.getByRole('button', { name: 'Count later' }).click();
   await expect(second.getByDebugId('native.count')).toHaveText('Counted 1');
+});
+
+test('editor state ends with the editor, instance state with the instance', async () => {
+  const plugin = await launchPlugin();
+  const input = noise({ seconds: 0.1, amplitude: 0.5, seed: 3 });
+  const play = async () => {
+    const { outputs } = await plugin.host.process({ inputs: [[input, input]] });
+    return outputs[0]![0]!;
+  };
+  const audition = plugin.getByDebugId('audition');
+  await plugin.getByRole('button', { name: 'Audition' }).click();
+  await expect(audition).toHaveText('Takes 1, delta on');
+  // At unity, the processor changes nothing: the difference is silence.
+  await expect.poll(async () => Math.max(...(await play()))).toBe(0);
+  const saved = new TextDecoder().decode(
+    (await plugin.host.getState()).component,
+  );
+  expect(saved).toContain('"level"');
+  expect(saved).not.toMatch(/"takes"|"delta"/);
+
+  await plugin.host.closeEditor();
+  // The processor has it back without an editor.
+  expect(await play()).toBeCloseToAudio(input);
+
+  await plugin.openEditor();
+  await expect(audition).toHaveText('Takes 1, delta off');
+  await plugin.getByRole('button', { name: 'Audition' }).click();
+  await expect(audition).toHaveText('Takes 2, delta on');
+  // A project restored into the instance leaves both as they are.
+  await plugin.host.setState(await plugin.host.getState());
+  await expect(audition).toHaveText('Takes 2, delta on');
+});
+
+test('every preset load resets what is declared so, and automation goes on', async () => {
+  const plugin = await launchPlugin();
+  const audition = plugin.getByDebugId('audition');
+  for (let round = 1; round <= 2; round += 1) {
+    await plugin.parameter('Trim').set(0.5);
+    await plugin.getByRole('button', { name: 'Audition' }).click();
+    await expect(audition).toHaveText(`Takes ${round}, delta on`);
+
+    await plugin.getByRole('button', { name: 'Quiet invert' }).click();
+
+    await expect(audition).toHaveText(`Takes ${round}, delta off`);
+    await expect(plugin.parameter('Trim')).toHaveNormalizedValue(1);
+  }
+  await plugin.parameter('Trim').set(0.25);
+  await expect(plugin.parameter('Trim')).toHaveNormalizedValue(0.25);
+  // The host's project has the parameter as it is, and loads no preset.
+  const state = await plugin.host.getState();
+  const other = await launchPlugin();
+  await other.host.setState(state);
+  await expect(other.parameter('Trim')).toHaveNormalizedValue(0.25);
 });

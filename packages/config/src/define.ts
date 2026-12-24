@@ -46,7 +46,7 @@ export function defineSoundorConfig<
         readonly [K in keyof NoInfer<P>]?: NoInfer<P>[K] extends
           | { access: 'readOnly' }
           | { role: 'bypass' }
-          | { preset: false }
+          | { preset: false | 'reset' }
           ? never
           : NoInfer<P>[K] extends { type: 'boolean' }
             ? boolean

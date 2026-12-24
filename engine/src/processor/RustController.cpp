@@ -552,6 +552,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
     std::uint64_t RustController::editorOpened(const SoundorEditorState& state, RequestEditorSize request)
     {
         const auto id = ++nextEditor;
+        if (editors.empty())
+            services.editorSessionStarted();
         // Before its hook, which may ask for a size.
         editors.emplace(id, std::move(request));
         tellEditor(SOUNDOR_EDITOR_OPENED, id, &state);
@@ -566,8 +568,11 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
 
     void RustController::editorClosed(std::uint64_t id)
     {
-        if (editors.erase(id) > 0)
-            tellEditor(SOUNDOR_EDITOR_CLOSED, id, nullptr);
+        if (editors.erase(id) == 0)
+            return;
+        if (editors.empty())
+            services.editorSessionEnded();
+        tellEditor(SOUNDOR_EDITOR_CLOSED, id, nullptr);
     }
 
     void RustController::presetLoaded(std::string_view preset)
