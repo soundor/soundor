@@ -39,7 +39,7 @@ runs:
         command -v ninja || brew install ninja
         command -v ccache || brew install ccache
 
-    # ANGLE compiles Metal shaders, and Xcode 26 no longer includes the
+    # ANGLE compiles Metal shaders, and Xcode since 26 does not include the
     # compiler. Downloaded once per Xcode: it stays on the Mac.
     - name: Metal toolchain (macOS)
       if: runner.os == 'macOS'

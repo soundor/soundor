@@ -19,7 +19,7 @@ runs:
         printf 'Acquire::http::Timeout "15";\nAcquire::Retries "5";\n' |
           sudo tee /etc/apt/apt.conf.d/90-soundor-ci > /dev/null
 
-    # macOS jobs run on the organization's own Mac (macOS 26), with the Xcode 26
+    # macOS jobs run on the organization's own Mac (macOS 26), with the Xcode 27
     # selected there (xcode-select). Another major version is a change to make
     # here. The full version names the native dependency caches and releases,
     # so another Xcode never reuses this one's builds.
@@ -30,7 +30,7 @@ runs:
         developer=$(xcode-select -p)
         xcode=$(DEVELOPER_DIR="$developer" xcodebuild -version | awk '$1 == "Xcode" { print $2 }') || true
         [ -n "$xcode" ] || { echo "::error::No usable Xcode is selected on this runner ($developer): see xcode-select and xcodebuild -runFirstLaunch"; exit 1; }
-        [ "${xcode%%.*}" = 26 ] || { echo "::error::macOS jobs build with Xcode 26, and this runner has $xcode selected"; exit 1; }
+        [ "${xcode%%.*}" = 27 ] || { echo "::error::macOS jobs build with Xcode 27, and this runner has $xcode selected"; exit 1; }
         echo "macOS $(sw_vers -productVersion) $(uname -m), Xcode $xcode"
         echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"
         echo "SOUNDOR_XCODE=$xcode" >> "$GITHUB_ENV"
