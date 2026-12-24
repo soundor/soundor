@@ -249,7 +249,12 @@ namespace soundor::vst3
     StateDocument readStateDocument(const Plugin& plugin, const StateSchema& schema, std::string_view text,
                                     const Migrate& migrate)
     {
-        return readDocument(plugin, schema, text, migrate, "project", nullptr);
+        auto out = readDocument(plugin, schema, text, migrate, "project", nullptr);
+        for (const auto& field : plugin.state)
+            if (field.lifetime != Lifetime::Persistent
+                && std::ranges::find(plugin.presetResetState, field.name) != plugin.presetResetState.end())
+                out.state.insert_or_assign(field.name, field.defaultJson);
+        return out;
     }
 
     PresetDocument readPresetDocument(const Plugin& plugin, const StateSchema& schema, std::string_view text,

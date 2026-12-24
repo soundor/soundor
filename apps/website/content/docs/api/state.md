@@ -90,7 +90,8 @@ An instance is one copy of the plugin in the host's project, or one page in
 the browser. Its state survives closing the editor and the host stopping and
 restarting the audio. It starts from its default in a new instance: a
 duplicated track, a reopened project, a reloaded page. Instances do not share
-it. Restoring a project into a running instance leaves it as it is.
+it. [Restoring a project](#saving-and-restoration) into a running instance
+leaves it as it is, unless it declares `preset: 'reset'`.
 
 ### Editor state
 
@@ -140,6 +141,8 @@ it as it is, and it does not mark a preset modified. `preset` changes that:
   part of the sound but cannot be a fixed set of parameters, such as a step
   pattern, a curve or a table.
 - **`'reset'`**: not in presets, and back to its default each time one loads.
+  Instance and editor state also goes back to it when the host restores a
+  project or one of its own presets.
 
 ```ts
 schema: {
@@ -325,9 +328,21 @@ Soundor computes every restored value before changing any (see
 fits). It then replaces the parameters and the persistent state, notifies the subscribers,
 and tells the host to read the parameters back. A host's restore does not mark its project
 modified; a change the UI or the controller makes does. Instance and editor
-state is never in a snapshot: a restore ignores a value an older one holds, and
-keeps the instance's current one. A restore is not a preset load, so
-`preset: 'reset'` does nothing in it.
+state is never in a snapshot: a restore ignores a value an older one holds.
+What becomes of the instance's current value is the field's `preset`:
+
+| State field                           | After a restore      |
+| ------------------------------------- | -------------------- |
+| Persistent, whatever its `preset`     | the snapshot's value |
+| Instance or editor, `preset: 'reset'` | its default          |
+| Instance or editor, without it        | the value it had     |
+
+So a band solo ends when the host loads one of its own presets, as it does
+with the plugin's. A host's undo may restore the plugin's state too, and ends
+it as well. The resets are part of the restore: subscribers and the audio
+processor get them with the restored values, before `onRestored` and the
+controller's `restored`. They make no History entry and do not mark the
+project modified. A restore that fails resets nothing.
 
 Parameters can still change through host automation during a save or restore;
 VST3 does not provide atomic visibility across multiple host parameters.

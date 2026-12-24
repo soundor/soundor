@@ -267,7 +267,10 @@ TEST_CASE("state: canonical values by type, the audio snapshot, documents")
     const auto read = readStateDocument(*plugin, schema, text);
     CHECK(read.parameters == parameters);
     CHECK(read.state.at("steps") == "[7,8]");
+    // A restore leaves instance and editor state alone, but for what is
+    // declared `preset: 'reset'`.
     CHECK_FALSE(read.state.contains("scratch"));
+    CHECK(read.state.at("solo") == "null");
     // Between the controller and the processor, every field.
     RestoreReport whole;
     const auto message = schema.write(values, StateSchema::Scope::All);

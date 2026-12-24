@@ -65,6 +65,21 @@ const config = resolveConfig({
       // Not a document's: a value one has is ignored.
       scratch: { type: 'int32', default: 1, lifetime: 'instance' },
       solo: { type: 'int8?', default: null, lifetime: 'editor' },
+      // Nor these, which a restore sets back to their defaults.
+      selected: {
+        type: 'int32',
+        default: 2,
+        lifetime: 'instance',
+        preset: 'reset',
+      },
+      audition: {
+        type: 'Shape',
+        default: 'saw',
+        lifetime: 'editor',
+        preset: 'reset',
+      },
+      // Persistent: a restore is not a preset load.
+      zoom: { type: 'int32', default: 1, preset: 'reset' },
     },
   },
 });
@@ -83,6 +98,7 @@ const current = {
     bands: [{ gain: 0.5, shape: 'square', solo: false }],
     label: 'A',
   },
+  zoom: 4,
 };
 const parameters = {
   gain: 1.5,
@@ -102,7 +118,7 @@ const documents: Record<string, string> = {
   'an empty document': '{"version":1}',
   'values of state that is no longer saved': document({
     parameters,
-    state: { ...current, scratch: 7, solo: 'junk' },
+    state: { ...current, scratch: 7, solo: 'junk', selected: 9 },
   }),
   'envelope keys and values a later version added': document(
     {

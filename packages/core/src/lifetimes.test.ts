@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { Presets, type FactoryPreset, type PresetParameter } from './presets';
 import {
   describeState,
-  restoreLog,
-  restoreState,
+  readSnapshot,
+  restoreSnapshot,
   StateStore,
   type StateDeclarations,
 } from './state';
@@ -87,30 +87,59 @@ describe('documents', () => {
     expect(store.snapshot()).toMatchObject({ scratch: 30, selected: 5 });
   });
 
-  it('ignores what an older document has of other lifetimes, and keeps their values', () => {
-    const { store, fields } = setup();
+  const saved = {
+    curve: 9,
+    notes: 'a',
+    mode: 7,
+    scratch: 'junk',
+    selected: 8,
+    solo: 9,
+  };
+  const read = (store: StateStore, state: object) =>
+    restoreSnapshot(
+      readSnapshot(JSON.stringify({ version: 1, state })),
+      [],
+      store.schema,
+    );
+
+  it('ignores what an older document has of other lifetimes, and resets or keeps their values', () => {
+    const { store, history, fields } = setup();
     store.beginEditorSession();
     fields.scratch.set(30);
+    fields.audition.set(40, { history: true });
     fields.selected.set(50);
+    fields.solo.set(1);
     fields.mode.set(20);
-    const log = restoreLog();
-    const values = restoreState(
-      store.schema,
-      { curve: 9, notes: 'a', mode: 7, scratch: 'junk', selected: 8 },
-      log,
-    );
-    store.restore(values);
-    expect(log).toEqual({
-      replaced: [],
-      ignored: ['state.scratch', 'state.selected'],
-    });
-    // Nor is a restore a preset load: `mode` is the document's.
-    expect(store.snapshot()).toMatchObject({
+    const heard: unknown[] = [];
+    fields.solo.subscribe((value) => heard.push(['solo', value]));
+    const whole = {
       curve: 9,
+      notes: 'a',
+      // Persistent: the document's, as a restore is not a preset load.
       mode: 7,
       scratch: 30,
+      audition: 4,
       selected: 50,
+      solo: null,
+    };
+    store.onRestored(() => heard.push(store.snapshot()));
+    const { state, report } = read(store, saved);
+    store.restore(state, report);
+    expect(report).toMatchObject({
+      replaced: [],
+      ignored: ['state.scratch', 'state.selected', 'state.solo'],
     });
+    expect(heard).toEqual([['solo', null], whole]);
+    expect(history.canUndo()).toBe(false);
+  });
+
+  it('resets nothing for a document it refuses', () => {
+    const { store, fields } = setup();
+    fields.audition.set(40);
+    expect(() =>
+      read(store, { ...saved, notes: 'x'.repeat(9 * 1024 * 1024) }),
+    ).toThrow('exceeds 8 MiB');
+    expect(fields.audition.get()).toBe(40);
   });
 });
 

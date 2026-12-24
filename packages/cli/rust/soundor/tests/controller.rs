@@ -672,6 +672,22 @@ fn the_exported_abi_describes_the_controller() {
 }
 
 #[test]
+fn a_restore_resets_instance_and_editor_state_declared_so() {
+    let controller = TestController::<PluginController>::new();
+    controller.open_editor(soundor::testing::TestEditor::default());
+    let host = controller.host();
+    host.set_state_json("soloBand", "3");
+    host.set_state_json("scratch", "30");
+    // Persistent: as the document has it, whatever its `preset`.
+    host.set_state_json("delta", "true");
+    controller.restored(&soundor::RestoreReport::default());
+    assert_eq!(host.state_json("soloBand"), "null");
+    assert_eq!(host.state_json("scratch"), "30");
+    assert_eq!(host.state_json("delta"), "true");
+    assert!(host.history_actions().is_empty());
+}
+
+#[test]
 fn restored_hears_the_report_and_can_repair() {
     let controller = TestController::<PluginController>::new();
     controller.host().set_parameter("gain", 0.25);

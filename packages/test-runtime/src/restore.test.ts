@@ -20,6 +20,13 @@ function fixture() {
       state: {
         title: { type: 'string', default: 'Init' },
         bands: { type: 'Band[]', default: [], maxLength: 2 },
+        tab: { type: 'int32', default: 0, lifetime: 'editor' },
+        solo: {
+          type: 'int32',
+          default: 0,
+          lifetime: 'editor',
+          preset: 'reset',
+        },
       },
     },
   });
@@ -60,11 +67,24 @@ it('restores a document as far as it fits and reports the rest', () => {
   expect(runtime.state.lastRestore()).toBe(report);
 });
 
+it("resets editor state declared `preset: 'reset'`, before onRestored", () => {
+  const runtime = fixture();
+  const { solo, tab } = runtime.state.fields;
+  solo!.set(3);
+  tab!.set(3);
+  const heard: unknown[] = [];
+  runtime.state.onRestored(() => heard.push([solo!.get(), tab!.get()]));
+  runtime.restoreSnapshot({ version: 1, parameters: {}, state: {} });
+  expect(heard).toEqual([[0, 3]]);
+});
+
 it('refuses what is not a Soundor document', () => {
   const runtime = fixture();
+  runtime.state.fields.solo!.set(3);
   expect(() => runtime.restoreSnapshot('{"version":3}')).toThrow(TypeError);
   expect(() => runtime.restoreSnapshot('<xml/>')).toThrow(SyntaxError);
   expect(runtime.state.lastRestore()).toBeNull();
+  expect(runtime.state.fields.solo!.get()).toBe(3);
 });
 
 it('compares the document with the schema version, without migrating it', () => {

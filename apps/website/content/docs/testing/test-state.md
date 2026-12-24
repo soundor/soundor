@@ -36,8 +36,10 @@ test('restores a 0.1.0 project', async () => {
   what the test sees is what a host loading the project gets.
 - **Not a Soundor document** (not JSON, not an object, another `version`)
   throws, and nothing changes.
-- **Persistent state only:** instance and editor state keeps its value, and a
-  value the document holds for it is in `ignored`.
+- **Persistent state only:** a value the document holds for instance or editor
+  state is in `ignored`. That state goes back to its default when it declares
+  [`preset: 'reset'`](/docs/api/state#saving-and-restoration), and keeps its
+  value otherwise.
 - **An editor is open** throughout a test, so state with
   [`lifetime: 'editor'`](/docs/api/state#editor-state) can be written. Test what
   closing the editor does in [Rust](/docs/rust-controller#testing) or
