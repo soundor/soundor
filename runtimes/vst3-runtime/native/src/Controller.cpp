@@ -460,6 +460,8 @@ namespace soundor::vst3
             log(std::string("Soundor: the controller could not read the saved state: ") + error.what());
             return kResultFalse;
         }
+        for (const auto& [path, why] : document.report.unmigrated)
+            log(std::string("Soundor: ").append(path).append(" was read without its migration: ").append(why));
         restoring = true;
         bool restored = false;
         try

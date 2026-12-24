@@ -2,8 +2,10 @@
 //! same list, loads and selection as `soundor:presets`, through the
 //! runtime's presets service.
 
+use crate::document::Document;
 use crate::error::Error;
-use crate::json::{self, Json, JsonError};
+use crate::json::{self, Json, JsonError, StateValue};
+use crate::wire::{Reader, Wire, WireError};
 
 /// Where a preset comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -101,6 +103,93 @@ pub struct PresetSelection {
     pub missing: bool,
 }
 
+/// What presets carry, as a value: a state field's of type `preset`, what
+/// [`capture`](crate::PresetsAccess::capture) and
+/// [`read`](crate::PresetsAccess::read) return and
+/// [`apply`](crate::PresetsAccess::apply) takes. One the runtime returns is
+/// complete; the default one is the defaults of everything presets carry.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PresetValue(Document);
+
+impl Default for PresetValue {
+    fn default() -> Self {
+        Self(Document::empty_preset())
+    }
+}
+
+impl PresetValue {
+    /// The preset that was selected, or `None`.
+    pub fn selected(&self) -> Option<PresetRef> {
+        PresetRef::from_json(self.0.member("preset")?).ok()
+    }
+
+    /// The selected preset's name.
+    pub fn name(&self) -> Option<&str> {
+        match self.0.member("preset")? {
+            Json::Object(members) => match json::member(members, "name") {
+                Ok(Json::String(name)) => Some(name),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// Parameter `id`'s number.
+    pub fn parameter_f64(&self, id: &str) -> Option<f64> {
+        self.0.parameter_f64(id)
+    }
+
+    /// Boolean parameter `id`'s value.
+    pub fn parameter_bool(&self, id: &str) -> Option<bool> {
+        self.0.parameter_bool(id)
+    }
+
+    /// Choice parameter `id`'s option value.
+    pub fn parameter_str(&self, id: &str) -> Option<&str> {
+        self.0.parameter_str(id)
+    }
+
+    /// State field `name`'s value, read as `T`.
+    pub fn state_value<T: StateValue>(&self, name: &str) -> Option<T> {
+        self.0.state_value(name)
+    }
+
+    pub(crate) fn document(&self) -> &Document {
+        &self.0
+    }
+}
+
+impl StateValue for PresetValue {
+    fn write_json(&self, out: &mut String) -> Result<(), JsonError> {
+        self.0.write_json(out)
+    }
+    fn read_json(value: &Json) -> Result<Self, JsonError> {
+        Document::read_json(value).map(Self)
+    }
+}
+
+/// For the structs that hold one, which are state: it never crosses
+/// `soundor:native`.
+impl Wire for PresetValue {
+    fn encode(&self, out: &mut Vec<u8>) {
+        self.0.to_json().encode(out);
+    }
+    fn decode(input: &mut Reader<'_>) -> Result<Self, WireError> {
+        Document::from_json(&String::decode(input)?)
+            .map(Self)
+            .map_err(|_| WireError("preset value"))
+    }
+}
+
+/// How a document holds a parameter's value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(dead_code)] // A plugin may lack a kind.
+pub(crate) enum ParameterKind {
+    Number,
+    Boolean,
+    Choice(&'static [&'static str]),
+}
+
 /// The presets operations of the runtime's service (`PRESET_OPERATIONS` in
 /// `@soundor/core`).
 #[repr(u32)]
@@ -122,6 +211,12 @@ pub enum PresetOperation {
     Delete = 6,
     /// A ref → its file text, as a JSON string.
     Export = 7,
+    /// → what presets carry now, as a `preset` value.
+    Capture = 8,
+    /// A ref → the preset's values, as a `preset` value.
+    Read = 9,
+    /// `{ value, history? }` → nothing.
+    Apply = 10,
 }
 
 fn string(members: &[(String, Json)], name: &str) -> Result<Option<String>, JsonError> {
@@ -214,6 +309,23 @@ pub(crate) fn parse_string(text: &str) -> Result<String, Error> {
     }
 }
 
+pub(crate) fn parse_value(text: &str) -> Result<PresetValue, Error> {
+    json::from_json(text).map_err(|e| Error::new(format!("the runtime's preset value: {}", e.0)))
+}
+
+/// An apply request: the value, with the History label when it is recorded.
+pub(crate) fn apply_request(value: &PresetValue, history: Option<&str>) -> String {
+    let mut out = String::from("{\"value\":");
+    out.push_str(&value.0.to_json());
+    if let Some(label) = history {
+        out.push_str(",\"history\":{\"label\":");
+        json::write_string(label, &mut out);
+        out.push('}');
+    }
+    out.push('}');
+    out
+}
+
 /// A load request: the ref, with the History label when it is recorded.
 pub(crate) fn load_request(preset: &PresetRef, history: Option<&str>) -> String {
     let mut out = preset.to_json();
@@ -261,6 +373,32 @@ mod tests {
             }
         );
         assert!(parse_list("{}").is_err());
+    }
+
+    #[test]
+    fn reads_and_sends_values() {
+        let text = r#"{"version":1,"kind":"preset","schema":2,"preset":{"source":"user","id":"u1","name":"Mine"},"parameters":{"gain":0.5,"on":true,"mode":"warm"},"state":{"tags":["a"]}}"#;
+        let value = parse_value(text).unwrap();
+        assert_eq!(value.selected(), Some(PresetRef::user("u1")));
+        assert_eq!(value.name(), Some("Mine"));
+        assert_eq!(value.parameter_f64("gain"), Some(0.5));
+        assert_eq!(value.parameter_bool("on"), Some(true));
+        assert_eq!(value.parameter_str("mode"), Some("warm"));
+        assert_eq!(
+            value.state_value::<Vec<String>>("tags"),
+            Some(vec!["a".into()])
+        );
+        assert_eq!(
+            apply_request(&value, Some("A/B")),
+            format!(r#"{{"value":{text},"history":{{"label":"A/B"}}}}"#)
+        );
+        assert_eq!(
+            apply_request(&PresetValue::default(), None),
+            r#"{"value":{"version":1,"kind":"preset"}}"#
+        );
+        let bytes = crate::wire::to_bytes(&value);
+        assert_eq!(PresetValue::decode(&mut Reader::new(&bytes)), Ok(value));
+        assert!(parse_value("[]").is_err());
     }
 
     #[test]

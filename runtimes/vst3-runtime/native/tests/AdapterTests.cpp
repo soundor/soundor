@@ -646,6 +646,163 @@ TEST_CASE("presets: loads, the saved selection, restores and the Rust controller
     CHECK_THROWS_AS(static_cast<void>(presets.operation(99, "")), std::invalid_argument);
 }
 
+TEST_CASE("documents: each preset value in the state is migrated from its own version")
+{
+    const auto corpus = json::parse(readFile(SOUNDOR_VST3_RESTORE_CORPUS));
+    const auto plugin = parseDescriptor(json::write(corpus.at("descriptor")));
+    plugin->schemaVersion = 3;
+    const StateSchema schema(*plugin);
+    const auto preset = [](const std::string& gain, const std::string& schemaMember = {})
+    {
+        return R"({"version":1,"kind":"preset")" + schemaMember + R"(,"parameters":{"level":)" + gain
+               + R"(,"mode":"warm"},"state":{"seed":"5"}})";
+    };
+    // The document is of this schema: only what it holds is older.
+    const auto text = R"({"version":1,"schema":3,"parameters":{},"state":{"other":)" + preset("0.25") + R"(,"slots":[)"
+                      + preset("0.5", R"(,"schema":2)") + "," + preset("0.75") + "," + preset("1", R"(,"schema":3)")
+                      + R"(],"versions":[{"name":"First","sound":)" + preset("9") + "}]}}";
+    std::vector<std::uint32_t> asked;
+    const Migrate migrate = [&](std::uint32_t from, std::string_view document)
+    {
+        asked.push_back(from);
+        soundor::processor::Migration migration;
+        migration.text = std::string(document);
+        if (migration.text.find("0.75") != std::string::npos)
+        {
+            migration.outcome = soundor::processor::Migration::Outcome::Failed;
+            migration.text = "panicked: no level";
+            return migration;
+        }
+        migration.outcome = soundor::processor::Migration::Outcome::Migrated;
+        migration.text.replace(migration.text.find("\"level\""), 7, "\"gain\"");
+        return migration;
+    };
+    const auto document = readStateDocument(*plugin, schema, text, migrate);
+    CHECK(asked == std::vector<std::uint32_t> { 1, 2, 1, 1 });
+    const auto gain = [](const json::Value& value) { return value.at("parameters").at("gain").asNumber(); };
+    const auto other = json::parse(document.state.at("other"));
+    CHECK(gain(other) == 0.25);
+    CHECK(other.at("schema").asNumber() == 3);
+    CHECK(other.at("state").at("seed").asString() == "5");
+    const auto slots = json::parse(document.state.at("slots"));
+    REQUIRE(slots.asArray().size() == 3);
+    CHECK(gain(slots.asArray()[0]) == 0.5);
+    // Read as far as it fits: its other values are kept.
+    CHECK(gain(slots.asArray()[1]) == 1);
+    CHECK(slots.asArray()[1].at("parameters").at("mode").asString() == "warm");
+    CHECK(gain(slots.asArray()[2]) == 1);
+    const auto versions = json::parse(document.state.at("versions"));
+    CHECK(gain(versions.asArray()[0].at("sound")) == 2);
+    CHECK_FALSE(document.report.migrated);
+    CHECK_FALSE(document.report.migrationError.has_value());
+    const auto reason = [&](const std::string& path)
+    {
+        for (const auto& entry : document.report.replaced)
+            if (entry.path == path)
+                return entry.reason;
+        return std::string();
+    };
+    CHECK(reason("state.slots[1]") == "not migrated");
+    CHECK(reason("state.slots[1].parameters.gain") == "missing");
+    CHECK(reason("state.slots[0]").empty());
+    CHECK(reason("state.versions[0].sound.parameters.gain") == "out of range");
+    CHECK(document.report.ignored
+          == std::vector<std::string> { "state.slots[1].parameters.level", "state.slots[2].parameters.level" });
+    REQUIRE(document.report.unmigrated.size() == 1);
+    CHECK(document.report.unmigrated[0].second == "panicked: no level");
+    // What was read is a value, and reads back without a replacement.
+    CHECK(schema.canonical(present(schema.indexOf("slots")), std::string_view(document.state.at("slots")))
+          == document.state.at("slots"));
+    const auto again = readStateDocument(
+        *plugin, schema, writeStateDocument(*plugin, schema, document.parameters, document.state, "null"), migrate);
+    CHECK(again.report.replaced.empty());
+    CHECK(again.report.ignored.empty());
+    CHECK(again.state == document.state);
+    CHECK(asked.size() == 4);
+}
+
+TEST_CASE("presets: values captured, read, applied and switched as one undo step")
+{
+    const auto corpus = json::parse(readFile(SOUNDOR_VST3_RESTORE_CORPUS));
+    const auto plugin = parseDescriptor(json::write(corpus.at("descriptor")));
+    plugin->presets.push_back(
+        { "up", "Up", { { present(plugin->indexOf("gain")), 2.0 } }, { { "seed", "\"8\"" } }, "{}" });
+    const StateSchema schema(*plugin);
+    soundor::history::StateHistory history;
+    StateStore store(history);
+    for (std::size_t i = 0; i < schema.size(); ++i)
+        store.initialize(
+            schema.field(i).name, schema.field(i).defaultJson, [](const std::string&) {}, schema.field(i).lifetime);
+    Values values(*plugin);
+    std::vector<std::unique_ptr<ParameterEditor>> editors;
+    for (std::size_t i = 0; i < plugin->parameters.size(); ++i)
+        editors.push_back(std::make_unique<ParameterEditor>(*plugin, i, values, history));
+    Presets presets(*plugin, editors, store, history);
+    std::size_t loads = 0;
+    presets.onLoaded([&](const PresetRef&) { ++loads; });
+    const auto gain = present(plugin->indexOf("gain"));
+    const auto trim = present(plugin->indexOf("trim"));
+
+    const auto initial = presets.capture();
+    CHECK(
+        json::write(initial)
+        == R"({"version":1,"kind":"preset","schema":1,"preset":null,"parameters":{"gain":1,"detune":0,"octave":0,"mode":"clean","on":true},"state":{"bands":[{"gain":1,"shape":"sine","solo":false}],"seed":"3"}})");
+    const auto up = presets.read({ "factory", "up" });
+    CHECK(up.at("parameters").at("gain").asNumber() == 2);
+    CHECK(up.at("preset").at("name").asString() == "Up");
+    CHECK(presets.savedJson() == "null");
+    CHECK_THROWS_AS(static_cast<void>(presets.read({ "user", "up" })), std::invalid_argument);
+
+    editors[trim]->set(0.5);
+    store.set("zoom", "7");
+    presets.apply(up, soundor::history::Options(true));
+    CHECK(json::write(presets.capture()) == json::write(up));
+    CHECK(values.plains[trim] == 0.5);
+    CHECK(store.get("zoom") == "1");
+    CHECK(presets.snapshot().name == "Up");
+    CHECK_FALSE(presets.snapshot().modified);
+    CHECK(loads == 0);
+    history.undo();
+    CHECK(json::write(presets.capture()) == json::write(initial));
+    CHECK(store.get("zoom") == "7");
+
+    // A/B: the settings and the other side change places.
+    store.set("other", json::write(up));
+    history.transaction("Switch",
+                        [&]
+                        {
+                            const auto now = presets.capture();
+                            presets.apply(json::parse(store.get("other")));
+                            // Inside, what is staged.
+                            CHECK(presets.capture().at("parameters").at("gain").asNumber() == 2);
+                            store.set("other", json::write(now));
+                        });
+    CHECK(values.plains[gain] == 2);
+    CHECK(json::parse(store.get("other")) == initial);
+    history.undo();
+    CHECK(values.plains[gain] == 1);
+    CHECK(json::parse(store.get("other")) == up);
+
+    // What is missing is its default; what does not belong is refused.
+    presets.apply(json::parse(R"({"parameters":{"gain":9}})"));
+    CHECK(values.plains[gain] == 2);
+    CHECK(store.get("seed") == "\"3\"");
+    for (const char* refused :
+         { "null", R"({"kind":"project"})", R"({"schema":2})", R"({"parameters":{"trim":1}})",
+           R"({"parameters":{"gain":"1"}})", R"({"parameters":{"mode":"hot"}})", R"({"state":{"title":"x"}})",
+           R"({"state":{"seed":1}})", R"({"preset":"up"})", R"({"more":1})" })
+        CHECK_THROWS_AS_MESSAGE(presets.apply(json::parse(refused)), std::invalid_argument, refused);
+
+    // The Rust controller's operations.
+    CHECK(presets.operation(SOUNDOR_PRESETS_CAPTURE, "") == json::write(presets.capture()));
+    CHECK(presets.operation(SOUNDOR_PRESETS_READ, R"({"source":"factory","id":"up"})") == json::write(up));
+    CHECK(
+        presets.operation(SOUNDOR_PRESETS_APPLY, R"({"value":)" + json::write(up) + R"(,"history":{"label":"Recall"}})")
+            .empty());
+    CHECK(history.status().undoLabel == std::optional<std::string>("Recall"));
+    CHECK_THROWS_AS(static_cast<void>(presets.operation(SOUNDOR_PRESETS_APPLY, "{}")), std::invalid_argument);
+}
+
 TEST_CASE("documents: the saved selection, the plugin and the kind")
 {
     const auto plugin = parseDescriptor(descriptor());

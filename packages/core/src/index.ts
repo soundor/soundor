@@ -91,6 +91,7 @@ export {
   PRIMITIVE_TYPES,
   describeNativeApi,
   enumeratorName,
+  holdsPreset,
 } from './native-api';
 export {
   nativeTsStreamType,
@@ -160,7 +161,6 @@ export {
   presetMetadataIssue,
   presetRef,
   samePreset,
-  savedPresetSelection,
 } from './presets';
 export type {
   FactoryPreset,
@@ -173,6 +173,4 @@ export type {
   PresetParameter,
   PresetRef,
   PresetSelection,
-  PresetSource,
-  SavedPresetSelection,
 } from './presets';

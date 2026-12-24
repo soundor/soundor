@@ -55,6 +55,9 @@ namespace soundor::vst3
         bool preserved = false;
         std::vector<Replaced> replaced;
         std::vector<std::string> ignored;
+        // The `preset` values migrate failed on, by path, and why: their
+        // paths are in `replaced` ("not migrated"); the reasons, for the log.
+        std::vector<std::pair<std::string, std::string>> unmigrated;
 
         void replace(std::string path, std::string reason)
         {
@@ -113,8 +116,29 @@ namespace soundor::vst3
         [[nodiscard]] std::map<std::string, std::string> read(const json::Value* state, RestoreReport& report,
                                                               Scope scope = Scope::Saved) const;
         // A type's zero value: false, 0, "", an enum's first value, null, [],
-        // or a struct of them.
+        // a preset of the defaults, or a struct of them.
         [[nodiscard]] json::Value zero(const json::Value& type) const;
+
+        // A value of the `preset` type, a copy of what presets carry:
+        // {"version":1,"kind":"preset","schema":…,"preset":…,"parameters":{…},"state":{…}},
+        // complete, of the plugin's schema version. What `value` lacks takes
+        // its default and numbers are constrained; throws
+        // std::invalid_argument for what presets do not carry, a value of
+        // the wrong type or another schema.
+        [[nodiscard]] json::Value presetValue(const json::Value& value, std::string_view path) const;
+
+        // A `preset` value of an earlier schema in a saved document.
+        struct StalePreset
+        {
+            std::string path; // "state.slots[1]"
+            std::uint32_t from = 1;
+            json::Value* value = nullptr; // in the document
+        };
+        // Those in `state`, a document's "state" member, wherever they are:
+        // in a field, a list or a struct.
+        [[nodiscard]] std::vector<StalePreset> stalePresets(json::Value& state) const;
+        // Whether `value` is a preset document: a saved `preset` value.
+        [[nodiscard]] static bool isPresetDocument(const json::Value& value);
         // Canonical values as the document's "state" object.
         [[nodiscard]] json::Value write(const std::map<std::string, std::string>& values,
                                         Scope scope = Scope::Saved) const;
@@ -125,7 +149,22 @@ namespace soundor::vst3
         [[nodiscard]] std::optional<json::Value> repair(const json::Value& type, const json::Value& value,
                                                         const std::string& path, RestoreReport& report,
                                                         std::string& reason, std::size_t depth) const;
+        // A saved `preset` value read as a preset file is, its paths after
+        // `path`; nullopt when it is not one.
+        [[nodiscard]] std::optional<json::Value> repairPreset(const json::Value& value, const std::string& path,
+                                                              RestoreReport& report) const;
+        // read(), of the fields `included` says, paths after `prefix`.
+        [[nodiscard]] std::vector<std::pair<const StateField*, json::Value>>
+        readFields(const json::Value* state, RestoreReport& report, const std::string& prefix,
+                   const std::function<bool(const StateField&)>& included) const;
+        // `value` as `declaredField`'s canonical value; throws.
+        [[nodiscard]] json::Value fieldValue(const StateField& declaredField, const json::Value& value,
+                                             std::string_view path) const;
+        [[nodiscard]] bool carried(const StateField& candidate) const;
+        void collectPresets(const json::Value& type, json::Value& value, const std::string& path,
+                            std::vector<StalePreset>& out) const;
 
+        const Plugin& definition;
         // The module's plugin, which outlives every context: the property
         // names bindings make from these strings are cached by address.
         const std::vector<StateField>& fields;

@@ -28,6 +28,9 @@ pub enum RestoreReason {
     TooLong,
     /// A string with a NUL character or invalid Unicode: the default.
     InvalidString,
+    /// A `preset` value of an older schema that `migrate` failed on: read as
+    /// it was saved.
+    NotMigrated,
     /// A reason a later runtime gives, as it says it.
     Other(String),
 }
@@ -43,6 +46,7 @@ impl RestoreReason {
             "unknown value" => Self::UnknownValue,
             "too long" => Self::TooLong,
             "invalid string" => Self::InvalidString,
+            "not migrated" => Self::NotMigrated,
             other => Self::Other(other.to_owned()),
         }
     }
@@ -58,6 +62,7 @@ impl RestoreReason {
             Self::UnknownValue => "unknown value",
             Self::TooLong => "too long",
             Self::InvalidString => "invalid string",
+            Self::NotMigrated => "not migrated",
             Self::Other(text) => text,
         }
     }

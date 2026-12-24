@@ -36,6 +36,27 @@ declare module 'soundor:presets' {
     /** The file's text: UTF-8 JSON, the same in every runtime. */
     readonly text: string;
   }
+  /** The parameters presets carry, by id; `soundor gen` declares the plugin's. */
+  // eslint-disable-next-line typescript/no-empty-interface
+  export interface PresetParameters {}
+  /** The state fields presets carry, by name; `soundor gen` declares the plugin's. */
+  // eslint-disable-next-line typescript/no-empty-interface
+  export interface PresetState {}
+  /**
+   * What presets carry, as a value: what `capture()` and `read()` return,
+   * `apply()` takes and a state field of type `preset` holds. Complete,
+   * detached and deeply frozen.
+   */
+  export interface PresetValue {
+    readonly version: 1;
+    readonly kind: 'preset';
+    /** The plugin's schema version (`schema.version`). */
+    readonly schema: number;
+    /** The preset that was selected, with its name; null for none. */
+    readonly preset: (PresetRef & { readonly name: string }) | null;
+    readonly parameters: Readonly<PresetParameters>;
+    readonly state: Readonly<PresetState>;
+  }
   export interface Presets {
     /** Every preset, factory ones first; frozen, the same array until the list changes. */
     list(): readonly Preset[];
@@ -45,6 +66,26 @@ declare module 'soundor:presets' {
      */
     load(
       ref: PresetRef,
+      options?: import('soundor:history').HistoryOptions,
+    ): void;
+    /**
+     * What presets carry as it is now, and which preset is selected, as a
+     * value: to keep in a state field of type `preset`, or to `apply()` later.
+     */
+    capture(): PresetValue;
+    /**
+     * A preset's values, without loading it; `apply()` then selects it.
+     * Throws for a preset that is not in the list.
+     */
+    read(ref: PresetRef): PresetValue;
+    /**
+     * Sets a value as `load()` sets a preset: what it lacks goes to its
+     * default, and what is declared `preset: 'reset'` too. The preset that
+     * was selected when it was captured is selected again. Recording is
+     * opt-in.
+     */
+    apply(
+      value: PresetValue,
       options?: import('soundor:history').HistoryOptions,
     ): void;
     /** Stable immutable snapshot; in React, `usePresetSelection(presets)` reads it. */

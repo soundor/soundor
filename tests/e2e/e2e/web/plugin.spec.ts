@@ -4,6 +4,11 @@ import { readFile } from 'node:fs/promises';
 
 import { expect, test } from '@playwright/test';
 
+import {
+  olderCompare,
+  olderProject,
+  olderReport,
+} from '../support/older-project';
 import { coverage, decodePng } from '../support/pixels';
 import { byDebugId, collectErrors, openPlugin } from './plugin';
 
@@ -152,6 +157,84 @@ test('saves a user preset, which the next page lists and loads', async ({
   await expect(preset).toHaveValue('user:Mine');
   await expect(preset.locator('option:checked')).toHaveText('Mine (user)');
   expect(errors).toEqual([]);
+});
+
+test('switches A and B as one undo step, kept with the page', async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+  await openPlugin(page);
+  const compare = byDebugId(page, 'compare');
+  const preset = byDebugId(page, 'preset.current');
+  const button = (name: string) =>
+    page.getByRole('button', { name, exact: true });
+  await button('Quiet invert').click();
+  await button('A/B').click();
+  await button('Unity').click();
+  await button('Keep').click();
+  await button('A/B').click();
+  await expect(preset).toHaveText('Quiet invert');
+  await expect(compare).toHaveText(
+    'A, other 1.00, slots 1.00, versions V1 1.00',
+  );
+  await button('Undo').click();
+  await expect(preset).toHaveText('Unity');
+  await expect(compare).toHaveText(
+    'B, other 0.50, slots 1.00, versions V1 1.00',
+  );
+  // The page saves its state 100 ms after the last change.
+  await page.waitForTimeout(500);
+  await page.reload();
+  await expect(compare).toHaveText(
+    'B, other 0.50, slots 1.00, versions V1 1.00',
+  );
+  await button('A/B').click();
+  await expect(preset).toHaveText('Quiet invert');
+  expect(errors).toEqual([]);
+});
+
+test('migrates an older saved page, with each preset value in it', async ({
+  page,
+}) => {
+  await openPlugin(page);
+  // The page saves its state 100 ms after the last change.
+  await page.getByRole('button', { name: 'Quiet invert', exact: true }).click();
+  await page.waitForTimeout(500);
+  await page.evaluate(async (older) => {
+    const databases = await indexedDB.databases();
+    for (const { name } of databases) {
+      if (!name?.includes('dev.soundor.e2e')) continue;
+      const database = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(name);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error!);
+      });
+      const key = 'soundor:snapshot:v1';
+      for (const store of database.objectStoreNames) {
+        const objects = database
+          .transaction(store, 'readwrite')
+          .objectStore(store);
+        await new Promise<void>((resolve, reject) => {
+          const read = objects.get(key);
+          read.onerror = () => reject(read.error!);
+          read.onsuccess = () => {
+            if (typeof read.result !== 'string') return resolve();
+            const saved = JSON.parse(read.result) as object;
+            const write = objects.put(
+              JSON.stringify({ ...saved, ...older }),
+              key,
+            );
+            write.onsuccess = () => resolve();
+            write.onerror = () => reject(write.error!);
+          };
+        });
+      }
+      database.close();
+    }
+  }, olderProject);
+  await page.reload();
+  await expect(byDebugId(page, 'compare')).toHaveText(olderCompare);
+  await expect(byDebugId(page, 'restore')).toHaveText(olderReport);
 });
 
 test("the host's preset selector loads a factory preset and follows the plugin's", async ({

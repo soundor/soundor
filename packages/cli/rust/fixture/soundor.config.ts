@@ -31,6 +31,7 @@ export default defineSoundorConfig({
     types: {
       Curve: { enum: ['linear', 'ease-in'] },
       Quality: { enum: ['draft', 'high', 'best'] },
+      Version: { struct: { name: 'string', sound: 'preset' } },
     },
     parameters: {
       gain: { type: 'float32', label: 'Gain', min: 0, max: 2, default: 1 },
@@ -89,6 +90,12 @@ export default defineSoundorConfig({
       // Each lifetime and preset behavior but the defaults.
       scratch: { type: 'int32', default: 1, lifetime: 'instance' },
       delta: { type: 'boolean', default: false, preset: 'reset' },
+      // The preset type, in a field, a list and a struct.
+      compareOther: { type: 'preset?', default: null },
+      slots: { type: 'preset[]', default: [], maxLength: 3 },
+      versions: { type: 'Version[]', default: [], lifetime: 'instance' },
+      // Carried by presets.
+      note: { type: 'string', default: '', preset: true },
       soloBand: {
         type: 'int32?',
         default: null,

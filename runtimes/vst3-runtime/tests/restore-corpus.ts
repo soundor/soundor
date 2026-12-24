@@ -10,7 +10,11 @@
  * must restore every document as the core does.
  */
 
-import { resolveConfig, type ResolvedParameter } from '@soundor/config';
+import {
+  inPreset,
+  resolveConfig,
+  type ResolvedParameter,
+} from '@soundor/config';
 import {
   describeState,
   readSnapshot,
@@ -33,6 +37,7 @@ const config = resolveConfig({
         struct: { gain: 'float32', shape: 'Shape', solo: 'boolean' },
       },
       Snapshot: { struct: { bands: 'Band[]', label: 'string?' } },
+      Version: { struct: { name: 'string', sound: 'preset' } },
     },
     parameters: {
       gain: { type: 'float32', min: 0, max: 2, default: 1 },
@@ -47,12 +52,14 @@ const config = resolveConfig({
         default: 'clean',
       },
       on: { type: 'boolean', default: true },
+      // Presets do not carry it.
+      trim: { type: 'float32', min: 0, max: 1, default: 0, preset: false },
     },
     state: {
       title: { type: 'string', default: 'Init' },
       level: { type: 'float32', default: 0.25 },
       count: { type: 'int8', default: 1 },
-      seed: { type: 'uint64', default: 3n },
+      seed: { type: 'uint64', default: 3n, preset: true },
       offset: { type: 'int64', default: 0n },
       precise: { type: 'float64', default: 0.5 },
       shape: { type: 'Shape', default: 'saw' },
@@ -60,8 +67,12 @@ const config = resolveConfig({
       bands: {
         type: 'Band[]',
         default: [{ gain: 1, shape: 'sine', solo: false }],
+        preset: true,
       },
       compare: { type: 'Snapshot?', default: null },
+      other: { type: 'preset?', default: null },
+      slots: { type: 'preset[]', default: [], maxLength: 3 },
+      versions: { type: 'Version[]', default: [] },
       // Not a document's: a value one has is ignored.
       scratch: { type: 'int32', default: 1, lifetime: 'instance' },
       solo: { type: 'int8?', default: null, lifetime: 'editor' },
@@ -98,6 +109,9 @@ const current = {
     bands: [{ gain: 0.5, shape: 'square', solo: false }],
     label: 'A',
   },
+  other: null,
+  slots: [],
+  versions: [],
   zoom: 4,
 };
 const parameters = {
@@ -106,6 +120,17 @@ const parameters = {
   octave: 1,
   mode: 'warm',
   on: false,
+  trim: 0.5,
+};
+/** A `preset` value of these. */
+const { trim: _trim, ...carried } = parameters;
+const preset = {
+  version: 1,
+  kind: 'preset',
+  schema: 1,
+  preset: { source: 'user', id: 'Mine', name: 'Mine' },
+  parameters: carried,
+  state: { bands: current.bands, seed: current.seed },
 };
 const document = (
   saved: { parameters?: object; state?: object },
@@ -205,6 +230,58 @@ const documents: Record<string, string> = {
     { parameters, state: current },
     { schema: 1 },
   ),
+  'preset values that fit': document({
+    parameters,
+    state: {
+      ...current,
+      other: preset,
+      slots: [preset, { ...preset, preset: null }],
+      versions: [{ name: 'First', sound: preset }],
+    },
+  }),
+  'preset values that no longer fit': document({
+    parameters,
+    state: {
+      ...current,
+      // Another envelope: what is missing takes its default.
+      other: { version: 1, kind: 'preset', preset: 'Mine', name: 'Mine' },
+      slots: [
+        {
+          ...preset,
+          preset: { source: 'user' },
+          parameters: {
+            gain: 3,
+            detune: 0.3,
+            octave: 1.5,
+            mode: 'hot',
+            trim: 1,
+          },
+          state: {
+            bands: [{ gain: 'loud', shape: 'noise', q: 1 }],
+            seed: '-5',
+            title: 'Not carried',
+          },
+        },
+        preset,
+        preset,
+        preset,
+      ],
+      versions: [{ name: 'Empty' }, { name: 'Broken', sound: 7 }],
+    },
+  }),
+  'values that are no preset': document({
+    parameters,
+    state: {
+      ...current,
+      other: { ...preset, kind: 'project' },
+      slots: [
+        { ...preset, version: 2 },
+        { ...preset, parameters: [] },
+        { ...preset, schema: 0 },
+      ],
+      versions: [{ name: 'A', sound: null }],
+    },
+  }),
   'a schema version of 0': '{"version":1,"schema":0}',
   'a schema version that is a string': '{"version":1,"schema":"2"}',
   'a schema version that is a fraction': '{"version":1,"schema":1.5}',
@@ -244,8 +321,14 @@ function plain(parameter: ResolvedParameter, value: unknown): number {
 }
 
 export function renderRestoreCorpus(): string {
-  const schema = describeState(config.state, config.native);
   const params = config.parameters.map(restorable);
+  const schema = {
+    ...describeState(config.state, config.native),
+    contents: {
+      schema: config.schemaVersion,
+      parameters: params.filter((_, i) => inPreset(config.parameters[i]!)),
+    },
+  };
   const cases = Object.entries(documents).map(([name, text]) => {
     let snapshot;
     try {

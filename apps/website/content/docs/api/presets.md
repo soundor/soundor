@@ -157,6 +157,97 @@ when a consumer is destroyed. Native UI notifications arrive through the
 normal runtime dispatch; native C++ subscriptions are delivered on the
 message thread and coalesce between ticks.
 
+## Presets as values
+
+A preset can also be a value, which the plugin keeps where it wants:
+
+| Method                   | What it does                                                           |
+| ------------------------ | ---------------------------------------------------------------------- |
+| `capture()`              | Returns what presets carry as it is now, with the selected preset.     |
+| `read(ref)`              | Returns a factory or user preset's values, without loading it.         |
+| `apply(value, options?)` | Sets a value, as `load()` sets a preset. `options` are `load()`'s own. |
+
+```ts
+import { presets, type PresetValue } from 'soundor:presets';
+
+const before: PresetValue = presets.capture();
+before.parameters.gain; // typed: only what presets carry
+const warm = presets.read({ source: 'factory', id: 'warm' });
+presets.apply(before, { history: { label: 'Back to before' } });
+```
+
+- **Keep one in state** of type [`preset`](/docs/api/state#presets-as-state), and
+  it is saved with the project.
+- **A value is a preset document**, complete, detached and deeply frozen. It
+  holds only what presets carry: bypass, `preset: false` and `'reset'` things
+  are not in it.
+- **`apply()` follows `load()`**: what a value lacks goes to its default, what is
+  declared `preset: 'reset'` is reset, and the whole is one History entry when
+  recorded. A value of another plugin schema, or one with something presets do
+  not carry, throws and changes nothing.
+- **It remembers the selection.** `apply()` selects the preset that was selected
+  at `capture()`, and `modified` is computed from its values as always, so
+  side B can be "Warm ●" while side A is "Init". A value from `read()` selects
+  its preset.
+- **It is not a load** of a preset: the controller's `preset_loaded` does not
+  run.
+
+### A/B compare
+
+The current settings are one side; state holds the other:
+
+```ts
+// soundor.config.ts
+schema: {
+  types: { Side: { enum: ['a', 'b'] } },
+  state: {
+    compareSide: { type: 'Side', default: 'a' },
+    compareOther: { type: 'preset?', default: null }, // null: the same as this one
+  },
+},
+```
+
+```ts
+import { history } from 'soundor:history';
+import { presets } from 'soundor:presets';
+import { state } from 'soundor:state';
+
+export function switchSides() {
+  const next = state.compareSide.get() === 'a' ? 'b' : 'a';
+  history.transaction(`Switch to ${next.toUpperCase()}`, () => {
+    const current = presets.capture();
+    const other = state.compareOther.get();
+    if (other) presets.apply(other);
+    state.compareOther.set(current);
+    state.compareSide.set(next);
+  });
+}
+
+/** Makes the other side the same as this one. */
+export function copyToOther() {
+  state.compareOther.set(presets.capture(), { history: { label: 'Copy A/B' } });
+}
+```
+
+The transaction makes a switch one undo step, and both sides are saved with the
+project. Loading a preset changes the side that plays and leaves the other, as
+`compareOther` is not in presets.
+
+### Slots and versions
+
+```ts
+// slots: { type: 'preset[]', maxLength: 8, default: [] }
+state.slots.set((slots) => [...slots, presets.capture()], { history: true });
+
+// versions: { type: 'Version[]', maxLength: 16, default: [] },
+// with Version: { struct: { name: 'string', sound: 'preset' } }
+state.versions.set((all) => [...all, { name, sound: presets.capture() }]);
+presets.apply(state.versions.get()[0]!.sound, { history: true });
+```
+
+These belong to the project. What the user should find in every project is a
+[user preset](#user-presets).
+
 ## The selection
 
 `getSnapshot()` returns a stable immutable object:
@@ -297,6 +388,8 @@ ctx.presets.load(&PresetRef::factory("warm"))?;
 ctx.presets.load_recorded(&PresetRef::factory("warm"), "Load Warm")?;
 let selection = ctx.presets.selection()?; // PresetSelection { selected, name, modified, missing }
 let mine = ctx.presets.save("Vocal Air", None)?; // and overwrite, rename, delete, export
+let sound = ctx.presets.capture()?; // and read(&preset): a PresetValue
+ctx.presets.apply(&sound)?; // or apply_recorded(&sound, "label")
 ```
 
 A controller's user preset calls change the list at once; the file is

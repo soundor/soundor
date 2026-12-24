@@ -83,12 +83,17 @@ const config: CoreSoundorConfig = {
     preset: { type: 'Preset', default: { name: 'Warm', gains: [], id: 1n } },
     selectedPreset: { type: 'string?', default: null },
     presets: { type: 'Preset[]', default: [] },
+    carried: { type: 'Mode', default: 'a', preset: true },
+    other: { type: 'preset?', default: null },
+    slots: { type: 'preset[]', default: [], maxLength: 8 },
+    versions: { type: 'Version[]', default: [] },
   },
   native: {
     types: {
       Mode: { enum: ['a', 'b'] },
       Level: { struct: { rms: 'float32', peak: 'float32' } },
       Preset: { struct: { name: 'string', gains: 'float32[]', id: 'uint64' } },
+      Version: { struct: { name: 'string', sound: 'preset' } },
     },
     methods: {
       measure: { args: { samples: 'buffer<float32>' }, returns: 'Level' },
@@ -114,6 +119,7 @@ import * as fs from 'soundor:fs';
 import { env } from 'soundor:env';
 import { plugin, environment, getHostState as snapshot, subscribeHostState as subscribe } from 'soundor:host';
 import { streams, events, loadPreset, measure, setSolo, type Level, type NativeStream, type NativeEvent, type Preset } from 'soundor:native';
+import { presets as service, type PresetValue } from 'soundor:presets';
 import { storage } from 'soundor:storage';
 import { clipboard, createCanvas, createImage, createText, createTextInput, createView, pressable, root, type PointerEvent as UiPointerEvent, type UiNode } from 'soundor:ui';
 
@@ -185,6 +191,22 @@ state.selectedPreset.set(async current => current ?? 'Default');
 state.presets.set(current => ({ then() {}, values: current }));
 // @ts-expect-error nested state updater return is checked
 state.presets.set(current => [...current, {name: 1, gains: [], id: 1n}]);
+const captured: PresetValue = service.capture();
+const capturedGain: number = captured.parameters.gain;
+const capturedMode: 'mono' | 'stereo' = captured.parameters.mode;
+const capturedState: 'a' | 'b' = captured.state.carried;
+void [capturedGain, capturedMode, capturedState];
+// @ts-expect-error a read-only parameter is never in presets
+void captured.parameters['low-cut'];
+// @ts-expect-error only state declared preset: true is
+void captured.state.counter;
+state.other.set(captured);
+state.slots.set(current => [...current, service.read({ source: 'factory', id: 'warm' })]);
+state.versions.set(current => [...current, { name: 'Mine', sound: captured }]);
+const other: PresetValue | null = state.other.get();
+if (other) service.apply(other, { history: { label: 'Switch' } });
+// @ts-expect-error a value is one of the service's
+service.apply({ parameters: {} });
 state.selectedPreset.set(null);
 state.presets.set([{ name: 'Warm', gains: [1], id: 1n }]);
 // @ts-expect-error nullable means null, not undefined

@@ -2,30 +2,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 #include <stdexcept>
 
 namespace soundor::vst3
 {
     namespace
     {
-        // A parameter's plain value as documents hold it.
-        json::Value parameterJson(const parameters::Info& info, double plain)
-        {
-            switch (info.type)
-            {
-                case parameters::Type::Boolean:
-                    return json::Value::boolean(plain >= 0.5);
-                case parameters::Type::Choice:
-                {
-                    const auto index = static_cast<std::size_t>(
-                        std::clamp<long long>(std::llround(plain), 0, static_cast<long long>(info.choices.size()) - 1));
-                    return json::Value::string(info.choices.empty() ? std::string() : info.choices[index].value);
-                }
-                default:
-                    return json::Value::number(std::isfinite(plain) ? plain : info.defaultValue);
-            }
-        }
-
         json::Value writer(const Plugin& plugin)
         {
             auto out = json::Value::object();
@@ -34,6 +17,90 @@ namespace soundor::vst3
             return out;
         }
     } // namespace
+
+    json::Value parameterJson(const parameters::Info& info, double plain)
+    {
+        switch (info.type)
+        {
+            case parameters::Type::Boolean:
+                return json::Value::boolean(plain >= 0.5);
+            case parameters::Type::Choice:
+            {
+                const auto index = static_cast<std::size_t>(
+                    std::clamp<long long>(std::llround(plain), 0, static_cast<long long>(info.choices.size()) - 1));
+                return json::Value::string(info.choices.empty() ? std::string() : info.choices[index].value);
+            }
+            default:
+                return json::Value::number(std::isfinite(plain) ? plain : info.defaultValue);
+        }
+    }
+
+    std::optional<double> parameterPlain(const Plugin& plugin, std::size_t index, const json::Value& value)
+    {
+        const auto& info = plugin.parameters[index].info;
+        switch (info.type)
+        {
+            case parameters::Type::Boolean:
+                return value.isBoolean() ? std::optional(value.asBoolean() ? 1.0 : 0.0) : std::nullopt;
+            case parameters::Type::Choice:
+                if (value.isString())
+                    for (std::size_t option = 0; option < info.choices.size(); ++option)
+                        if (info.choices[option].value == value.asString())
+                            return static_cast<double>(option);
+                return std::nullopt;
+            default:
+                if (! value.isNumber() || ! std::isfinite(value.asNumber()))
+                    return std::nullopt;
+                return plugin.constrain(index, value.asNumber());
+        }
+    }
+
+    void restoreParameters(const Plugin& plugin, std::span<const std::size_t> indices, const json::Value* saved,
+                           const std::string& prefix, std::vector<double>& out, RestoreReport& report)
+    {
+        const auto pathOf = [&](const std::string& id) { return prefix + "parameters." + id; };
+        if (saved != nullptr)
+            for (const auto& [id, value] : saved->asObject())
+            {
+                static_cast<void>(value);
+                const auto index = plugin.indexOf(std::string_view(id));
+                if (! index || std::ranges::find(indices, *index) == indices.end())
+                    report.ignored.push_back(pathOf(id));
+            }
+        for (const auto i : indices)
+        {
+            const auto& info = plugin.parameters[i].info;
+            const auto* value = saved == nullptr ? nullptr : saved->find(info.id);
+            if (value == nullptr)
+            {
+                report.replace(pathOf(info.id), "missing");
+                continue;
+            }
+            const auto plain = parameterPlain(plugin, i, *value);
+            if (! plain)
+            {
+                report.replace(pathOf(info.id), info.type == parameters::Type::Choice && value->isString()
+                                                    ? "unknown value"
+                                                    : "wrong type");
+                continue;
+            }
+            out[i] = *plain;
+            if (info.type == parameters::Type::Boolean || info.type == parameters::Type::Choice)
+                continue;
+            const double number = value->asNumber();
+            if (number < info.min || number > info.max)
+            {
+                report.replace(pathOf(info.id), "out of range");
+                continue;
+            }
+            // A float32 parameter's value as it is held: a document
+            // written with more digits than a float32 has is on the grid.
+            const double held =
+                info.type == parameters::Type::Float32 ? static_cast<double>(static_cast<float>(number)) : number;
+            if (plugin.constrain(i, held) != held)
+                report.replace(pathOf(info.id), "off the step grid");
+        }
+    }
 
     std::string writeStateDocument(const Plugin& plugin, const StateSchema& schema, std::span<const double> parameters,
                                    const std::map<std::string, std::string>& state, std::string_view preset)
@@ -133,6 +200,43 @@ namespace soundor::vst3
 
     namespace
     {
+        // The `preset` values in the document's state written with an earlier
+        // schema, each rewritten from its own version.
+        void migratePresets(const StateSchema& schema, json::Value& document, const Migrate& migrate,
+                            RestoreReport& report)
+        {
+            if (! document.isObject())
+                return;
+            for (auto& [name, state] : document.asObject())
+            {
+                if (name != "state")
+                    continue;
+                for (const auto& stale : schema.stalePresets(state))
+                {
+                    const auto failed = [&](std::string why)
+                    {
+                        report.replace(stale.path, "not migrated");
+                        report.unmigrated.emplace_back(stale.path, std::move(why));
+                    };
+                    auto migration = migrate(stale.from, json::write(*stale.value));
+                    if (migration.outcome == processor::Migration::Outcome::Failed)
+                        failed(std::move(migration.text));
+                    else if (migration.outcome == processor::Migration::Outcome::Migrated)
+                        try
+                        {
+                            auto next = parseDocument(migration.text, "preset");
+                            if (! StateSchema::isPresetDocument(next))
+                                throw std::invalid_argument("invalid parameters or state");
+                            *stale.value = std::move(next);
+                        }
+                        catch (const std::invalid_argument& error)
+                        {
+                            failed(std::string("migrate returned no preset document: ") + error.what());
+                        }
+                }
+            }
+        }
+
         StateDocument readDocument(const Plugin& plugin, const StateSchema& schema, std::string_view text,
                                    const Migrate& migrate, std::string_view kind, json::Value* raw)
         {
@@ -169,76 +273,14 @@ namespace soundor::vst3
                         report.migrationError = std::string("migrate returned no Soundor document: ") + error.what();
                     }
             }
+            if (migrate)
+                migratePresets(schema, document, migrate, report);
             const auto* saved = document.find("parameters");
             if (saved != nullptr && ! saved->isObject())
                 throw std::invalid_argument("parameters: expected an object");
-            if (saved != nullptr)
-                for (const auto& [id, value] : saved->asObject())
-                {
-                    static_cast<void>(value);
-                    if (! plugin.indexOf(std::string_view(id)))
-                        report.ignored.push_back("parameters." + id);
-                }
-            for (std::size_t i = 0; i < plugin.parameters.size(); ++i)
-            {
-                const auto& info = plugin.parameters[i].info;
-                const auto where = "parameters." + info.id;
-                const auto* value = saved == nullptr ? nullptr : saved->find(info.id);
-                if (value == nullptr)
-                {
-                    report.replace(where, "missing");
-                    continue;
-                }
-                switch (info.type)
-                {
-                    case parameters::Type::Boolean:
-                        if (value->isBoolean())
-                            out.parameters[i] = value->asBoolean() ? 1.0 : 0.0;
-                        else
-                            report.replace(where, "wrong type");
-                        break;
-                    case parameters::Type::Choice:
-                    {
-                        if (! value->isString())
-                        {
-                            report.replace(where, "wrong type");
-                            break;
-                        }
-                        bool found = false;
-                        for (std::size_t option = 0; option < info.choices.size(); ++option)
-                            if (info.choices[option].value == value->asString())
-                            {
-                                out.parameters[i] = static_cast<double>(option);
-                                found = true;
-                            }
-                        if (! found)
-                            report.replace(where, "unknown value");
-                        break;
-                    }
-                    default:
-                    {
-                        if (! value->isNumber() || ! std::isfinite(value->asNumber()))
-                        {
-                            report.replace(where, "wrong type");
-                            break;
-                        }
-                        const double number = value->asNumber();
-                        out.parameters[i] = plugin.constrain(i, number);
-                        if (number < info.min || number > info.max)
-                        {
-                            report.replace(where, "out of range");
-                            break;
-                        }
-                        // A float32 parameter's value as it is held: a document
-                        // written with more digits than a float32 has is on the grid.
-                        const double held = info.type == parameters::Type::Float32
-                                                ? static_cast<double>(static_cast<float>(number))
-                                                : number;
-                        if (plugin.constrain(i, held) != held)
-                            report.replace(where, "off the step grid");
-                    }
-                }
-            }
+            std::vector<std::size_t> every(plugin.parameters.size());
+            std::iota(every.begin(), every.end(), std::size_t { 0 });
+            restoreParameters(plugin, every, saved, {}, out.parameters, report);
             out.state = schema.read(document.find("state"), report);
             if (const auto* preset = document.find("preset"))
                 out.preset = savedPresetSelection(*preset);

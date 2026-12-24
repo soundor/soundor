@@ -82,3 +82,14 @@ declare module 'soundor:parameters' {
     readonly trim: Parameter<number, { readonly id: "trim"; readonly label: "Trim"; readonly access: "manual"; readonly type: "float32"; readonly min: -24; readonly max: 24; readonly default: 0; readonly step: 0.01; readonly unit: "dB" }>;
   };
 }
+
+declare module 'soundor:presets' {
+  interface PresetParameters {
+    readonly bypass: boolean;
+    readonly frequency: number;
+    readonly gain: number;
+    readonly mode: "clean" | "warm" | "hot";
+    readonly steps: number;
+    readonly trim: number;
+  }
+}

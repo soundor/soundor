@@ -22,6 +22,50 @@ namespace soundor::vst3
             return out;
         }
 
+        // The selection as a document saves it.
+        json::Value selectionJson(const PresetRef& preset, const std::string& name)
+        {
+            auto out = refJson(preset);
+            out.set("name", json::Value::string(name));
+            return out;
+        }
+
+        // A Rust controller's request.
+        json::Value parseRequest(std::string_view input)
+        {
+            json::Value request;
+            try
+            {
+                request = json::parse(input);
+            }
+            catch (const json::Error& error)
+            {
+                throw std::invalid_argument(std::string("invalid preset request: ") + error.what());
+            }
+            if (! request.isObject())
+                throw std::invalid_argument("expected a request object");
+            return request;
+        }
+
+        // Its History options: `"history": true | {"label"}`.
+        history::Options requestOptions(const json::Value& request)
+        {
+            history::Options options;
+            options.enabled = false;
+            if (const auto* recorded = request.find("history"))
+            {
+                if (recorded->isBoolean())
+                    options.enabled = recorded->asBoolean();
+                else if (const auto* label = recorded->isObject() ? recorded->find("label") : nullptr;
+                         label != nullptr && label->isString())
+                {
+                    options.enabled = true;
+                    options.label = label->asString();
+                }
+            }
+            return options;
+        }
+
         constexpr std::size_t maxNameLength = 128;
         constexpr std::size_t maxMetadataBytes = std::size_t { 16 } * 1024;
 
@@ -281,9 +325,7 @@ namespace soundor::vst3
 
     void Presets::selectPreset(const PresetRef& preset, const std::string& name)
     {
-        auto saved = refJson(preset);
-        saved.set("name", json::Value::string(name));
-        const auto text = json::write(saved);
+        const auto text = json::write(selectionJson(preset, name));
         manager.edit(selection->id, [&]() -> history::Value { return text; });
     }
 
@@ -311,10 +353,8 @@ namespace soundor::vst3
         }
         else
         {
-            for (const auto index : definition.presetParameters)
-                preset.parameters.emplace_back(index, parameters[index]->get());
-            for (const auto& field : definition.presetState)
-                preset.state.emplace(field, state.get(field));
+            preset.parameters = currentParameters();
+            preset.state = currentState();
         }
         if (text)
         {
@@ -413,29 +453,7 @@ namespace soundor::vst3
         if (found == nullptr)
             throw std::invalid_argument("Unknown " + preset.source + " preset '" + preset.id + "'");
         const auto label = options.label.empty() ? "Load " + found->name : options.label;
-        auto saved = refJson(preset);
-        saved.set("name", json::Value::string(found->name));
-        const auto text = json::write(saved);
-        const auto load = [&]
-        {
-            const history::Options inner;
-            for (const auto& [index, plain] : found->parameters)
-                if (definition.parameters[index].info.access != parameters::Access::ReadOnly)
-                    parameters[index]->set(plain, inner);
-            for (const auto& [field, json] : found->state)
-                state.set(field, json, inner);
-            for (const auto index : definition.presetResetParameters)
-                parameters[index]->set(definition.parameters[index].info.defaultValue, inner);
-            for (const auto& field : definition.state)
-                if (std::ranges::find(definition.presetResetState, field.name) != definition.presetResetState.end())
-                    state.set(field.name, field.defaultJson, inner);
-            manager.edit(selection->id, [&]() -> history::Value { return text; }, inner);
-        };
-        // One snapshot, applied together: one History entry when recorded.
-        if (manager.inTransaction())
-            load();
-        else
-            manager.transaction(label, load, options.enabled);
+        write(found->parameters, found->state, json::write(selectionJson(preset, found->name)), label, options.enabled);
         loaded = preset;
         manager.afterCommit(
             [this]
@@ -443,6 +461,96 @@ namespace soundor::vst3
                 if (const auto done = std::exchange(loaded, std::nullopt); done && presetLoaded)
                     presetLoaded(*done);
             });
+    }
+
+    void Presets::write(const std::vector<std::pair<std::size_t, double>>& values,
+                        const std::map<std::string, std::string>& fields, const std::string& selected,
+                        const std::string& label, bool recorded)
+    {
+        const auto write = [&]
+        {
+            const history::Options inner;
+            for (const auto& [index, plain] : values)
+                if (definition.parameters[index].info.access != parameters::Access::ReadOnly)
+                    parameters[index]->set(plain, inner);
+            for (const auto& [field, json] : fields)
+                state.set(field, json, inner);
+            for (const auto index : definition.presetResetParameters)
+                parameters[index]->set(definition.parameters[index].info.defaultValue, inner);
+            for (const auto& field : definition.state)
+                if (std::ranges::find(definition.presetResetState, field.name) != definition.presetResetState.end())
+                    state.set(field.name, field.defaultJson, inner);
+            manager.edit(selection->id, [&]() -> history::Value { return selected; }, inner);
+        };
+        // One snapshot, applied together: one History entry when recorded.
+        if (manager.inTransaction())
+            write();
+        else
+            manager.transaction(label, write, recorded);
+    }
+
+    std::vector<std::pair<std::size_t, double>> Presets::currentParameters() const
+    {
+        std::vector<std::pair<std::size_t, double>> out;
+        out.reserve(definition.presetParameters.size());
+        for (const auto index : definition.presetParameters)
+            out.emplace_back(index, parameters[index]->get());
+        return out;
+    }
+
+    std::map<std::string, std::string> Presets::currentState() const
+    {
+        std::map<std::string, std::string> out;
+        for (const auto& field : definition.presetState)
+            out.emplace(field, state.get(field));
+        return out;
+    }
+
+    json::Value Presets::value(const std::vector<std::pair<std::size_t, double>>& values,
+                               const std::map<std::string, std::string>& fields, json::Value selected) const
+    {
+        auto plain = json::Value::object();
+        for (const auto& [index, number] : values)
+        {
+            const auto& info = definition.parameters[index].info;
+            plain.set(info.id, parameterJson(info, number));
+        }
+        auto carried = json::Value::object();
+        for (const auto& [field, json] : fields)
+            carried.set(field, json::parse(json));
+        return StateSchema(definition)
+            .presetValue(json::Value::object({ { "preset", std::move(selected) },
+                                               { "parameters", std::move(plain) },
+                                               { "state", std::move(carried) } }),
+                         "preset");
+    }
+
+    json::Value Presets::capture() const
+    {
+        return value(currentParameters(), currentState(), json::parse(savedJson()));
+    }
+
+    json::Value Presets::read(const PresetRef& preset) const
+    {
+        const auto* found = find(preset);
+        if (found == nullptr)
+            throw std::invalid_argument("Unknown " + preset.source + " preset '" + preset.id + "'");
+        return value(found->parameters, found->state, selectionJson(preset, found->name));
+    }
+
+    void Presets::apply(const json::Value& value, const history::Options& options)
+    {
+        const auto next = StateSchema(definition).presetValue(value, "preset");
+        std::vector<std::pair<std::size_t, double>> values;
+        for (const auto index : definition.presetParameters)
+            if (const auto plain =
+                    parameterPlain(definition, index, next.at("parameters").at(definition.parameters[index].info.id)))
+                values.emplace_back(index, *plain);
+        std::map<std::string, std::string> fields;
+        for (const auto& [field, json] : next.at("state").asObject())
+            fields.emplace(field, json::write(json));
+        write(values, fields, json::write(next.at("preset")),
+              options.label.empty() ? std::string("Apply preset") : options.label, options.enabled);
     }
 
     std::string Presets::writeRef(const PresetRef& preset)
@@ -511,9 +619,7 @@ namespace soundor::vst3
         for (const auto& preset : definition.presets)
             if (matches(preset))
             {
-                auto inferred = refJson({ "factory", preset.id });
-                inferred.set("name", json::Value::string(preset.name));
-                selection->current = json::write(inferred);
+                selection->current = json::write(selectionJson({ "factory", preset.id }, preset.name));
                 return;
             }
     }
@@ -526,29 +632,8 @@ namespace soundor::vst3
                 return listJson();
             case SOUNDOR_PRESETS_LOAD:
             {
-                json::Value request;
-                try
-                {
-                    request = json::parse(input);
-                }
-                catch (const json::Error& error)
-                {
-                    throw std::invalid_argument(std::string("invalid preset request: ") + error.what());
-                }
-                history::Options options;
-                options.enabled = false;
-                if (const auto* recorded = request.isObject() ? request.find("history") : nullptr)
-                {
-                    if (recorded->isBoolean())
-                        options.enabled = recorded->asBoolean();
-                    else if (const auto* label = recorded->isObject() ? recorded->find("label") : nullptr;
-                             label != nullptr && label->isString())
-                    {
-                        options.enabled = true;
-                        options.label = label->asString();
-                    }
-                }
-                load(readRef(request), options);
+                const auto request = parseRequest(input);
+                load(readRef(request), requestOptions(request));
                 return {};
             }
             case SOUNDOR_PRESETS_SELECTION:
@@ -559,17 +644,7 @@ namespace soundor::vst3
             case SOUNDOR_PRESETS_DELETE:
             case SOUNDOR_PRESETS_EXPORT:
             {
-                json::Value request;
-                try
-                {
-                    request = json::parse(input);
-                }
-                catch (const json::Error& error)
-                {
-                    throw std::invalid_argument(std::string("invalid preset request: ") + error.what());
-                }
-                if (! request.isObject())
-                    throw std::invalid_argument("expected a request object");
+                const auto request = parseRequest(input);
                 const auto* name = request.find("name");
                 if (name != nullptr && ! name->isString())
                     throw std::invalid_argument("A preset name is a nonempty string");
@@ -591,6 +666,17 @@ namespace soundor::vst3
                     return {};
                 }
                 return json::write(json::Value::string(exportPreset(preset).text));
+            }
+            case SOUNDOR_PRESETS_CAPTURE:
+                return json::write(capture());
+            case SOUNDOR_PRESETS_READ:
+                return json::write(read(readRef(parseRequest(input))));
+            case SOUNDOR_PRESETS_APPLY:
+            {
+                const auto request = parseRequest(input);
+                const auto* given = request.find("value");
+                apply(given == nullptr ? json::Value::null() : *given, requestOptions(request));
+                return {};
             }
             default:
                 throw std::invalid_argument("Unknown presets operation " + std::to_string(which));

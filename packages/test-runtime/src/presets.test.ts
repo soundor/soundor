@@ -286,8 +286,8 @@ it("runs a Rust controller's presets operations", () => {
   expect(() => presetOperation(r.presets, 1, '{"source":"factory"}')).toThrow(
     'expected a preset ref',
   );
-  expect(() => presetOperation(r.presets, 9, '')).toThrow(
-    'Unknown presets operation 9',
+  expect(() => presetOperation(r.presets, 11, '')).toThrow(
+    'Unknown presets operation 11',
   );
   r.dispose();
 });

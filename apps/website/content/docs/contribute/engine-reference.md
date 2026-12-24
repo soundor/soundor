@@ -2110,6 +2110,10 @@ three functions of the ABI: `soundor_controller_initialized`,
 - `Presets::load()` tells `presetLoaded()` through
   `StateHistory::afterCommit()`, which waits for the outermost transaction
   and forgets a failed one. `@soundor/core` has the same two.
+- **`preset` values** (`Tag::Preset`) are state only, so they never reach the
+  bridge's JavaScript conversions. The runtime makes and checks them; the
+  controller captures, reads and applies them as JSON documents, through
+  `SoundorPresetOperation` (`RustControllerAbi.h`).
 - The web runtime's `WasmController` does what `RustController` does here,
   with a queue of its own: a hook cannot enter the module during a call.
 

@@ -153,6 +153,8 @@ export function nativeTsType(
       const element = nativeTsType(type.element, position);
       return position === 'argument' ? `readonly ${element}[]` : `${element}[]`;
     }
+    case 'preset':
+      return "import('soundor:presets').PresetValue";
     case 'nullable':
       return `${nativeTsType(type.inner, position)} | null`;
   }

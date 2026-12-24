@@ -3,6 +3,7 @@ export * from './history';
 /** Portable persistent values and the versioned Soundor snapshot wire format. */
 import {
   describeNativeApi,
+  holdsPreset,
   type NativeApiDeclaration,
   type NativeApiModel,
   type NativeType,
@@ -89,6 +90,23 @@ export function persistentField(field: StateField): boolean {
 export interface StateSchema {
   readonly fields: readonly StateField[];
   readonly types: NativeApiModel['types'];
+  /**
+   * What a `preset` value holds, which a running plugin's {@link StateStore}
+   * is told ({@link StateStore.carry}). Without it, as in a config, there
+   * are no such values: only null and empty arrays of them.
+   */
+  readonly contents?: PresetContents;
+}
+/** What presets carry besides the state fields declared `preset: true`. */
+export interface PresetContents {
+  /** The schema's version, which values are stamped with. */
+  readonly schema: number;
+  /** The parameters presets carry, in the config's order. */
+  readonly parameters: readonly RestorableParameter[];
+}
+/** The schema of the state fields presets carry. */
+export function presetSchema(schema: StateSchema): StateSchema {
+  return { ...schema, fields: schema.fields.filter((f) => f.preset === true) };
 }
 export type StateValue<
   Ref extends string,
@@ -101,29 +119,31 @@ export type StateValue<
       ? boolean
       : Ref extends 'string'
         ? string
-        : Ref extends 'int64' | 'uint64'
-          ? bigint
-          : Ref extends
-                | 'int8'
-                | 'uint8'
-                | 'int16'
-                | 'uint16'
-                | 'int32'
-                | 'uint32'
-                | 'float32'
-                | 'float64'
-            ? number
-            : Ref extends keyof Types
-              ? Types[Ref] extends {
-                  readonly struct: infer S extends Readonly<
-                    Record<string, string>
-                  >;
-                }
-                ? { -readonly [K in keyof S]: StateValue<S[K], Types> }
-                : Types[Ref] extends { readonly enum: readonly (infer E)[] }
-                  ? E
-                  : never
-              : never;
+        : Ref extends 'preset'
+          ? never // A config has no preset value to write: null, or [].
+          : Ref extends 'int64' | 'uint64'
+            ? bigint
+            : Ref extends
+                  | 'int8'
+                  | 'uint8'
+                  | 'int16'
+                  | 'uint16'
+                  | 'int32'
+                  | 'uint32'
+                  | 'float32'
+                  | 'float64'
+              ? number
+              : Ref extends keyof Types
+                ? Types[Ref] extends {
+                    readonly struct: infer S extends Readonly<
+                      Record<string, string>
+                    >;
+                  }
+                  ? { -readonly [K in keyof S]: StateValue<S[K], Types> }
+                  : Types[Ref] extends { readonly enum: readonly (infer E)[] }
+                    ? E
+                    : never
+                : never;
 export type CheckedState<
   S extends StateDeclarations,
   N extends NativeApiDeclaration,
@@ -149,6 +169,56 @@ export type SoundorDocumentKind = 'project' | 'preset';
 export interface SoundorDocumentPlugin {
   readonly id: string;
   readonly version: string;
+}
+
+/** Where a preset comes from: the config (`factory`) or the user's files (`user`). */
+export type PresetSource = 'factory' | 'user';
+
+/** The selection as a saved document holds it (`"preset"`). */
+export interface SavedPresetSelection {
+  readonly source: PresetSource;
+  readonly id: string;
+  readonly name: string;
+}
+
+/**
+ * A saved document's `"preset"` member: the selection, null for none, or
+ * undefined when it has none or one this version cannot read (an older
+ * document, whose selection is inferred).
+ */
+export function savedPresetSelection(
+  value: unknown,
+): SavedPresetSelection | null | undefined {
+  if (value === null) return null;
+  if (
+    !record(value) ||
+    (value.source !== 'factory' && value.source !== 'user') ||
+    typeof value.id !== 'string' ||
+    value.id === '' ||
+    typeof value.name !== 'string'
+  )
+    return undefined;
+  return Object.freeze({
+    source: value.source,
+    id: value.id,
+    name: value.name,
+  });
+}
+
+/**
+ * A value of the `preset` type: a copy of what presets carry, as the preset
+ * document it is saved as. In a running plugin it is complete, and of the
+ * plugin's own schema version.
+ */
+export interface PresetValue {
+  readonly version: 1;
+  readonly kind: 'preset';
+  /** The schema version its ids are of. */
+  readonly schema: number;
+  /** The preset that was selected, null for none. */
+  readonly preset: SavedPresetSelection | null;
+  readonly parameters: Readonly<Record<string, unknown>>;
+  readonly state: Readonly<Record<string, unknown>>;
 }
 
 export interface SoundorSnapshot {
@@ -265,10 +335,14 @@ export function describeState(
     refs[name] = field.type;
   }
   // Resolve references through exactly the native registry and parser.
-  const result = describeNativeApi({
-    types: native?.types,
-    methods: { stateFields: { args: refs } },
-  });
+  const result = describeNativeApi(
+    {
+      types: native?.types,
+      methods: { stateFields: { args: refs } },
+    },
+    'native',
+    { presets: true },
+  );
   if (!result.ok)
     throw new TypeError(
       result.issues
@@ -311,6 +385,10 @@ export function describeState(
     if (f.maxLength !== undefined && f.type.kind !== 'array')
       throw new TypeError(
         `state.${f.name}.maxLength: only an array has a maxLength`,
+      );
+    if (f.preset === true && holdsPreset(schema.types, f.type))
+      throw new TypeError(
+        `state.${f.name}.preset: the field holds presets, which presets cannot carry: use false or 'reset'`,
       );
     if (f.audio === true) checkAudioField(schema, f);
   }
@@ -409,6 +487,8 @@ function typeName(type: NativeType): string {
       return type.name;
     case 'array':
       return `${typeName(type.element)}[]`;
+    case 'preset':
+      return 'preset';
     case 'nullable':
       return `${typeName(type.inner)}?`;
     default:
@@ -649,6 +729,8 @@ export function stateValue(
   const child = (t: NativeType, v: unknown, p: string) =>
     stateValue(schema, t, v, p, wire, depth + 1, budget);
   switch (type.kind) {
+    case 'preset':
+      return presetValue(schema, value, path, wire);
     case 'nullable':
       return value === null ? null : child(type.inner, value, path);
     case 'array':
@@ -728,6 +810,247 @@ export function stateValue(
         `${path}: buffers and void are not persistent state types`,
       );
   }
+}
+
+/**
+ * A `preset` value, validated and detached. What it lacks takes its default,
+ * as a load gives it, and numbers go to the parameter's nearest legal value,
+ * as setting it does; what presets do not carry is refused.
+ */
+function presetValue(
+  schema: StateSchema,
+  value: unknown,
+  path: string,
+  wire: boolean,
+): PresetValue {
+  const { contents } = schema;
+  if (contents === undefined)
+    throw new TypeError(
+      `${path}: a preset value comes from soundor:presets, never from the config: use 'preset?' with null, or an empty array`,
+    );
+  const fail = (at: string, message: string): never => {
+    throw new TypeError(`${path}${at}: ${message}`);
+  };
+  if (!record(value)) return fail('', 'expected a preset value');
+  for (const key of Object.keys(value))
+    if (
+      !['version', 'kind', 'schema', 'preset', 'parameters', 'state'].includes(
+        key,
+      )
+    )
+      fail(`.${key}`, 'not part of a preset value');
+  if ((value.version ?? 1) !== 1 || (value.kind ?? 'preset') !== 'preset')
+    fail('', 'expected a preset value');
+  if ((value.schema ?? contents.schema) !== contents.schema)
+    fail(
+      '.schema',
+      `a value of schema ${String(value.schema)}, and the plugin's is ${contents.schema}`,
+    );
+  const preset = savedPresetSelection(value.preset ?? null);
+  if (preset === undefined)
+    return fail('.preset', 'expected { source, id, name } or null');
+  const section = (name: 'parameters' | 'state') => {
+    const values = value[name] ?? {};
+    return record(values) ? values : fail(`.${name}`, 'expected an object');
+  };
+  const parameters = section('parameters');
+  for (const id of Object.keys(parameters))
+    if (!contents.parameters.some((p) => p.id === id))
+      fail(`.parameters.${id}`, 'not a parameter presets carry');
+  const carried = presetSchema(schema);
+  const state = section('state');
+  for (const name of Object.keys(state))
+    if (!carried.fields.some((f) => f.name === name))
+      fail(`.state.${name}`, 'not a state field presets carry');
+  return Object.freeze({
+    version: 1,
+    kind: 'preset',
+    schema: contents.schema,
+    preset,
+    parameters: Object.freeze(
+      Object.fromEntries(
+        contents.parameters.map((p) => {
+          if (!Object.hasOwn(parameters, p.id)) return [p.id, p.default];
+          const given = parameters[p.id];
+          if (
+            p.type === 'boolean'
+              ? typeof given === 'boolean'
+              : p.type === 'choice' &&
+                p.options?.some((option) => option.value === given)
+          )
+            return [p.id, given];
+          if (
+            p.type === 'boolean' ||
+            p.type === 'choice' ||
+            typeof given !== 'number' ||
+            !Number.isFinite(given)
+          )
+            return fail(`.parameters.${p.id}`, `invalid ${p.type} value`);
+          return [p.id, p.constrain(given)];
+        }),
+      ),
+    ),
+    state: Object.freeze(
+      Object.fromEntries(
+        carried.fields.map((f) => {
+          const given = Object.hasOwn(state, f.name);
+          return [
+            f.name,
+            stateFieldValue(
+              carried,
+              f,
+              given ? state[f.name] : f.default,
+              `${path}.state.${f.name}`,
+              // A manifest's defaults hold 64-bit integers as strings.
+              wire || !given,
+            ),
+          ];
+        }),
+      ),
+    ),
+  });
+}
+
+/**
+ * A `preset` value as a document holds it, read as a preset file is: what is
+ * missing or unusable takes its default, the rest is repaired. Its own
+ * version is not read: {@link stalePresets} are migrated before.
+ */
+function restorePresetValue(
+  schema: StateSchema,
+  value: unknown,
+  path: string,
+  log: RestoreLog,
+): PresetValue | Rejected {
+  const document = presetDocument(value);
+  if (document === undefined) return new Rejected('wrong type');
+  const { contents } = schema;
+  if (contents === undefined)
+    throw new TypeError(`${path}: this state has no preset values`);
+  const values = restoreParameters(
+    document.parameters,
+    contents.parameters,
+    log,
+    `${path}.`,
+  );
+  return Object.freeze({
+    version: 1,
+    kind: 'preset',
+    schema: contents.schema,
+    preset: savedPresetSelection(document.preset) ?? null,
+    parameters: Object.freeze(
+      Object.fromEntries(
+        contents.parameters.map((p, index) => [p.id, values[index]]),
+      ),
+    ),
+    state: Object.freeze(
+      restoreState(presetSchema(schema), document.state, log, `${path}.`),
+    ),
+  });
+}
+
+/** A saved `preset` value's envelope, or undefined when `value` is not one. */
+function presetDocument(value: unknown):
+  | {
+      readonly schema: number;
+      readonly preset: unknown;
+      readonly parameters: Readonly<Record<string, unknown>>;
+      readonly state: Readonly<Record<string, unknown>>;
+    }
+  | undefined {
+  if (!record(value) || value.version !== 1 || value.kind !== 'preset')
+    return undefined;
+  const { schema = 1, preset, parameters = {}, state = {} } = value;
+  if (
+    typeof schema !== 'number' ||
+    !Number.isSafeInteger(schema) ||
+    schema < 1 ||
+    !record(parameters) ||
+    !record(state)
+  )
+    return undefined;
+  return { schema, preset, parameters, state };
+}
+
+/** A `preset` value a document holds, written with an older schema. */
+export interface StalePreset {
+  /** Where it is: `state.slots[1]`. */
+  readonly path: string;
+  /** The schema version it was written with. */
+  readonly from: number;
+  /** It, as a document of its own: what `migrate` takes. */
+  readonly text: string;
+  /**
+   * Puts what `migrate` made of it in its place in the document; throws when
+   * that is not a preset document.
+   */
+  replace(migrated: string): void;
+}
+
+/**
+ * The `preset` values in `snapshot`'s state (in a field, a list or a struct)
+ * older than schema version `current`, which the plugin's `migrate` is to
+ * rewrite one by one, each from its own version, after it rewrote the
+ * document. `snapshot` is one {@link readSnapshot} returned: it is changed.
+ */
+export function stalePresets(
+  snapshot: SoundorSnapshot,
+  schema: StateSchema,
+  current: number,
+): StalePreset[] {
+  const found: StalePreset[] = [];
+  const visit = (
+    type: NativeType,
+    owner: Record<string | number, unknown>,
+    key: string | number,
+    path: string,
+  ): void => {
+    const value = owner[key];
+    switch (type.kind) {
+      case 'nullable':
+        return visit(type.inner, owner, key, path);
+      case 'array':
+        if (Array.isArray(value))
+          value.forEach((_, index) =>
+            visit(
+              type.element,
+              value as unknown as Record<number, unknown>,
+              index,
+              `${path}[${index}]`,
+            ),
+          );
+        return;
+      case 'declared': {
+        const declared = schema.types.find((t) => t.name === type.name);
+        if (declared?.kind === 'struct' && record(value))
+          for (const field of declared.fields)
+            if (Object.hasOwn(value, field.name))
+              visit(field.type, value, field.name, `${path}.${field.name}`);
+        return;
+      }
+      case 'preset': {
+        const document = presetDocument(value);
+        if (document === undefined || document.schema >= current) return;
+        found.push({
+          path,
+          from: document.schema,
+          text: stateJson(value),
+          replace: (migrated) => {
+            readSnapshot(migrated);
+            const next: unknown = JSON.parse(migrated);
+            if (presetDocument(next) === undefined)
+              throw new TypeError('migrate returned no preset document');
+            owner[key] = next;
+          },
+        });
+      }
+    }
+  };
+  const state = snapshot.state as Record<string, unknown>;
+  for (const field of schema.fields)
+    if (persistentField(field) && Object.hasOwn(state, field.name))
+      visit(field.type, state, field.name, `state.${field.name}`);
+  return found;
 }
 
 export function stateJson(value: unknown): string {
@@ -836,7 +1159,9 @@ export type RestoreReason =
   /** An array with more elements than its `maxLength`: truncated. */
   | 'too long'
   /** A string with a NUL character or invalid Unicode: the default. */
-  | 'invalid string';
+  | 'invalid string'
+  /** A `preset` value of an older schema that `migrate` failed on: read as it was saved. */
+  | 'not migrated';
 
 export interface RestoreReplacement {
   /** Where: `parameters.gain`, `state.bands[2].gain`. */
@@ -883,6 +1208,8 @@ export interface RestoreVersions {
   readonly migrated?: boolean;
   readonly migrationError?: string;
   readonly preserved?: boolean;
+  /** The paths of the {@link stalePresets} that `migrate` failed on. */
+  readonly unmigrated?: readonly string[];
 }
 
 /** A report being built: a restore's steps add to it. */
@@ -935,18 +1262,19 @@ export interface RestorableParameter {
  * order, each a legal value: a missing, mistyped or unknown one is the
  * default, a number out of range is clamped and one off the step grid
  * snapped. Each such replacement, and every key no parameter has, goes in
- * `log`.
+ * `log`, its path after `prefix` (a `preset` value's own path).
  */
 export function restoreParameters(
   saved: Readonly<Record<string, unknown>>,
   parameters: readonly RestorableParameter[],
   log: RestoreLog,
+  prefix = '',
 ): unknown[] {
   const known = new Set(parameters.map((p) => p.id));
   for (const key of Object.keys(saved))
-    if (!known.has(key)) log.ignored.push(`parameters.${key}`);
+    if (!known.has(key)) log.ignored.push(`${prefix}parameters.${key}`);
   return parameters.map((p) => {
-    const path = `parameters.${p.id}`;
+    const path = `${prefix}parameters.${p.id}`;
     const replace = (reason: RestoreReason, value: unknown = p.default) => {
       log.replaced.push({ path, reason });
       return value;
@@ -985,22 +1313,23 @@ export function restoreParameters(
  * value, null, [], a struct of zero values). Numbers out of range are
  * clamped, fractions for integer types rounded, arrays longer than their
  * `maxLength` truncated. Each such replacement, and every field and struct
- * member the schema does not declare, goes in `log`. Only a value over the
- * resource limits throws.
+ * member the schema does not declare, goes in `log`, its path after `prefix`
+ * (a `preset` value's own path). Only a value over the resource limits throws.
  */
 export function restoreState(
   schema: StateSchema,
   saved: Readonly<Record<string, unknown>>,
   log: RestoreLog,
+  prefix = '',
 ): Record<string, unknown> {
   const fields = schema.fields.filter(persistentField);
   const known = new Set(fields.map((f) => f.name));
   for (const key of Object.keys(saved))
-    if (!known.has(key)) log.ignored.push(`state.${key}`);
+    if (!known.has(key)) log.ignored.push(`${prefix}state.${key}`);
   const budget = { left: 100000 };
   return Object.fromEntries(
     fields.map((field) => {
-      const path = `state.${field.name}`;
+      const path = `${prefix}state.${field.name}`;
       const fallback = () =>
         stateFieldValue(schema, field, field.default, path, true);
       if (!Object.hasOwn(saved, field.name)) {
@@ -1059,6 +1388,8 @@ function repairValue(
     return zeroValue(schema, t);
   };
   switch (type.kind) {
+    case 'preset':
+      return restorePresetValue(schema, value, path, log);
     case 'nullable':
       return value === null
         ? null
@@ -1155,9 +1486,14 @@ function repairValue(
   }
 }
 
-/** A type's zero value: false, 0, '', an enum's first value, null, [], or a struct of them. */
+/**
+ * A type's zero value: false, 0, '', an enum's first value, null, [], a
+ * preset of the defaults, or a struct of them.
+ */
 export function zeroValue(schema: StateSchema, type: NativeType): unknown {
   switch (type.kind) {
+    case 'preset':
+      return presetValue(schema, {}, 'preset', true);
     case 'nullable':
       return null;
     case 'array':
@@ -1224,6 +1560,8 @@ export function restoreSnapshot(
       'A preset document is not a saved instance: load it as a preset',
     );
   const log = restoreLog();
+  for (const path of versions.unmigrated ?? [])
+    log.replaced.push({ path, reason: 'not migrated' });
   const values = restoreParameters(snapshot.parameters, parameters, log);
   const state = restoreState(schema, snapshot.state, log);
   return {
@@ -1266,10 +1604,12 @@ export class StateStore {
     value: unknown;
   }[] = [];
   #notifying = false;
+  #schema: StateSchema;
   constructor(
-    readonly schema: StateSchema,
+    schema: StateSchema,
     readonly history = new StateHistory(),
   ) {
+    this.#schema = schema;
     this.fields = Object.freeze(
       Object.fromEntries(
         schema.fields.map((f) => {
@@ -1291,7 +1631,12 @@ export class StateStore {
             read: () => this.#values.get(f.name),
             equal: (a, b) => stateJson(a) === stateJson(b),
             prepare: (raw) => {
-              const value = stateFieldValue(schema, f, raw, `state.${f.name}`);
+              const value = stateFieldValue(
+                this.schema,
+                f,
+                raw,
+                `state.${f.name}`,
+              );
               stateJson(value);
               const listeners = [...this.#listeners.get(f.name)!];
               return {
@@ -1333,6 +1678,13 @@ export class StateStore {
         }),
       ),
     );
+  }
+  get schema(): StateSchema {
+    return this.#schema;
+  }
+  /** What a `preset` value holds: {@link Presets} says, before any is made. */
+  carry(contents: PresetContents): void {
+    this.#schema = { ...this.#schema, contents };
   }
   /** Internal lifecycle inspection; gesture metadata is never part of a snapshot. */
   gestureDepth(field: string): number {

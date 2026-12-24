@@ -492,6 +492,9 @@ type names are PascalCase.
   without per-element conversion, but it is not shared memory: a method
   argument is lent to C++ for the call, and a buffer anywhere else (a result,
   a struct field) is a copy JavaScript owns.
+- **`preset` is state only:** a copy of the plugin's sound, in
+  [`schema.state`](/docs/api/state#presets-as-state) and the structs it uses. A
+  method, an event or a stream cannot carry one.
 - **`T?` means nullable, not optional:** the value is `null` or a `T`, and an
   argument must still be passed. `undefined` is never a value. Any type but
   `void` can be nullable (`'Preset?'`, `'float32[]?'`, `'buffer<float32>?'`),
@@ -657,8 +660,8 @@ calling `parseConfig({ path })`.
 ## Persistent state
 
 The optional `schema.state` section declares typed application data, persisted
-with the plugin unless its `lifetime` is shorter. Its types are `schema.types`'s
-and the built-in ones; every field requires a validated default. A number, a boolean, an enum
+with the plugin unless its `lifetime` is shorter. Its types are `schema.types`'s,
+the built-in ones and [`preset`](/docs/api/state#presets-as-state); every field requires a validated default. A number, a boolean, an enum
 or an array of them may set `audio: true` for the Rust
 audio processor to read it (`ctx.state`), and an array a `maxLength`, which an
 audio array requires. Two more options say when a value is kept:

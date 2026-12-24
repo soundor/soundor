@@ -151,4 +151,13 @@ impl NativeMethods for PluginController {
     }
 }
 
-soundor::export!(PluginProcessor, PluginController);
+/// Schema 2 renamed `volume` to `gain`. A document with `broken` cannot be
+/// migrated.
+fn migrate(from: u32, doc: &mut Document) {
+    assert!(doc.parameter("broken").is_none(), "a broken document");
+    if from < 2 {
+        doc.rename_parameter("volume", "gain");
+    }
+}
+
+soundor::export!(PluginProcessor, PluginController, migrate);

@@ -35,7 +35,8 @@ export default defineSoundorConfig({
 State uses the same type registry as [the native API](/docs/api/native):
 `boolean`, `string`, `int8`/`uint8` through `int64`/`uint64`, `float32`,
 `float64`, named structs and enums, arrays (`T[]`), and nullable values
-(`T?`). Structs may contain other structs and arrays. Recursive structs,
+(`T?`). A type of its own, [`preset`](#presets-as-state), holds a copy of the
+plugin's sound. Structs may contain other structs and arrays. Recursive structs,
 `void`, and binary `buffer<T>` state are unsupported. Nullable means `null`,
 never `undefined`. Every field requires a default; Soundor checks nested
 values and numeric widths when generating the plugin, as well as at runtime.
@@ -160,6 +161,61 @@ its default when loaded. `preset: true` needs a persistent field: with
 what is never saved. A saved project holds every persistent field, whatever its
 `preset`. See [Preset behaviors](/docs/api/presets#preset-behaviors).
 
+## Presets as state
+
+A field of type `preset` holds a copy of
+[what presets carry](/docs/api/presets#what-presets-carry): the other side of
+an A/B compare, a few slots, versions the user named. Use it instead of a
+struct that repeats every parameter, which has to follow each change of them.
+
+```ts
+schema: {
+  types: {
+    Side: { enum: ['a', 'b'] },
+    Version: { struct: { name: 'string', sound: 'preset' } },
+  },
+  state: {
+    compareSide: { type: 'Side', default: 'a' },
+    compareOther: { type: 'preset?', default: null },
+    slots: { type: 'preset[]', maxLength: 8, default: [] },
+    versions: { type: 'Version[]', maxLength: 16, default: [] },
+  },
+},
+```
+
+`soundor:presets` makes the values and sets them:
+[`capture()`](/docs/api/presets#presets-as-values) returns the current sound,
+`read(ref)` a preset's, and `apply(value)` sets one. See the
+[A/B recipe](/docs/api/presets#ab-compare).
+
+```ts
+state.slots.set((slots) => [...slots, presets.capture()]);
+state.slots.get()[0]?.parameters.gain; // typed, as the plugin declares it
+```
+
+- **It is ordinary state otherwise**: saved with the project, recorded in
+  History when an edit asks, equal by value, with any
+  [lifetime](#lifetimes).
+- **A value is complete.** `set()` fills what a value lacks with its default,
+  and refuses a parameter or a field presets do not carry, a value of the wrong
+  type and one of another schema version.
+- **Presets cannot carry it.** `preset: true` on a field that holds a preset, in
+  a list or a struct too, is a config error, as a preset would then hold
+  itself. `false` and `'reset'` work as for any field.
+- **The processor cannot read it**: `audio: true` is an error. It reads the
+  parameters and state `apply()` sets.
+- **Its default holds no preset**: use `'preset?'` with `null`, or an empty
+  list. A struct member an older project lacks becomes the plugin's defaults.
+- **It is state only**: [native methods and events](/docs/api/native) cannot
+  take or return one. The Rust controller reads and writes it as
+  [`PresetValue`](/docs/rust-controller#presets-as-values).
+- **It is migrated on its own**, from the schema version it was saved with: see
+  [Presets inside a project](/docs/schema-versions#presets-inside-a-project).
+- **Keep it to a few.** Each value is as large as a preset file, and in the VST3
+  runtime a change of any state field sends the whole state from the plugin's
+  controller to its processor. A handful of slots is fine; a library belongs in
+  [user presets](/docs/api/presets#user-presets).
+
 ## State the audio processor reads
 
 A field declared with `audio: true` is also visible to the
@@ -197,8 +253,8 @@ fn process(&mut self, ctx: &mut ProcessContext) {
 ```
 
 - **Types.** A number (`int8` … `uint64`, `float32`, `float64`), a `boolean` or
-  an enum, or an array of them with a `maxLength`. Strings, structs, nullable
-  values (a nullable enum too) and arrays without `maxLength` cannot be audio
+  an enum, or an array of them with a `maxLength`. Strings, structs, presets,
+  nullable values (a nullable enum too) and arrays without `maxLength` cannot be audio
   state.
 - **Enums** arrive as the type the controller has, from `soundor::types`. The
   processor gets a value as its index in the config's list, but only within one
@@ -405,6 +461,8 @@ Version 1 is UTF-8 JSON:
 Parameters use
 plain numbers, booleans and choice strings. State follows its declared shape;
 64-bit integers use canonical decimal strings on the wire to retain every bit.
+A [`preset`](#presets-as-state) value is a preset document, with its own `kind`
+and `schema`.
 Null remains null. Save output uses stable generated field order and native
 precision. Whitespace and object property order have no semantic meaning.
 
@@ -426,6 +484,10 @@ runtime:
 | An array longer than its `maxLength`                                           | truncated                                                                                          |
 | A value for state that is no longer persistent                                 | ignored                                                                                            |
 | Envelope keys this version does not know                                       | ignored                                                                                            |
+
+The values inside a [`preset`](#presets-as-state) are restored by the same rules,
+one by one: a parameter that no longer fits takes its default there, and the
+rest of the preset, and the other ones, are kept.
 
 Only a document that is not a Soundor snapshot is rejected: not JSON, not an
 object, another `version`, a `schema` that is not an integer from 1, a `kind`
@@ -461,9 +523,12 @@ interface RestoreReport {
 }
 ```
 
-Paths name the value: `parameters.gain`, `state.bands[2].gain`. A reason is one
+Paths name the value: `parameters.gain`, `state.bands[2].gain`, and inside a
+preset `state.slots[1].parameters.gain`. A reason is one
 of `'missing'`, `'wrong type'`, `'out of range'`, `'off the step grid'`,
-`'not an integer'`, `'unknown value'`, `'too long'` and `'invalid string'`. A
+`'not an integer'`, `'unknown value'`, `'too long'`, `'invalid string'` and
+`'not migrated'` (a [preset](#presets-as-state) of an older schema that
+`migrate` failed on, read as it was saved). A
 snapshot that fits has both lists empty.
 
 The report goes to `state.onRestored` listeners, `state.lastRestore()` returns

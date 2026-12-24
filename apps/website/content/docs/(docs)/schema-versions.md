@@ -114,6 +114,61 @@ The report says what happened: `savedVersion`, `currentVersion`, `migrated`.
 The [Rust controller](/docs/rust-controller)'s `restored` receives it after the
 values are in place.
 
+## Presets inside a project
+
+State of type [`preset`](/docs/api/state#presets-as-state) (an A/B side, slots,
+saved versions) holds preset documents inside the project, each stamped with
+the schema version it was written with. A restore migrates them after the
+project, one at a time, with the same `migrate`:
+
+1. `migrate` gets the project, from the project's version.
+2. It then gets each older preset the project now holds, as a document of its
+   own, from that preset's version.
+3. Everything is restored field by field.
+
+**So a `migrate` step on a project must leave the presets inside it alone.** A
+step written for a parameter runs once on the project and once on each preset;
+one that also reached into `compareOther` would change it twice. A step
+that renames a parameter needs nothing more for them:
+
+```rust
+if from < 2 {
+    doc.rename_parameter("volume", "gain"); // the project's, then each preset's
+}
+```
+
+Renaming, moving or removing the field that _holds_ presets is the project's
+own step: `doc.rename_state("compare", "compareOther")` takes the presets
+along, unchanged.
+
+To turn state an earlier release kept its own way into a preset, make one with
+`Document::preset(schema)`, where `schema` is the version whose names the code
+uses, the one this step moves to:
+
+```rust
+use soundor::{Document, json::Json};
+
+if from < 4 {
+    // Version 3 kept the other side of A/B as a struct of parameters.
+    if let Some(Json::Object(old)) = doc.remove_state("compareOther") {
+        let mut preset = Document::preset(4);
+        for (id, value) in old {
+            preset.set_parameter(&id, value);
+        }
+        doc.set_state("compareOther", preset);
+    }
+}
+```
+
+What the preset is not given takes its default. Write `4` there, never "the
+current version": when version 5 comes, the presets this step makes are then
+migrated from 4 as the others are.
+
+**A preset that fails** to migrate is read as it was saved, as far as it fits.
+The others, and the project, are not affected. The report has its path in
+`replaced`, with the reason `'not migrated'`; `migrated` and `migrationError`
+are about the project alone.
+
 ## Testing
 
 A saved project cannot be written again by an old release later: keep a

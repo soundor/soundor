@@ -52,6 +52,7 @@ export const DESCRIPTOR_TAGS = {
   array: 14,
   buffer: 15,
   nullable: 16,
+  preset: 17,
 } as const;
 
 export const DESCRIPTOR_VERSION = 2;
@@ -104,6 +105,8 @@ export function describeController(
       case 'buffer':
         out.u8(DESCRIPTOR_TAGS.buffer);
         return out.u8(DESCRIPTOR_TAGS[value.element]);
+      case 'preset':
+        return out.u8(DESCRIPTOR_TAGS.preset);
       case 'nullable':
         out.u8(DESCRIPTOR_TAGS.nullable);
         return type(value.inner);

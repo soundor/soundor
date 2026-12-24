@@ -38,7 +38,7 @@ use crate::plugin::{
     self, EventPublishers, NativeMethods, ParameterAccess, ResourcePublishers, ResourceSlots,
     StateAccess,
 };
-use crate::presets::{Preset, PresetOperation, PresetRef, PresetSelection};
+use crate::presets::{Preset, PresetOperation, PresetRef, PresetSelection, PresetValue};
 use crate::schedule::{ControlItem, ControlQueue, Schedule, ScheduleError};
 
 /// A plugin's controller: the type that implements its generated
@@ -378,6 +378,43 @@ impl PresetsAccess<'_> {
         self.host.presets(
             PresetOperation::Load,
             &crate::presets::load_request(preset, Some(label)),
+        )?;
+        Ok(())
+    }
+
+    /// What presets carry as it is now, and the selected preset, as a value:
+    /// to keep in a state field of type `preset`, or to
+    /// [`apply`](Self::apply) later.
+    pub fn capture(&self) -> Result<PresetValue, Error> {
+        crate::presets::parse_value(&self.host.presets(PresetOperation::Capture, "")?)
+    }
+
+    /// A preset's values, without loading it. An unknown preset is an error.
+    pub fn read(&self, preset: &PresetRef) -> Result<PresetValue, Error> {
+        crate::presets::parse_value(
+            &self
+                .host
+                .presets(PresetOperation::Read, &preset.to_json())?,
+        )
+    }
+
+    /// Sets a value as [`load`](Self::load) sets a preset, without a History
+    /// entry: what it lacks goes to its default, what is declared
+    /// `preset: 'reset'` too, and the preset that was selected is selected
+    /// again. [`Controller::preset_loaded`] is not called.
+    pub fn apply(&self, value: &PresetValue) -> Result<(), Error> {
+        self.host.presets(
+            PresetOperation::Apply,
+            &crate::presets::apply_request(value, None),
+        )?;
+        Ok(())
+    }
+
+    /// Applies a value as one History entry, labelled `label`.
+    pub fn apply_recorded(&self, value: &PresetValue, label: &str) -> Result<(), Error> {
+        self.host.presets(
+            PresetOperation::Apply,
+            &crate::presets::apply_request(value, Some(label)),
         )?;
         Ok(())
     }

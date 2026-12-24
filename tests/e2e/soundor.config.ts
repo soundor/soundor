@@ -35,7 +35,14 @@ export default defineSoundorConfig({
   },
   runtimes: [vst3Runtime(), webRuntime({ inputs: './web/inputs.ts' })],
   schema: {
-    types: { Pad: { enum: ['none', 'half', 'tenth'] } },
+    // Schema 1 called `gain` `volume`: the Rust migrate renames it, in a
+    // project and in each preset value it holds.
+    version: 2,
+    types: {
+      Pad: { enum: ['none', 'half', 'tenth'] },
+      Side: { enum: ['a', 'b'] },
+      Version: { struct: { name: 'string', sound: 'preset' } },
+    },
     parameters: {
       gain: { type: 'float32', label: 'Gain', min: 0, max: 2, default: 1 },
       mode: {
@@ -81,6 +88,11 @@ export default defineSoundorConfig({
       pad: { type: 'Pad', default: 'none', audio: true },
       pads: { type: 'Pad[]', default: [], audio: true, maxLength: 4 },
       level: { type: 'float32', default: 1, audio: true, preset: true },
+      // Settings as values: the other side of A/B, slots and named versions.
+      compareSide: { type: 'Side', default: 'a' },
+      compareOther: { type: 'preset?', default: null },
+      slots: { type: 'preset[]', default: [], maxLength: 4 },
+      versions: { type: 'Version[]', default: [], maxLength: 8 },
       takes: { type: 'int32', default: 0, lifetime: 'instance' },
       delta: {
         type: 'boolean',

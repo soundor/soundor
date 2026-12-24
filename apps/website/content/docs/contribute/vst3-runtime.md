@@ -120,6 +120,11 @@ build's UI directory and log file.
   but reaches the component by the same message, for the processor; a restore ends with
   `restartComponent(kParamValuesChanged)`; a factory preset load tells the
   host the parameters it changed, as any edit does. There is no program list.
+- **`preset` state** (`PresetValue.cpp`) is a preset document inside the state,
+  checked strictly when set and repaired when restored, by the rules of
+  `presetValue()` and `restorePresetValue()` in `@soundor/core`: both read
+  `native/tests/generated/restore-corpus.json`. `migrate` runs on the project,
+  then on each older value.
 - **The editor** owns a native window (`NativeWindow`) and the engine's
   `editor::Editor`: the runtime
   (`DevSession` in development), placing the UI, the compositor, native
