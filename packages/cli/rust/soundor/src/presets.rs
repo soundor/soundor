@@ -159,6 +159,18 @@ impl PresetValue {
     }
 }
 
+/// What an audition plays: a preset, or a value, in place of the plugin's own
+/// settings ([`start_audition`](crate::PresetsAccess::start_audition)).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Audition {
+    /// The preset that plays, or `None` for a plain value.
+    pub preset: Option<PresetRef>,
+    /// The preset's name, or the one a plain value was started with.
+    pub name: Option<String>,
+    /// Its values: what presets carry, complete.
+    pub value: PresetValue,
+}
+
 impl StateValue for PresetValue {
     fn write_json(&self, out: &mut String) -> Result<(), JsonError> {
         self.0.write_json(out)
@@ -217,6 +229,12 @@ pub enum PresetOperation {
     Read = 9,
     /// `{ value, history? }` → nothing.
     Apply = 10,
+    /// A ref, or `{ value, name? }` → nothing.
+    AuditionStart = 11,
+    /// → nothing.
+    AuditionStop = 12,
+    /// → what plays, as JSON: null without an audition.
+    Audition = 13,
 }
 
 fn string(members: &[(String, Json)], name: &str) -> Result<Option<String>, JsonError> {
@@ -313,6 +331,35 @@ pub(crate) fn parse_value(text: &str) -> Result<PresetValue, Error> {
     json::from_json(text).map_err(|e| Error::new(format!("the runtime's preset value: {}", e.0)))
 }
 
+/// An audition as the runtime tells of it: null for none.
+pub(crate) fn parse_audition(text: &str) -> Result<Option<Audition>, Error> {
+    let error = |e: JsonError| Error::new(format!("the runtime's audition: {}", e.0));
+    let members = match json::parse(text).map_err(error)? {
+        Json::Null => return Ok(None),
+        Json::Object(members) => members,
+        _ => return Err(Error::new("the runtime's audition is not an object")),
+    };
+    Ok(Some(Audition {
+        preset: match json::member(&members, "ref") {
+            Ok(Json::Null) | Err(_) => None,
+            Ok(value) => Some(PresetRef::from_json(value).map_err(error)?),
+        },
+        name: string(&members, "name").map_err(error)?,
+        value: json::member(&members, "value")
+            .and_then(PresetValue::read_json)
+            .map_err(error)?,
+    }))
+}
+
+/// A request to audition a value.
+pub(crate) fn audition_request(value: &PresetValue, name: Option<&str>) -> String {
+    let mut out = String::from("{\"value\":");
+    out.push_str(&value.0.to_json());
+    out.push_str(&details(name, None));
+    out.push('}');
+    out
+}
+
 /// An apply request: the value, with the History label when it is recorded.
 pub(crate) fn apply_request(value: &PresetValue, history: Option<&str>) -> String {
     let mut out = String::from("{\"value\":");
@@ -399,6 +446,42 @@ mod tests {
         let bytes = crate::wire::to_bytes(&value);
         assert_eq!(PresetValue::decode(&mut Reader::new(&bytes)), Ok(value));
         assert!(parse_value("[]").is_err());
+    }
+
+    #[test]
+    fn reads_and_asks_for_auditions() {
+        assert_eq!(parse_audition("null").unwrap(), None);
+        let value = PresetValue::default();
+        let json = value.0.to_json();
+        assert_eq!(
+            parse_audition(&format!(
+                r#"{{"ref":{{"source":"user","id":"u1"}},"name":"Mine","value":{json}}}"#
+            ))
+            .unwrap(),
+            Some(Audition {
+                preset: Some(PresetRef::user("u1")),
+                name: Some("Mine".into()),
+                value: value.clone(),
+            })
+        );
+        let plain = parse_audition(&format!(r#"{{"ref":null,"name":null,"value":{json}}}"#));
+        assert_eq!(
+            plain.unwrap(),
+            Some(Audition {
+                preset: None,
+                name: None,
+                value: value.clone(),
+            })
+        );
+        assert!(parse_audition("{}").is_err());
+        assert_eq!(
+            audition_request(&value, Some("B")),
+            format!(r#"{{"value":{json},"name":"B"}}"#)
+        );
+        assert_eq!(
+            audition_request(&value, None),
+            format!(r#"{{"value":{json}}}"#)
+        );
     }
 
     #[test]

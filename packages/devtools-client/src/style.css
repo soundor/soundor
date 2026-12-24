@@ -129,6 +129,10 @@ h1 {
   min-width: 160px;
   max-width: 440px;
 }
+#audition {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
 #notice {
   padding: 8px 16px;
   border-bottom: 1px solid var(--line);

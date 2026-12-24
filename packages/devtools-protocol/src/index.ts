@@ -30,6 +30,8 @@ export const capabilitySchema = z.enum([
   'input',
   // PNG captures of the rendered view (Capture.screenshot).
   'capture',
+  // What plays in place of the plugin's own settings (presets.audition).
+  'audition',
 ]);
 export type Capability = z.infer<typeof capabilitySchema>;
 export const nodeRefSchema = z.strictObject({
@@ -92,6 +94,7 @@ export const eventNameSchema = z.enum([
   'Console.message',
   'Animation.changed',
   'Diagnostics.metrics',
+  'Plugin.auditionChanged',
 ]);
 export type EventName = z.infer<typeof eventNameSchema>;
 const empty = z.strictObject({});
@@ -128,7 +131,7 @@ export type PointerInput = z.infer<typeof pointerInputSchema>;
 export const methodParams = {
   'Runtime.getTargets': empty,
   'Events.subscribe': z.strictObject({
-    events: z.array(eventNameSchema).max(7),
+    events: z.array(eventNameSchema).max(8),
   }),
   'UI.getTree': empty,
   'UI.getNode': z.strictObject({ node: nodeRefSchema }),
@@ -164,6 +167,7 @@ export const methodParams = {
   // The whole view, or the part a node covers.
   'Capture.screenshot': z.strictObject({ node: nodeRefSchema.optional() }),
   'Animation.getActive': z.strictObject({ node: nodeRefSchema.optional() }),
+  'Plugin.getAudition': empty,
   'Diagnostics.getMetrics': empty,
   'Diagnostics.setRecording': z.strictObject({ enabled: z.boolean() }),
 } as const;
@@ -317,6 +321,15 @@ export const metricsSchema = z.strictObject({
 });
 export type DebugMetrics = z.infer<typeof metricsSchema>;
 
+/** An audition: its preset (null: a plain value) and what it is called. */
+export const auditionSchema = z.strictObject({
+  ref: z
+    .strictObject({ source: z.enum(['factory', 'user']), id: text })
+    .nullable(),
+  name: text.nullable(),
+});
+export type DebugAudition = z.infer<typeof auditionSchema>;
+
 export const eventPayloads = {
   'UI.treeChanged': z.strictObject({
     generation: z.number().int().positive(),
@@ -342,6 +355,9 @@ export const eventPayloads = {
     truncated: z.boolean(),
   }),
   'Diagnostics.metrics': metricsSchema,
+  'Plugin.auditionChanged': z.strictObject({
+    audition: auditionSchema.nullable(),
+  }),
 } as const;
 export const runtimeEventSchema = z
   .strictObject({
@@ -387,7 +403,7 @@ export const runtimeCommandSchema = z.union([
   cancelSchema,
   z.strictObject({
     type: z.literal('subscribe'),
-    events: z.array(eventNameSchema).max(7),
+    events: z.array(eventNameSchema).max(8),
   }),
   z.strictObject({ type: z.literal('clientGone'), client: identifier }),
 ]);
@@ -411,6 +427,7 @@ export interface MethodResults {
   'Input.answerFileWindow': null;
   'Capture.screenshot': Screenshot;
   'Animation.getActive': DebugAnimation[];
+  'Plugin.getAudition': DebugAudition | null;
   'Diagnostics.getMetrics': DebugMetrics;
   'Diagnostics.setRecording': null;
 }
@@ -476,6 +493,7 @@ export const methodResults = {
   'Input.answerFileWindow': z.null(),
   'Capture.screenshot': screenshotSchema,
   'Animation.getActive': z.array(animationSchema).max(256),
+  'Plugin.getAudition': auditionSchema.nullable(),
   'Diagnostics.getMetrics': metricsSchema,
   'Diagnostics.setRecording': z.null(),
 } as const;
@@ -486,6 +504,7 @@ export function methodCapability(method: DebugMethod): Capability | undefined {
   if (method.startsWith('Input.')) return 'input';
   if (method.startsWith('Capture.')) return 'capture';
   if (method.startsWith('Animation.')) return 'animations';
+  if (method === 'Plugin.getAudition') return 'audition';
   if (method.startsWith('Diagnostics.')) return 'performance';
   return undefined;
 }

@@ -23,7 +23,7 @@ use crate::plugin::{
     PRESET_VALUES, PRESETS, Parameters, RESET_PARAMETERS, RESET_STATE, ResourceSlots,
     SCHEMA_VERSION, STATE_DEFAULTS, STATE_FIELDS, STATE_LIFETIMES, STATE_MAX_LENGTHS,
 };
-use crate::presets::{ParameterKind, PresetRef, PresetSource, PresetValue};
+use crate::presets::{Audition, ParameterKind, PresetRef, PresetSource, PresetValue};
 use crate::processor::Processor;
 use crate::state::StateLifetime;
 use crate::testing::TestProcessor;
@@ -68,8 +68,9 @@ struct Services {
     selected: Option<PresetRef>,
     // The name an applied value had for it, should it not be in the list.
     selected_name: String,
-    // Loads the controller is still to be told of.
-    loads: std::collections::VecDeque<PresetRef>,
+    audition: Option<Audition>,
+    // Loads and auditions the controller is still to be told of.
+    news: std::collections::VecDeque<Event>,
     // The open editors, and whether each can be resized.
     editors: Vec<(u64, bool)>,
     resizes: Vec<(u64, f64, f64)>,
@@ -94,6 +95,36 @@ impl Services {
         self.state.clone_from(&settings.state);
         self.selected.clone_from(&settings.selected);
         self.selected_name.clone_from(&settings.selected_name);
+    }
+
+    fn set_audition(&mut self, next: Option<Audition>) {
+        if self.audition == next {
+            return;
+        }
+        self.audition.clone_from(&next);
+        match self.news.back_mut() {
+            Some(Event::AuditionChanged(last)) => *last = next,
+            _ => self.news.push_back(Event::AuditionChanged(next)),
+        }
+    }
+
+    /// A user preset was overwritten, renamed or deleted: what plays follows
+    /// it to `preset`, or ends.
+    fn follow_audition(
+        &mut self,
+        from: &PresetRef,
+        preset: Option<&PresetRef>,
+    ) -> Result<(), String> {
+        let playing = self
+            .audition
+            .as_ref()
+            .and_then(|audition| audition.preset.as_ref());
+        if playing != Some(from) {
+            return Ok(());
+        }
+        let next = preset.map(|preset| audition_of(self, preset)).transpose()?;
+        self.set_audition(next);
+        Ok(())
     }
 
     /// What a preset load sets back to its default.
@@ -194,6 +225,7 @@ impl Services {
         next.selected_name = value.name().unwrap_or_default().to_owned();
         self.set_settings(&next);
         self.reset_for_preset();
+        self.set_audition(None);
         Ok(())
     }
 }
@@ -363,6 +395,18 @@ impl TestHost {
 
     fn apply(&self, change: &Change, forward: bool) {
         let mut services = self.services();
+        // An undo or a redo of what an audition replaces ends it.
+        if match change {
+            Change::Parameter { index, .. } => {
+                PRESET_PARAMETERS.contains(index) || RESET_PARAMETERS.contains(index)
+            }
+            Change::State { index, .. } => {
+                PRESET_STATE.contains(index) || RESET_STATE.contains(index)
+            }
+            Change::Applied { .. } => true,
+        } {
+            services.set_audition(None);
+        }
         match change {
             Change::Parameter {
                 index,
@@ -616,6 +660,17 @@ fn preset_value(
     Ok(out)
 }
 
+/// What a preset plays.
+fn audition_of(services: &mut Services, preset: &PresetRef) -> Result<Audition, String> {
+    let value = preset_operation(services, 9, &preset.to_json())?;
+    let value = crate::presets::parse_value(&value).map_err(|error| error.message().to_owned())?;
+    Ok(Audition {
+        preset: Some(preset.clone()),
+        name: value.name().map(str::to_owned),
+        value,
+    })
+}
+
 fn preset_operation(
     services: &mut Services,
     operation: u32,
@@ -699,7 +754,8 @@ fn preset_operation(
             }
             services.reset_for_preset();
             services.presets.push(preset.clone());
-            services.loads.push_back(preset.clone());
+            services.set_audition(None);
+            services.news.push_back(Event::PresetLoaded(preset.clone()));
             services.selected = Some(preset);
             Ok(String::new())
         }
@@ -738,6 +794,7 @@ fn preset_operation(
             let values = Json::Object(services.carried()?);
             services.user_values.insert(preset.id.clone(), values);
             services.selected = Some(preset.clone());
+            services.follow_audition(&preset, Some(&preset))?;
             Ok(preset.to_json())
         }
         5 => {
@@ -757,6 +814,7 @@ fn preset_operation(
             if services.selected.as_ref() == Some(&preset) {
                 services.selected = Some(renamed.clone());
             }
+            services.follow_audition(&preset, Some(&renamed))?;
             Ok(renamed.to_json())
         }
         6 => {
@@ -764,6 +822,7 @@ fn preset_operation(
             user_preset(services, &preset)?;
             services.user.retain(|(id, _)| *id != preset.id);
             services.user_values.remove(&preset.id);
+            services.follow_audition(&preset, None)?;
             Ok(String::new())
         }
         7 => {
@@ -826,6 +885,63 @@ fn preset_operation(
                 services.redo.clear();
             }
             Ok(String::new())
+        }
+        11 => {
+            let request = request()?;
+            let value = match &request {
+                Json::Object(members) => json::member(members, "value").ok(),
+                _ => None,
+            };
+            let next = match value {
+                Some(value) => {
+                    let value = <PresetValue as json::StateValue>::read_json(value)
+                        .map_err(|error| error.0)?;
+                    // Checked and completed as a runtime does, on a copy.
+                    let settings = services.settings();
+                    let mut other = Services::default();
+                    other.set_settings(&settings);
+                    other.apply_value(&value)?;
+                    let selected = value
+                        .selected()
+                        .map(|preset| (preset, value.name().unwrap_or_default().to_owned()));
+                    let value = preset_value(other.carried()?, selected)?;
+                    Audition {
+                        preset: None,
+                        name: name_of(&request).ok(),
+                        value: crate::presets::parse_value(&value)
+                            .map_err(|error| error.message().to_owned())?,
+                    }
+                }
+                None => audition_of(services, &preset()?)?,
+            };
+            if services.editors.is_empty() {
+                return Err("An audition needs an open editor".to_owned());
+            }
+            services.set_audition(Some(next));
+            Ok(String::new())
+        }
+        12 => {
+            services.set_audition(None);
+            Ok(String::new())
+        }
+        13 => {
+            let Some(audition) = &services.audition else {
+                return Ok("null".to_owned());
+            };
+            let mut answer = String::from("{\"ref\":");
+            match &audition.preset {
+                Some(preset) => answer.push_str(&preset.to_json()),
+                None => answer.push_str("null"),
+            }
+            answer.push_str(",\"name\":");
+            match &audition.name {
+                Some(name) => json::write_string(name, &mut answer),
+                None => answer.push_str("null"),
+            }
+            answer.push_str(",\"value\":");
+            answer.push_str(&audition.value.document().to_json());
+            answer.push('}');
+            Ok(answer)
         }
         _ => Err("Unknown presets operation".to_owned()),
     }
@@ -962,18 +1078,18 @@ impl<C: NativeMethods> TestController<C> {
             host,
         };
         told(controller.instance.initialized());
-        controller.tell_loads();
+        controller.tell_news();
         controller
     }
 
-    // What the controller loaded meanwhile, told as a runtime tells of it:
-    // after the call, once for each load there was.
-    fn tell_loads(&self) {
-        let count = self.host.services().loads.len();
+    // What the controller loaded and auditioned meanwhile, told as a runtime
+    // tells of it: after the call.
+    fn tell_news(&self) {
+        let count = self.host.services().news.len();
         for _ in 0..count {
-            let load = self.host.services().loads.pop_front();
-            if let Some(preset) = load {
-                told(self.instance.notify(Event::PresetLoaded(preset)));
+            let event = self.host.services().news.pop_front();
+            if let Some(event) = event {
+                told(self.instance.notify(event));
             }
         }
     }
@@ -994,7 +1110,7 @@ impl<C: NativeMethods> TestController<C> {
             self.instance
                 .notify(Event::EditorOpened(id, editor.state())),
         );
-        self.tell_loads();
+        self.tell_news();
         id
     }
 
@@ -1019,7 +1135,7 @@ impl<C: NativeMethods> TestController<C> {
             self.instance
                 .notify(Event::EditorChanged(id, editor.state())),
         );
-        self.tell_loads();
+        self.tell_news();
     }
 
     /// Closes an open editor, as the host does: the controller's
@@ -1030,9 +1146,11 @@ impl<C: NativeMethods> TestController<C> {
         self.host.services().editors.retain(|(open, _)| *open != id);
         if self.editors.borrow().is_empty() {
             self.host.reset_editor_state();
+            self.host.services().set_audition(None);
+            self.tell_news();
         }
         told(self.instance.notify(Event::EditorClosed(id)));
-        self.tell_loads();
+        self.tell_news();
     }
 
     /// The open editors, as [`TaskContext::editors`] returns them.
@@ -1047,8 +1165,24 @@ impl<C: NativeMethods> TestController<C> {
     /// unknown preset, whose load fails.
     pub fn load_preset(&self, preset: &PresetRef) -> Result<(), String> {
         preset_operation(&mut self.host.services(), 1, &preset.to_json())?;
-        self.tell_loads();
+        self.tell_news();
         Ok(())
+    }
+
+    /// Auditions a preset, as the UI does with `presets.audition.start()`:
+    /// the controller's
+    /// [`audition_changed`](crate::Controller::audition_changed) runs. Fails
+    /// for an unknown preset, and without an open editor.
+    pub fn start_audition(&self, preset: &PresetRef) -> Result<(), String> {
+        preset_operation(&mut self.host.services(), 11, &preset.to_json())?;
+        self.tell_news();
+        Ok(())
+    }
+
+    /// Ends the audition there is, as the UI does.
+    pub fn stop_audition(&self) {
+        self.host.services().set_audition(None);
+        self.tell_news();
     }
 
     /// The runtime's services.
@@ -1060,7 +1194,7 @@ impl<C: NativeMethods> TestController<C> {
     /// [`TaskContext`]: `controller.task(|ctx| PluginController::reset(ctx))`.
     pub fn task<R>(&self, body: impl FnOnce(&mut TaskContext<'_, C>) -> R) -> R {
         let result = self.instance.with_context(body);
-        self.tell_loads();
+        self.tell_news();
         match result {
             Ok(value) => value,
             Err(error) => panic!("{}", error.message()),
@@ -1074,10 +1208,12 @@ impl<C: NativeMethods> TestController<C> {
     /// [`host`](Self::host).
     pub fn restored(&self, report: &crate::RestoreReport) {
         self.host.reset_for_restore();
+        self.host.services().set_audition(None);
+        self.tell_news();
         if let Err(error) = self.instance.restored(report.to_json().as_bytes()) {
             panic!("{}", error.message());
         }
-        self.tell_loads();
+        self.tell_news();
     }
 
     /// An async method's context, as the runtime makes one for each call.
@@ -1092,7 +1228,7 @@ impl<C: NativeMethods> TestController<C> {
     pub fn run_until_idle(&self) -> usize {
         let mut ran = 0;
         while let Ok(item) = self.instance.run() {
-            self.tell_loads();
+            self.tell_news();
             match item {
                 Ran::HookFailed(message) => panic!("{message}"),
                 Ran::Nothing => break,
@@ -1137,7 +1273,7 @@ impl<C: NativeMethods> TestController<C> {
     /// result, or its failure's message.
     pub fn call(&self, name: &str, args: &[u8]) -> Result<Vec<u8>, String> {
         let result = self.instance.call(method(name), args);
-        self.tell_loads();
+        self.tell_news();
         result.map_err(|error| error.message())
     }
 
@@ -1162,7 +1298,7 @@ impl<C: NativeMethods> TestController<C> {
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
             let ran = self.instance.run();
-            self.tell_loads();
+            self.tell_news();
             match ran {
                 Ok(Ran::HookFailed(message)) => panic!("{message}"),
                 Ok(Ran::Completion {

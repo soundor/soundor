@@ -51,6 +51,7 @@ namespace
                 [](void*, std::uint32_t, std::uint64_t, const SoundorEditorState*, SoundorWriter) -> std::int32_t
                 { return 0; },
                 [](void*, const std::uint8_t*, std::size_t, SoundorWriter) -> std::int32_t { return 0; },
+                [](void*, const std::uint8_t*, std::size_t, SoundorWriter) -> std::int32_t { return 0; },
             };
             controller = std::make_shared<processor::RustController>(
                 native::controllerDescriptor, functions, static_cast<processor::ControllerServices&>(*this), this);

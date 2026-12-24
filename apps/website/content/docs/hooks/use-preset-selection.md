@@ -46,6 +46,7 @@ function PresetBrowser() {
 
 - **Load with `presets.load(ref)`**; it needs no hook. Pass
   `{ history: true }` to record the load as one undo entry.
+- **To let the user listen first**, use [`useAudition`](/docs/hooks/use-audition).
 - **Equal selections keep one snapshot**, so the component re-renders only
   when the selection changed.
 - **A plugin without presets** has an empty list and a `null` selection.

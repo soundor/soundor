@@ -558,7 +558,9 @@ docs, a phone, the panel open). The host stays out of its way:
   plays while the transport does), the audio format and status; the
   [factory presets](/docs/api/presets), when the config declares any (the
   selected one, marked modified once its values change, or Custom), loading
-  one without a History entry; and a
+  one without a History entry (an
+  [audition](/docs/api/presets#audition) is heard, and the panel keeps showing
+  the plugin's own values); and a
   control per parameter, moving the same values the plugin does. The transport drives
   the same `WebHost` that `soundor:host` reports to the plugin; the plugin
   observes the transport and never controls it.

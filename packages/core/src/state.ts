@@ -1597,6 +1597,7 @@ export class StateStore {
   readonly #restored = new Set<(report: RestoreReport) => void>();
   #lastRestore: RestoreReport | null = null;
   #editorSession = false;
+  readonly #sessionEnded = new Set<() => void>();
   // Notifications are serialized even when a listener writes another value.
   // Writes themselves still commit immediately; this queue stages no state.
   readonly #notifications: {
@@ -1739,6 +1740,18 @@ export class StateStore {
   endEditorSession(): void {
     this.#editorSession = false;
     this.#resetEditorState();
+    for (const listener of [...this.#sessionEnded]) listener();
+  }
+  /** Whether an editor is open. */
+  get editorSession(): boolean {
+    return this.#editorSession;
+  }
+  /** Calls `listener` after each {@link endEditorSession}. For runtimes. */
+  onEditorSessionEnded(listener: () => void): () => void {
+    this.#sessionEnded.add(listener);
+    return () => {
+      this.#sessionEnded.delete(listener);
+    };
   }
   #resetEditorState(): void {
     const defaults: Record<string, unknown> = {};
@@ -1778,9 +1791,16 @@ export class StateStore {
    * edits of the preset load's transaction.
    */
   resetForPreset(): void {
-    for (const field of this.schema.fields)
-      if (field.preset === 'reset')
-        this.fields[field.name]!.set(this.#default(field));
+    for (const [name, value] of Object.entries(this.presetResets()))
+      this.fields[name]!.set(value);
+  }
+  /** What {@link resetForPreset} sets: those fields' defaults. */
+  presetResets(): Record<string, unknown> {
+    return Object.fromEntries(
+      this.schema.fields
+        .filter((field) => field.preset === 'reset')
+        .map((field) => [field.name, this.#default(field)]),
+    );
   }
   prepare(values: Readonly<Record<string, unknown>>): Record<string, unknown> {
     return Object.fromEntries(

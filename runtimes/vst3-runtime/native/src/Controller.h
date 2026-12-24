@@ -137,6 +137,8 @@ namespace soundor::vst3
         // `saved`: whether what changed is part of the project.
         void sendState(bool saved);
         void sendPreset();
+        // What plays instead of the settings, for the processing.
+        void sendAudition();
         // The open editors, for the processing.
         void sendEditors();
         void ensureRustController();

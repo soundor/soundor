@@ -12,7 +12,7 @@ import {
   subscribeHostState,
   type HostSnapshot,
 } from 'soundor:host';
-import type { PresetSelection } from 'soundor:presets';
+import type { Audition, PresetSelection } from 'soundor:presets';
 import {
   editorSize,
   isFocused,
@@ -182,6 +182,28 @@ export interface PresetsLike {
  */
 export function usePresetSelection(presets: PresetsLike): PresetSelection {
   return useSyncExternalStore(presets.subscribe, presets.getSnapshot);
+}
+
+/** What useAudition needs of soundor:presets' `presets`. */
+export interface AuditionSource {
+  readonly audition: {
+    get(): Audition | null;
+    subscribe(listener: () => void): () => void;
+  };
+}
+
+/**
+ * What is being auditioned with `presets.audition` (its `ref`, null for a
+ * plain value, its `name` and its `value`), or null when the plugin's own
+ * settings play, re-rendering when that changes, also when the audition ends
+ * by itself. It takes `presets` from `soundor:presets`, as
+ * {@link usePresetSelection} does. The selected preset is not in it, and
+ * moving through auditions re-renders nothing that shows the selection.
+ *
+ *   const audition = useAudition(presets);
+ */
+export function useAudition(presets: AuditionSource): Audition | null {
+  return useSyncExternalStore(presets.audition.subscribe, presets.audition.get);
 }
 
 /** What useLastRestore needs of soundor:state's `state`. */

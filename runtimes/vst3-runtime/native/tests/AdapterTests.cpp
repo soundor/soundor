@@ -803,6 +803,147 @@ TEST_CASE("presets: values captured, read, applied and switched as one undo step
     CHECK_THROWS_AS(static_cast<void>(presets.operation(SOUNDOR_PRESETS_APPLY, "{}")), std::invalid_argument);
 }
 
+TEST_CASE("presets: an audition replaces what a load would set, and ends by itself")
+{
+    const auto corpus = json::parse(readFile(SOUNDOR_VST3_RESTORE_CORPUS));
+    const auto plugin = parseDescriptor(json::write(corpus.at("descriptor")));
+    plugin->presets.push_back(
+        { "up", "Up", { { present(plugin->indexOf("gain")), 2.0 } }, { { "seed", "\"8\"" } }, "{}" });
+    const StateSchema schema(*plugin);
+    soundor::history::StateHistory history;
+    StateStore store(history);
+    for (std::size_t i = 0; i < schema.size(); ++i)
+        store.initialize(
+            schema.field(i).name, schema.field(i).defaultJson, [](const std::string&) {}, schema.field(i).lifetime);
+    Values values(*plugin);
+    std::vector<std::unique_ptr<ParameterEditor>> editors;
+    for (std::size_t i = 0; i < plugin->parameters.size(); ++i)
+        editors.push_back(std::make_unique<ParameterEditor>(*plugin, i, values, history));
+    Presets presets(*plugin, editors, store, history);
+    std::vector<std::string> told;
+    presets.onAuditionChanged([&] { told.push_back(presets.auditionMessage()); });
+    const auto gain = present(plugin->indexOf("gain"));
+    const auto trim = present(plugin->indexOf("trim"));
+    const PresetRef up { "factory", "up" };
+    const int editor = 0;
+    const int other = 0;
+    const auto gainAt = [&](double value)
+    { return "[" + std::to_string(gain) + "," + json::write(json::Value::number(value)) + "]"; };
+    const auto settling = [&](double value)
+    { return R"({"parameters":[)" + gainAt(value) + R"(],"state":{},"settling":true})"; };
+
+    CHECK_THROWS_WITH_AS(presets.startAudition(up, &editor), "An audition needs an open editor", std::invalid_argument);
+    store.beginEditorSession();
+    CHECK_THROWS_AS(presets.startAudition({ "factory", "down" }, &editor), std::invalid_argument);
+    CHECK(presets.auditionJson() == "null");
+
+    // Nothing of the plugin's own changes.
+    const auto before = json::write(presets.capture());
+    presets.startAudition(up, &editor);
+    CHECK(json::write(presets.capture()) == before);
+    CHECK_FALSE(history.canUndo());
+    CHECK(presets.savedJson() == "null");
+    REQUIRE(told.size() == 1);
+    const auto sent = json::parse(told[0]);
+    CHECK_FALSE(sent.at("settling").asBoolean());
+    CHECK(told[0].find(gainAt(2)) != std::string::npos);
+    CHECK(told[0].find("[" + std::to_string(trim) + ",") == std::string::npos);
+    CHECK(json::write(sent.at("state").at("seed")) == "\"8\"");
+    // What a load resets.
+    CHECK(json::write(sent.at("state").at("zoom")) == "1");
+    const auto playing = json::parse(presets.auditionJson());
+    CHECK(json::write(playing.at("ref")) == Presets::writeRef(up));
+    CHECK(playing.at("name").asString() == "Up");
+    CHECK(json::write(playing.at("value")) == json::write(presets.read(up)));
+    // The same again tells nothing.
+    presets.startAudition(up, &editor);
+    CHECK(told.size() == 1);
+
+    // What it does not replace, and the Rust controller's own writes, leave it.
+    editors[trim]->set(0.5);
+    {
+        const Presets::ControllerWrite write(presets);
+        editors[gain]->set(1.5);
+        store.set("seed", "\"4\"");
+    }
+    CHECK(presets.audition());
+    CHECK(told.size() == 1);
+
+    // An edit ends it: the new value plays until the host has brought it.
+    editors[gain]->set(1.25, soundor::history::Options(true));
+    CHECK_FALSE(presets.audition());
+    REQUIRE(told.size() == 2);
+    CHECK(told.back() == settling(1.25));
+
+    // An undo too; the state's new values are with the processor already.
+    presets.startAudition(up, &editor);
+    history.undo();
+    CHECK(told.back() == settling(1.5));
+    presets.startAudition(up, &editor);
+    store.set("seed", "\"5\"");
+    CHECK(told.back() == "null");
+
+    // A load, whatever it changes; its values are all that is waited for.
+    presets.startAudition(up, &editor);
+    presets.load(up);
+    CHECK_FALSE(presets.audition());
+    CHECK(told.back() == settling(2));
+    presets.startAudition(up, &editor);
+    presets.load(up);
+    CHECK_FALSE(presets.audition());
+    CHECK(told.back() == "null");
+
+    // A plain value, and the end of what started it.
+    presets.startAudition(json::parse(R"({"parameters":{"gain":1}})"), "B", &editor);
+    CHECK(json::parse(presets.auditionJson()).at("name").asString() == "B");
+    CHECK(json::parse(presets.auditionJson()).at("ref").isNull());
+    presets.endAuditionOf(&other);
+    CHECK(presets.audition());
+    presets.endAuditionOf(&editor);
+    CHECK_FALSE(presets.audition());
+    CHECK(told.back() == "null");
+    CHECK_THROWS_AS(presets.startAudition(json::parse(R"({"parameters":{"trim":1}})"), std::nullopt, &editor),
+                    std::invalid_argument);
+
+    // A restore.
+    presets.startAudition(up, &editor);
+    presets.restored(std::string("null"));
+    CHECK_FALSE(presets.audition());
+
+    // The Rust controller's operations.
+    CHECK(presets.operation(SOUNDOR_PRESETS_AUDITION, "") == "null");
+    CHECK(presets.operation(SOUNDOR_PRESETS_AUDITION_START, R"({"source":"factory","id":"up"})").empty());
+    CHECK(presets.operation(SOUNDOR_PRESETS_AUDITION, "") == presets.auditionJson());
+    CHECK(presets.operation(SOUNDOR_PRESETS_AUDITION_START, R"({"value":{"parameters":{}},"name":"A"})").empty());
+    CHECK(json::parse(presets.auditionJson()).at("name").asString() == "A");
+    presets.endAuditionOf(&editor);
+    CHECK(presets.audition());
+    CHECK(presets.operation(SOUNDOR_PRESETS_AUDITION_STOP, "").empty());
+    CHECK_FALSE(presets.audition());
+
+    // A user preset overwritten plays its new values, renamed its new name;
+    // deleted, it ends.
+    const auto directory =
+        std::filesystem::temp_directory_path() / ("soundor-audition-" + std::to_string(std::random_device {}()));
+    presets.useFolder(std::make_unique<PresetFolder>(directory, ".tone"), schema);
+    editors[gain]->set(1.5);
+    const auto mine = presets.save("Mine", std::nullopt);
+    presets.startAudition(mine, &editor);
+    {
+        const Presets::ControllerWrite write(presets);
+        editors[gain]->set(0.5);
+    }
+    presets.overwrite(mine, std::nullopt, std::nullopt);
+    CHECK(told.back().find(gainAt(0.5)) != std::string::npos);
+    CHECK(presets.audition());
+    const auto renamed = presets.rename(mine, "Yours");
+    CHECK(json::write(json::parse(presets.auditionJson()).at("ref")) == Presets::writeRef(renamed));
+    CHECK(json::parse(presets.auditionJson()).at("name").asString() == "Yours");
+    presets.remove(renamed);
+    CHECK_FALSE(presets.audition());
+    std::filesystem::remove_all(directory);
+}
+
 TEST_CASE("documents: the saved selection, the plugin and the kind")
 {
     const auto plugin = parseDescriptor(descriptor());

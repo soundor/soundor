@@ -45,6 +45,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
                                SoundorWriter error) = nullptr;
         std::int32_t (*presetLoaded)(void* handle, const std::uint8_t* preset, std::size_t length,
                                      SoundorWriter error) = nullptr;
+        std::int32_t (*auditionChanged)(void* handle, const std::uint8_t* audition, std::size_t length,
+                                        SoundorWriter error) = nullptr;
     };
 
     // The functions of the Rust library linked into this binary (what
@@ -52,10 +54,19 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
     // needs the library.
     inline RustControllerFunctions linkedRustController() noexcept
     {
-        return { &soundor_controller_info,        &soundor_controller_create,   &soundor_controller_destroy,
-                 &soundor_controller_call,        &soundor_controller_start,    &soundor_controller_cancel,
-                 &soundor_controller_run,         &soundor_controller_restored, &soundor_controller_migrate,
-                 &soundor_controller_initialized, &soundor_controller_editor,   &soundor_controller_preset_loaded };
+        return { &soundor_controller_info,
+                 &soundor_controller_create,
+                 &soundor_controller_destroy,
+                 &soundor_controller_call,
+                 &soundor_controller_start,
+                 &soundor_controller_cancel,
+                 &soundor_controller_run,
+                 &soundor_controller_restored,
+                 &soundor_controller_migrate,
+                 &soundor_controller_initialized,
+                 &soundor_controller_editor,
+                 &soundor_controller_preset_loaded,
+                 &soundor_controller_audition_changed };
     }
 
     // What the plugin's migrate function made of a saved document.
@@ -289,6 +300,9 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
 
         // A preset was loaded: its ref, {"source","id"} as JSON.
         void presetLoaded(std::string_view preset);
+        // An audition started, became another or ended: {"ref","name","value"}
+        // as JSON, or null.
+        void auditionChanged(std::string_view audition);
 
         // Runs the controller's control queue, one item at a time (a
         // scheduled callback, or an async method's completion, delivered),

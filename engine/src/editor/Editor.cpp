@@ -82,7 +82,9 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::editor
                 bridge = std::make_shared<debug::Bridge>(debug::Bridge::Options { .descriptor = std::move(sessionFile),
                                                                                   .name = options.name,
                                                                                   .runtime = options.runtimeName,
-                                                                                  .log = logSink });
+                                                                                  .log = logSink,
+                                                                                  .http = {},
+                                                                                  .audition = options.audition });
             }
             catch (const std::exception&)
             {

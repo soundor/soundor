@@ -4,6 +4,7 @@ import { Panel } from '../ui/panel';
 import { BypassToggle } from './bypass-toggle';
 import { Compare } from './compare';
 import { GainSlider } from './gain-slider';
+import { Listen } from './listen';
 import { ModeChoice } from './mode-choice';
 import { NoteField } from './note-field';
 import { PresetRow } from './preset-row';
@@ -20,6 +21,7 @@ export function Controls() {
       <PresetRow />
       <View style={styles.row}>
         <NoteField />
+        <Listen />
         <Compare />
       </View>
     </Panel>

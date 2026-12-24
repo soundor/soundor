@@ -8,6 +8,11 @@
 // on the audio thread, which takes no lock and allocates nothing: parameter
 // values are atomics, the state snapshot a triple buffer
 // (processor::AudioState), MIDI goes through preallocated arrays.
+//
+// An audition (Presets.h) is a second snapshot, of what plays instead of the
+// settings: parameters and state in one, so a block never mixes two presets.
+// Only what the Rust processor reads is replaced: the values, the state and
+// getState() stay the plugin's own.
 
 #include "Descriptor.h"
 #include "Link.h"
@@ -86,6 +91,14 @@ namespace soundor::vst3
         // Installs the fields `state` has, keeping the others' values; whether
         // that changed what documents save.
         bool applyState(const std::map<std::string, std::string>& state);
+        // The controller's audition message (Presets::auditionMessage()).
+        void readAudition(const json::Value& message);
+        // Under stateLock: hands the audition to the audio thread.
+        void publishAudition();
+        // The processing's thread: puts what an audition plays into
+        // `blockValues`, which hold the plugin's own values, and returns the
+        // state to process with. An offline render has none.
+        [[nodiscard]] const void* applyAudition(bool offline, int frames) noexcept;
 
         const Plugin& definition;
         StateSchema schema;
@@ -122,6 +135,28 @@ namespace soundor::vst3
         std::uint64_t midiGeneration = 0;
 
         processor::AudioState audioState;
+        // An AuditionHeader, a value per parameter (NaN: the plugin's own),
+        // then the audio state's snapshot.
+        processor::AudioState auditionSnapshot;
+        // What it holds, under stateLock.
+        struct Audition
+        {
+            bool active = false;
+            // Over: the values are the plugin's own new ones, which play
+            // until the host has brought them all, or for settlingSeconds.
+            bool settling = false;
+            std::uint64_t serial = 0;
+            std::vector<double> parameters;
+            std::map<std::string, std::string> state;
+        };
+        Audition audition;
+        // The processing's: the plugin's own values of the previous block,
+        // and what has arrived of a settling audition.
+        std::vector<double> ownValues;
+        std::vector<std::uint8_t> arrived;
+        std::uint64_t settlingSerial = 0;
+        double settlingFrames = 0;
+        bool settled = false;
         std::mutex stateLock; // the state's committed values (control threads)
         std::map<std::string, std::string> stateValues;
         // A newer schema's document, as setState() received it; getState()

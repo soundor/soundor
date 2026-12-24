@@ -163,7 +163,11 @@ export {
   samePreset,
 } from './presets';
 export type {
+  Audition,
+  AuditionedValues,
+  AuditionOptions,
   FactoryPreset,
+  PresetAudition,
   Preset,
   PresetDetails,
   PresetExport,

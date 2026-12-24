@@ -15,19 +15,26 @@
 import {
   describeAudioState,
   writeAudioState,
+  type Presets,
   type StateStore,
 } from '@soundor/runtime-sdk/client';
 
 export interface WebProcessorState {
   /** The snapshot's size in bytes; 0 when the processor reads no state. */
   readonly size: number;
-  /** The fields' current values, as a snapshot. */
+  /**
+   * The fields' current values, as a snapshot: an auditioned preset's for
+   * those it replaces.
+   */
   snapshot(): Uint8Array;
   /** Calls `listener` once after each batch of changes to the fields. */
   subscribe(listener: () => void): () => void;
 }
 
-export function processorState(store: StateStore): WebProcessorState {
+export function processorState(
+  store: StateStore,
+  presets?: Pick<Presets, 'auditioned'>,
+): WebProcessorState {
   const layout = describeAudioState(store.schema);
   return {
     size: layout.size,
@@ -35,7 +42,7 @@ export function processorState(store: StateStore): WebProcessorState {
       const bytes = new Uint8Array(layout.size);
       writeAudioState(
         layout,
-        store.snapshot(),
+        { ...store.snapshot(), ...presets?.auditioned()?.state },
         new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength),
       );
       return bytes;

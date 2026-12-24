@@ -6,6 +6,7 @@ export const presets = Object.freeze({
   capture: service.capture,
   read: service.read,
   apply: service.apply,
+  audition: service.audition,
   getSnapshot: service.getSnapshot,
   subscribe: service.subscribe,
   save: service.save,

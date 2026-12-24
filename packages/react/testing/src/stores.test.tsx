@@ -1,5 +1,6 @@
 import {
   Text,
+  useAudition,
   useEditorFocus,
   useEditorSize,
   useEditorVisibility,
@@ -247,6 +248,36 @@ describe('usePresetSelection', () => {
     await render(<Probe />);
     expect(seen).toHaveBeenLastCalledWith(presets.getSnapshot());
     expect(seen.mock.calls.at(-1)![0]).toBe(presets.getSnapshot());
+  });
+});
+
+describe('useAudition', () => {
+  it('follows what plays, and leaves the selection alone', async () => {
+    const selections = vi.fn<() => void>();
+    function Selection() {
+      selections();
+      return <Text>{usePresetSelection(presets).name ?? 'custom'}</Text>;
+    }
+    function Playing() {
+      const audition = useAudition(presets);
+      return <Text>{`plays ${audition ? audition.name : 'its own'}`}</Text>;
+    }
+    const view = await render(
+      <>
+        <Selection />
+        <Playing />
+      </>,
+    );
+    expect(screen.getByText('plays its own')).toBeDefined();
+    await act(() => presets.audition.start({ source: 'factory', id: 'warm' }));
+    expect(screen.getByText('plays Warm')).toBeDefined();
+    await act(() => presets.audition.start(presets.capture(), { name: 'B' }));
+    expect(screen.getByText('plays B')).toBeDefined();
+    expect(selections).toHaveBeenCalledTimes(1);
+    // An edit of what it replaces ends it.
+    await act(() => state.historyCounter.set(7));
+    expect(screen.getByText('plays its own')).toBeDefined();
+    await view.unmount();
   });
 });
 

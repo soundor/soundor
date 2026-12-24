@@ -56,7 +56,12 @@ export type WorkletMessage =
 
 /** What the main thread posts. */
 export type WorkletCommand =
-  | { readonly type: 'parameters'; readonly values: readonly number[] }
+  | {
+      readonly type: 'parameters';
+      readonly values: readonly number[];
+      /** The state that goes with them: a block gets both or neither. */
+      readonly state?: Uint8Array;
+    }
   | { readonly type: 'transport'; readonly values: readonly number[] }
   | { readonly type: 'state'; readonly snapshot: Uint8Array }
   | { readonly type: 'editors'; readonly flags: number }
@@ -178,9 +183,10 @@ function workletMain(Processor: typeof WasmProcessor, name: string): void {
           return;
         }
         if (processor === undefined) return;
-        if (command.type === 'parameters')
+        if (command.type === 'parameters') {
           processor.parameters.set(command.values);
-        else if (command.type === 'transport')
+          if (command.state !== undefined) processor.setState(command.state);
+        } else if (command.type === 'transport')
           processor.transport.set(command.values);
         // Between render quanta: the next block reads it whole.
         else if (command.type === 'state') processor.setState(command.snapshot);

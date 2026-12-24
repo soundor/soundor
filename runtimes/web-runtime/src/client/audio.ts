@@ -1,4 +1,5 @@
 import type { createProcessorNode } from '@soundor/engine/web/processor';
+import type { Presets } from '@soundor/runtime-sdk/client';
 
 /**
  * One AudioContext: selected input → the plugin's processor (its Rust crate,
@@ -37,6 +38,8 @@ export interface WebProcessorSource {
     ): () => void;
   };
   readonly state?: WebProcessorState;
+  /** The presets, whose audition replaces values the processing gets. */
+  readonly presets?: Pick<Presets, 'audition' | 'auditioned' | 'history'>;
   /** The instance's open editors, as the processing sees them; none by default. */
   readonly editors?: {
     readonly editorFlags: number;
@@ -46,7 +49,10 @@ export interface WebProcessorSource {
 
 /** A parameter's value as the processor has it: a boolean's 0 or 1, a choice's index. */
 export function plainValue(parameter: WebParameter): number {
-  const value = parameter.get();
+  return toPlain(parameter, parameter.get());
+}
+
+function toPlain(parameter: WebParameter, value: unknown): number {
   const info = parameter.info;
   if (info.type === 'boolean') return value === true ? 1 : 0;
   if (info.type === 'choice')
@@ -397,7 +403,15 @@ export class WebAudioHost {
         const readOnly = parameters.filter(
           (parameter) => parameter.info.access === 'readOnly',
         );
-        const plain = () => parameters.map(plainValue);
+        // An auditioned preset's values in place of the plugin's own.
+        const plain = () => {
+          const auditioned = source.presets?.auditioned()?.parameters;
+          return parameters.map((parameter) =>
+            auditioned !== undefined && Object.hasOwn(auditioned, parameter.id)
+              ? toPlain(parameter, auditioned[parameter.id])
+              : plainValue(parameter),
+          );
+        };
         // The engine's processor host, loaded once there is a processor to
         // run: a page without one never fetches it.
         const create =
@@ -480,6 +494,33 @@ export class WebAudioHost {
             state.subscribe(() => processor.setState(state.snapshot())),
           );
           processor.setState(state.snapshot());
+        }
+        const presets = source.presets;
+        if (presets !== undefined) {
+          // The parameters and the state together: a block never mixes the
+          // preset with the plugin's own settings, or with another one.
+          const send = () =>
+            processor.setParameters(
+              plain(),
+              state !== undefined && state.size > 0
+                ? state.snapshot()
+                : undefined,
+            );
+          let listening = true;
+          unsubscribe.push(
+            presets.audition.subscribe(() => {
+              // Staged values are not the plugin's until they commit.
+              if (presets.history.inTransaction)
+                queueMicrotask(() => {
+                  if (listening) send();
+                });
+              else send();
+            }),
+            () => {
+              listening = false;
+            },
+          );
+          if (presets.auditioned() !== null) send();
         }
         const editors = source.editors;
         if (editors !== undefined) {

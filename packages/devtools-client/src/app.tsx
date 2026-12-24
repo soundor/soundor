@@ -1,9 +1,15 @@
+import type { DebugAudition } from '@soundor/devtools-protocol';
 import { useSyncExternalStore } from 'react';
 
 import type { Inspector } from './controller';
 import { DetailsView } from './details-view';
 import { DiagnosticsView } from './diagnostics-view';
 import { TreeView } from './tree-view';
+
+function auditionLabel({ ref, name }: DebugAudition): string {
+  const label = name === null ? 'a value' : `“${name}”`;
+  return ref ? `${label} (${ref.source} preset ${ref.id})` : label;
+}
 
 export function App({ inspector }: { inspector: Inspector }) {
   useSyncExternalStore(inspector.subscribe, inspector.getSnapshot);
@@ -138,6 +144,10 @@ export function App({ inspector }: { inspector: Inspector }) {
       </div>
       <div id="notice" role="alert" hidden={!ui.notice}>
         {ui.notice}
+      </div>
+      <div id="audition" role="status" hidden={!state.audition}>
+        {state.audition &&
+          `Auditioning ${auditionLabel(state.audition)}: the processing gets its values, not the plugin's own.`}
       </div>
       <main>
         <section className="elements">

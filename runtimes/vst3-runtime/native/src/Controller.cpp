@@ -144,6 +144,13 @@ namespace soundor::vst3
                     controller->presetLoaded(Presets::writeRef(preset));
             });
         factoryPresets->onSelectionChanged([this] { sendPreset(); });
+        factoryPresets->onAuditionChanged(
+            [this]
+            {
+                sendAudition();
+                if (controller != nullptr)
+                    controller->auditionChanged(factoryPresets->auditionJson());
+            });
         // The user's preset files, in their documents.
         if (auto folder = PresetFolder::forPlugin(plugin); ! folder.empty())
             factoryPresets->useFolder(std::make_unique<PresetFolder>(std::move(folder), plugin.presetExtension),
@@ -348,6 +355,8 @@ namespace soundor::vst3
         // An editor that opened before there was a processor to tell.
         if (result == kResultOk && editorFlags != 0)
             sendEditors();
+        if (result == kResultOk && factoryPresets->audition())
+            sendAudition();
         return result;
     }
 
@@ -407,6 +416,8 @@ namespace soundor::vst3
     {
         try
         {
+            // One the Rust controller started: an editor's ended with it.
+            factoryPresets->endAudition();
             stateStore->endEditorSession();
         }
         catch (const std::exception& error)
@@ -667,6 +678,21 @@ namespace soundor::vst3
         message->release();
     }
 
+    void Controller::sendAudition()
+    {
+        if (shutDown)
+            return;
+        auto* message = allocateMessage();
+        if (message == nullptr)
+            return;
+        // The project does not change: nothing is dirty.
+        const auto audition = factoryPresets->auditionMessage();
+        message->setMessageID("soundor.audition");
+        message->getAttributes()->setBinary("audition", audition.data(), static_cast<uint32>(audition.size()));
+        sendMessage(message);
+        message->release();
+    }
+
     // ── The Rust controller's services ───────────────────────────────────────
 
     void Controller::wake() noexcept
@@ -681,6 +707,7 @@ namespace soundor::vst3
 
     void Controller::setParameter(std::uint32_t index, double value)
     {
+        const Presets::ControllerWrite write(*factoryPresets);
         parameterEditors.at(index)->set(value);
     }
 
@@ -691,6 +718,7 @@ namespace soundor::vst3
 
     void Controller::setState(std::uint32_t index, std::string_view json)
     {
+        const Presets::ControllerWrite write(*factoryPresets);
         stateStore->set(stateSchema.field(index).name, stateSchema.canonical(index, json));
     }
 

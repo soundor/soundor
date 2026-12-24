@@ -128,10 +128,11 @@ from another generation are rejected.
 | UI.hitTest                                           | The deepest node at a point and its ancestors          |
 | Input.dispatchPointer / dispatchWheel                | This client's synthetic pointer and wheel input        |
 | Input.dispatchKey / typeText / focus                 | This client's synthetic keys, text, and focus          |
+| Plugin.getAudition                                   | The preset being auditioned, or null                   |
 | Capture.screenshot                                   | A PNG of the rendered view, as a capture resource      |
 
 Targets negotiate `inspector`, `accessibility`, `animations`, `performance`,
-`input` and `capture`. `input` is never implied by `inspector`: a runtime advertises it
+`input`, `capture` and `audition`. `input` is never implied by `inspector`: a runtime advertises it
 only where it dispatches synthetic input through its engine.
 Unsupported operations return MISSING_CAPABILITY. Omit unsupported properties
 rather than filling them with inferred values. Layout, base/computed styles,
@@ -139,8 +140,10 @@ presentation and accessibility are distinct JSON property groups.
 
 Typed runtime events are `UI.treeChanged` (revision invalidation; subscribers
 may request a new snapshot), `UI.nodeSelected`, `UI.pickerChanged`,
-`Runtime.generationChanged`, `Console.message`, `Animation.changed` and
-`Diagnostics.metrics`. Notifications are sent only to subscribers. Native
+`Runtime.generationChanged`, `Console.message`, `Animation.changed`,
+`Diagnostics.metrics` and `Plugin.auditionChanged` (an
+[audition](/docs/api/presets#audition) started, changed or ended: the processing
+then gets other values than the controls show). Notifications are sent only to subscribers. Native
 producers must coalesce geometry and revision notifications and enable expensive
 instrumentation only when requested. `Runtime.targetsChanged` is a server event
 delivered to every tab. A runtime event with a `client` field (a pick, a

@@ -286,8 +286,25 @@ it("runs a Rust controller's presets operations", () => {
   expect(() => presetOperation(r.presets, 1, '{"source":"factory"}')).toThrow(
     'expected a preset ref',
   );
-  expect(() => presetOperation(r.presets, 11, '')).toThrow(
-    'Unknown presets operation 11',
+  expect(() => presetOperation(r.presets, 99, '')).toThrow(
+    'Unknown presets operation 99',
   );
   r.dispose();
+});
+
+it('auditions a preset, which automation leaves playing and a restore ends', () => {
+  const r = fixture();
+  const gain = r.parameters.byId['gain']!;
+  r.presets.audition.start(factory('warm'));
+  expect(r.presets.audition.get()?.name).toBe('Warm');
+  setParameterAsHost(gain, 0.25 as never);
+  expect(r.presets.audition.get()?.name).toBe('Warm');
+  expect(r.presets.auditioned()?.parameters['gain']).toBe(0.75);
+  // What the UI shows, and the selection, are the plugin's own.
+  expect(gain.get()).toBe(0.25);
+  expect(r.presets.getSnapshot()).toEqual(selected('init', true));
+  expect(r.history.canUndo()).toBe(false);
+  r.restoreSnapshot({ version: 1, parameters: {}, state: {} });
+  expect(r.presets.audition.get()).toBeNull();
+  expect(gain.get()).toBe(0.5);
 });

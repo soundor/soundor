@@ -44,7 +44,11 @@ export interface ProcessorNode {
   readonly node: AudioWorkletNode;
   /** Resolves once the processor is prepared; rejects if it could not be. */
   readonly ready: Promise<void>;
-  setParameters(values: readonly number[]): void;
+  /**
+   * The parameters' plain values, from the processing's next block. With a
+   * `state` snapshot (setState()'s), a block gets both or neither.
+   */
+  setParameters(values: readonly number[], state?: Uint8Array): void;
   /** tempo, seconds, beats (NaN unknown), playing (0 or 1), signature (0 unknown). */
   setTransport(values: readonly number[]): void;
   /**
@@ -154,8 +158,12 @@ export async function createProcessorNode(
   return {
     node,
     ready,
-    setParameters: (values) =>
-      post({ type: 'parameters', values: [...values] }),
+    setParameters: (values, state) =>
+      post({
+        type: 'parameters',
+        values: [...values],
+        ...(state !== undefined ? { state: state.slice() } : {}),
+      }),
     setTransport: (values) => post({ type: 'transport', values: [...values] }),
     setState: (snapshot) => post({ type: 'state', snapshot: snapshot.slice() }),
     setEditors: (flags) => post({ type: 'editors', flags }),

@@ -137,6 +137,17 @@ typed as declared: `ctx.state.processing_mode` is an `i32`, an enum its type in
 a change reaches the next block; see
 [`soundor:state`](/docs/api/state#state-the-audio-processor-reads).
 
+### Auditions
+
+While the user [auditions a preset](/docs/api/presets#audition), `ctx.params` and
+`ctx.state` have its values instead of the plugin's own, in `prepare()` too.
+The processor needs no code for it, and cannot tell: a block has one preset's
+values throughout, parameters and state together, and the change reaches it as
+any other does. Smooth what clicks when it jumps, as for a load. An offline
+render never gets an audition's values.
+
+### Publishing
+
 Read-only parameters are written through `ctx.publish`, and configured native
 streams through `ctx.streams`. For example, the analyzer uses
 `ctx.publish.peak(value)` to report its peak. These routes preserve Soundor's
