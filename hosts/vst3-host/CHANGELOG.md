@@ -1,5 +1,12 @@
 # @soundor/vst3-host
 
+## 0.3.5
+
+### Patch Changes
+
+- Updated dependencies [[`bfcf7e4`](https://github.com/soundor/soundor/commit/bfcf7e4add1589a41b2fef5e912d51e2b461fff9), [`e5e9702`](https://github.com/soundor/soundor/commit/e5e97025cb804a426cb2bf204a40671d6c425f3c)]:
+  - @soundor/core@0.25.0
+
 ## 0.3.4
 
 ### Patch Changes
