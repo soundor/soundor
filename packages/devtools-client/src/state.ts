@@ -1,6 +1,7 @@
 import type {
   AnimationChange,
   DebugAnimation,
+  DebugAudition,
   DebugMetrics,
   DebugNode,
   DebugTarget,
@@ -52,6 +53,8 @@ export class InspectorState {
   readonly expanded = new Set<string>();
   readonly logs: LogEntry[] = [];
   performance: DebugMetrics | undefined;
+  /** What the plugin plays in place of its own settings. */
+  audition: DebugAudition | null = null;
   activeAnimations: DebugAnimation[] = [];
   readonly animationHistory: AnimationChange[] = [];
   picker = false;
@@ -74,6 +77,7 @@ export class InspectorState {
     ++this.selectionEpoch;
     this.inspectedGeneration = 0;
     this.performance = undefined;
+    this.audition = null;
     this.activeAnimations = [];
     this.animationHistory.length = 0;
     this.tree = undefined;
@@ -172,6 +176,11 @@ export class InspectorState {
           metadataIncomplete: !!change.metadataIncomplete,
         };
       }
+      case 'Plugin.auditionChanged':
+        this.audition = (
+          message.data as Payload<'Plugin.auditionChanged'>
+        ).audition;
+        return { type: 'controls' };
       case 'Diagnostics.metrics':
         return {
           type: this.acceptMetrics(message.data as DebugMetrics)

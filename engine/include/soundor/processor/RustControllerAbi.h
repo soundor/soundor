@@ -25,7 +25,7 @@
 #include <cstdint>
 
 // The version every controller structure carries, as the SDK's host.rs has it.
-inline constexpr std::uint32_t SOUNDOR_CONTROLLER_ABI_VERSION = 5;
+inline constexpr std::uint32_t SOUNDOR_CONTROLLER_ABI_VERSION = 6;
 
 extern "C"
 {
@@ -102,6 +102,12 @@ extern "C"
         SOUNDOR_PRESETS_READ = 9,
         // {"value","history"?} → nothing.
         SOUNDOR_PRESETS_APPLY = 10,
+        // A ref, or {"value","name"?} → nothing: it plays until it ends.
+        SOUNDOR_PRESETS_AUDITION_START = 11,
+        // → nothing.
+        SOUNDOR_PRESETS_AUDITION_STOP = 12,
+        // → {"ref","name","value"}, or null.
+        SOUNDOR_PRESETS_AUDITION = 13,
     };
 
     // What soundor_controller_editor tells of an editor.
@@ -220,6 +226,11 @@ extern "C"
     // editor's do.
     std::int32_t soundor_controller_preset_loaded(void* handle, const std::uint8_t* preset, std::size_t length,
                                                   SoundorWriter error);
+    // What the processor plays instead of the plugin's own settings: `audition`
+    // is {"ref","name","value"} as JSON, or null when it ended. Its hook runs
+    // as an editor's do.
+    std::int32_t soundor_controller_audition_changed(void* handle, const std::uint8_t* audition, std::size_t length,
+                                                     SoundorWriter error);
     // A saved document written with schema version `from`, rewritten by the
     // plugin's migrate function (`export!(..., migrate)`): OK with its JSON
     // written to `out`, FAILED with the reason, or ABSENT without one. No

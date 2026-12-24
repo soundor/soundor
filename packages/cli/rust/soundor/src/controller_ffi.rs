@@ -28,7 +28,7 @@ pub use crate::host::{
     CONTROLLER_ABI_VERSION, HistoryAction, SoundorControllerHost, SoundorWriter, editor_request,
 };
 use crate::plugin::{DESCRIPTOR, METHODS, NativeMethods, ResourceSlots};
-use crate::presets::parse_ref;
+use crate::presets::{parse_audition, parse_ref};
 use crate::processor::Processor;
 
 /// What the controller was built from.
@@ -496,6 +496,32 @@ pub unsafe fn preset_loaded<C: NativeMethods>(
     })
 }
 
+/// `soundor_controller_audition_changed`: an audition started, changed or
+/// ended, `audition` its JSON (`{ ref, name, value }`, or null for none). Its
+/// hook runs as [`editor`]'s do.
+///
+/// # Safety
+///
+/// `handle` came from [`create`]; `audition` is valid for `length` bytes.
+pub unsafe fn audition_changed<C: NativeMethods>(
+    handle: *mut ControllerHandle<C>,
+    audition: *const u8,
+    length: usize,
+    error: SoundorWriter,
+) -> i32 {
+    // SAFETY: as the caller promises.
+    let Some(handle) = (unsafe { handle.as_ref() }) else {
+        return status::INVALID;
+    };
+    // SAFETY: as the caller promises.
+    let audition = String::from_utf8_lossy(unsafe { bytes(audition, length) });
+    told(error, || {
+        let audition =
+            parse_audition(&audition).map_err(|e| CallError::Failed(e.message().to_owned()))?;
+        handle.instance.notify(Event::AuditionChanged(audition))
+    })
+}
+
 /// `soundor_controller_migrate`: `json`, a saved document written with
 /// schema `from`, rewritten by the plugin's `migrate` function, its JSON
 /// written to `out`; [`status::ABSENT`] when the plugin has none, and the
@@ -549,6 +575,7 @@ pub struct ControllerExports {
         SoundorWriter,
     ) -> i32,
     pub preset_loaded: unsafe extern "C" fn(*mut c_void, *const u8, usize, SoundorWriter) -> i32,
+    pub audition_changed: unsafe extern "C" fn(*mut c_void, *const u8, usize, SoundorWriter) -> i32,
     pub migrate: unsafe extern "C" fn(u32, *const u8, usize, SoundorWriter) -> i32,
 }
 
@@ -556,7 +583,7 @@ pub struct ControllerExports {
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __export_controller {
-    (@symbols $present:expr, $create:expr, $destroy:expr, $call:expr, $start:expr, $cancel:expr, $run:expr, $restored:expr, $initialized:expr, $editor:expr, $preset_loaded:expr, $migrate:expr) => {
+    (@symbols $present:expr, $create:expr, $destroy:expr, $call:expr, $start:expr, $cancel:expr, $run:expr, $restored:expr, $initialized:expr, $editor:expr, $preset_loaded:expr, $audition_changed:expr, $migrate:expr) => {
         /// The controller's ABI, as `soundor::export!` defines it.
         #[doc(hidden)]
         #[cfg(not(target_family = "wasm"))]
@@ -703,6 +730,19 @@ macro_rules! __export_controller {
             }
 
             /// # Safety
+            /// See `soundor::ffi::controller::audition_changed`.
+            #[unsafe(no_mangle)]
+            pub unsafe extern "C" fn soundor_controller_audition_changed(
+                handle: *mut c_void,
+                audition: *const u8,
+                length: usize,
+                error: SoundorWriter,
+            ) -> i32 {
+                // SAFETY: as the caller promises.
+                unsafe { ($audition_changed)(handle, audition, length, error) }
+            }
+
+            /// # Safety
             /// See `soundor::ffi::controller::migrate`.
             #[unsafe(no_mangle)]
             pub unsafe extern "C" fn soundor_controller_migrate(
@@ -729,6 +769,7 @@ macro_rules! __export_controller {
                     initialized: soundor_controller_initialized,
                     editor: soundor_controller_editor,
                     preset_loaded: soundor_controller_preset_loaded,
+                    audition_changed: soundor_controller_audition_changed,
                     migrate: soundor_controller_migrate,
                 }
             }
@@ -777,6 +818,10 @@ macro_rules! __export_controller {
             |handle: *mut c_void, preset: *const u8, length: usize, error: SoundorWriter| -> i32 {
                 // SAFETY: as above.
                 unsafe { $crate::ffi::controller::preset_loaded::<$controller>(handle.cast(), preset, length, error) }
+            },
+            |handle: *mut c_void, audition: *const u8, length: usize, error: SoundorWriter| -> i32 {
+                // SAFETY: as above.
+                unsafe { $crate::ffi::controller::audition_changed::<$controller>(handle.cast(), audition, length, error) }
             },
             $migrate
         );

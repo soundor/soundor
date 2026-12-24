@@ -12,7 +12,7 @@ use crate::error::Error;
 use crate::state::StateLifetime;
 
 /// The version of the controller's ABI, which every structure carries.
-pub const CONTROLLER_ABI_VERSION: u32 = 5;
+pub const CONTROLLER_ABI_VERSION: u32 = 6;
 
 /// Receives bytes one side writes for the other: the reader copies them
 /// before the call returns, so neither side frees the other's memory.

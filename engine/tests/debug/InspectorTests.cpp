@@ -228,6 +228,44 @@ TEST_SUITE("Native DevTools inspector")
         CHECK(count.asNumber() == 0);
     }
 
+    TEST_CASE("tells what plays instead of the plugin's own settings, once a change")
+    {
+        test::WebFixture f;
+        std::vector<std::string> sent;
+        debug::Inspector inspector([&](std::string message) { sent.push_back(std::move(message)); });
+        const auto ask = [&]
+        {
+            sent.clear();
+            inspector.execute(f.host, { .id = "1", .method = "Plugin.getAudition" });
+            return sent.empty() ? std::string() : sent.back();
+        };
+        CHECK(ask().find(R"("result":null)") != std::string::npos);
+        std::optional<debug::Audition> playing;
+        inspector.auditions([&] { return playing; });
+        inspector.execute(f.host, { .method = "subscribe", .events = { "Plugin.auditionChanged" } });
+        sent.clear();
+        inspector.tick(f.host, 1);
+        CHECK(sent.empty());
+        playing = debug::Audition { debug::Audition::Ref { "user", "Mine" }, "Mine" };
+        inspector.tick(f.host, 1);
+        inspector.tick(f.host, 1);
+        REQUIRE(sent.size() == 1);
+        CHECK(sent[0].find(R"("audition":{"name":"Mine","ref":{"id":"Mine","source":"user"}})") != std::string::npos);
+        playing = debug::Audition { std::nullopt, std::nullopt };
+        CHECK(ask().find(R"("result":{"name":null,"ref":null})") != std::string::npos);
+        // A reload starts over: what plays is told again.
+        inspector.tick(f.host, 1);
+        sent.clear();
+        inspector.tick(f.host, 2);
+        CHECK(std::ranges::any_of(sent, [](const std::string& message)
+                                  { return message.find("Plugin.auditionChanged") != std::string::npos; }));
+        sent.clear();
+        playing.reset();
+        inspector.tick(f.host, 2);
+        REQUIRE(sent.size() == 1);
+        CHECK(sent[0].find(R"("audition":null)") != std::string::npos);
+    }
+
     TEST_CASE("Escape and disconnect cancel selection without leaking a release")
     {
         Fixture f;

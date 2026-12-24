@@ -2076,9 +2076,10 @@ resources are shared with the controller (an `Arc` of the processor's
 handle), so publishing from a task never reaches a freed processor.
 
 **Editors and hooks.** The controller's hooks come from the runtime through
-three functions of the ABI: `soundor_controller_initialized`,
+four functions of the ABI: `soundor_controller_initialized`,
 `soundor_controller_editor` (opened, changed or closed, with a
-`SoundorEditorState`) and `soundor_controller_preset_loaded`.
+`SoundorEditorState`), `soundor_controller_preset_loaded` and
+`soundor_controller_audition_changed` (what plays as JSON, `null` for nothing).
 
 - `RustController::editorOpened()` numbers the editors (a counter per
   controller, on the control thread) and keeps, by id, how to ask each for a
@@ -3020,6 +3021,10 @@ Each editor bridge contributes its own gesture owner. Teardown cancels only
 that owner's unfinished recordings and host gesture contribution. Project
 restoration clears History before the application's `stateRestored()` hook.
 Runtimes providing History implement this module and editing contract.
+`StateHistory::onCommit()` tells which fields a commit, an undo or a redo
+changed, after their own observers. Automation and restores never reach it, so
+the presets use it to end an [audition](/docs/api/presets#audition) when a value
+it replaces is edited.
 See [History](/docs/api/history)
 for transaction poisoning, automation, memory and notification semantics.
 

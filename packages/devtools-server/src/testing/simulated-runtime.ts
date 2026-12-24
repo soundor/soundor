@@ -10,6 +10,7 @@ import {
   responseSchema,
   type DebugNode,
   type DebugAnimation,
+  type DebugAudition,
   type DebugMetrics,
   type DebugTree,
   type RuntimeCommand,
@@ -151,6 +152,7 @@ export async function startSimulatedRuntime(options: SimulatedRuntimeOptions) {
         ...(diagnostics ? ['animations', 'performance'] : []),
         ...(input ? ['input'] : []),
         ...(capture ? ['capture'] : []),
+        'audition',
       ],
     }),
   });
@@ -168,6 +170,7 @@ export async function startSimulatedRuntime(options: SimulatedRuntimeOptions) {
   let generation = 1;
   let treeNodes = structuredClone(originalNodes);
   const methods: string[] = [];
+  let audition: DebugAudition | null = null;
   const commands: RuntimeCommand[] = [];
   const errors = new Map<string, string>();
   let treeRequests = 0;
@@ -466,6 +469,7 @@ export async function startSimulatedRuntime(options: SimulatedRuntimeOptions) {
       fileWindowAnswers.push(
         methodParams['Input.answerFileWindow'].parse(command.params),
       );
+    if (command.method === 'Plugin.getAudition') result = audition;
     if (command.method === 'Diagnostics.getMetrics') result = metrics;
     if (command.method === 'Diagnostics.setRecording') {
       const { enabled } = methodParams['Diagnostics.setRecording'].parse(
@@ -657,6 +661,15 @@ export async function startSimulatedRuntime(options: SimulatedRuntimeOptions) {
     },
     methods,
     commands,
+    /** What it plays in place of its own settings, told as a runtime does. */
+    async setAudition(next: DebugAudition | null) {
+      audition = next;
+      await post({
+        type: 'event',
+        event: 'Plugin.auditionChanged',
+        data: { audition },
+      });
+    },
     /** What synthetic input the application received, in order. */
     inputLog,
     /** What the next file windows are answered with, in order. */

@@ -242,3 +242,36 @@ TEST_CASE("Discarding a field forgets its gesture and its part of a transaction"
     CHECK(a.value == 1);
     CHECK(b.value == 5);
 }
+TEST_CASE("Commits are told with what they changed, after the fields' own listeners")
+{
+    StateHistory history;
+    Number a("a"), b("b");
+    history.registerField(a);
+    history.registerField(b);
+    std::vector<std::pair<std::set<std::string>, bool>> commits;
+    int notified = 0;
+    history.onCommit(
+        [&](const std::set<std::string>& ids, bool replayed)
+        {
+            commits.emplace_back(ids, replayed);
+            notified = a.notified;
+            throw std::runtime_error("it is the listener's own");
+        });
+    history.edit(a.id, []() -> Value { return 1.0; });
+    CHECK(notified == 1);
+    // Nothing changed.
+    history.edit(a.id, []() -> Value { return 1.0; });
+    history.transaction("Both",
+                        [&]
+                        {
+                            history.edit(a.id, []() -> Value { return 2.0; });
+                            history.edit(b.id, []() -> Value { return 2.0; });
+                            CHECK(commits.size() == 1);
+                        });
+    history.undo();
+    CHECK(a.value == 1);
+    using Commit = std::pair<std::set<std::string>, bool>;
+    CHECK(commits
+          == std::vector<Commit> { Commit { { "a" }, false }, Commit { { "a", "b" }, false },
+                                   Commit { { "a", "b" }, true } });
+}

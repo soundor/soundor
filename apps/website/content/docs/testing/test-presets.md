@@ -39,5 +39,8 @@ test('lists a preset an earlier release saved', async () => {
 });
 ```
 
+An [audition](/docs/api/presets#audition) changes no setting, so assert on what
+plays: `presets.audition.get()`, and that the parameters stayed as they were.
+
 Keep a preset file each release saved as a fixture, as you keep its
 projects: `write` it, then check what loading it does.

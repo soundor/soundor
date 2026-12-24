@@ -108,6 +108,9 @@ export class StateHistory {
   readonly #fields = new Map<string, HistoryField>();
   readonly #gestures = new Map<string, Gesture>();
   readonly #listeners = new Set<(status: HistoryStatus) => void>();
+  readonly #commitListeners = new Set<
+    (ids: ReadonlySet<string>, replayed: boolean) => void
+  >();
   #undo: Entry[] = [];
   #redo: Entry[] = [];
   #transaction: Transaction | undefined;
@@ -253,6 +256,10 @@ export class StateHistory {
     if (this.#transaction) this.#transaction.committed.push(callback);
     else callback();
   }
+  /** Whether a transaction is in progress: what is read may never commit. */
+  get inTransaction(): boolean {
+    return this.#transaction !== undefined;
+  }
   transaction<T>(
     name: string,
     callback: () => T & (T extends PromiseLike<unknown> ? never : unknown),
@@ -331,6 +338,20 @@ export class StateHistory {
     this.#listeners.add(listener);
     return () => {
       this.#listeners.delete(listener);
+    };
+  };
+  /**
+   * Calls `listener` with the ids of the fields each edit changed, once
+   * their new values are in place and before the fields' own listeners hear
+   * of them; `replayed` for an undo or a redo. What changes outside History
+   * (host automation, a restore) is not told. For runtimes.
+   */
+  onCommit = (
+    listener: (ids: ReadonlySet<string>, replayed: boolean) => void,
+  ): (() => void) => {
+    this.#commitListeners.add(listener);
+    return () => {
+      this.#commitListeners.delete(listener);
     };
   };
   undo = (): void => this.replay(false);
@@ -425,6 +446,16 @@ export class StateHistory {
     }
     if (clearRedo) this.#redo = [];
     updateStacks?.();
+    if (actual.length > 0 && this.#commitListeners.size > 0) {
+      const ids = new Set(actual.map((c) => c.id));
+      for (const listener of [...this.#commitListeners]) {
+        try {
+          listener(ids, updateStacks !== undefined);
+        } catch (error) {
+          console.error(error);
+        }
+      }
+    }
     try {
       for (const p of prepared) p.notify();
     } finally {

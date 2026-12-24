@@ -24,6 +24,7 @@
 
 #include <soundor/Abi.h>
 #include <soundor/a11y/Platform.h>
+#include <soundor/debug/Audition.h>
 #include <soundor/editor/Layout.h>
 #include <soundor/input/Platform.h>
 #include <soundor/input/PointerLock.h>
@@ -179,6 +180,9 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::editor
             // ("VST3"), as DevTools lists them.
             std::string name;
             std::string runtimeName;
+            // What plays instead of the plugin's own settings, which DevTools
+            // shows. Empty: the runtime has no auditions.
+            debug::AuditionSource audition;
         };
 
         Editor(Platform& owner, Options provided);

@@ -53,9 +53,11 @@ export {
   useEditorFocus,
   useHostState,
   usePresetSelection,
+  useAudition,
   useLastRestore,
   type NativeStreamLike,
   type PresetsLike,
+  type AuditionSource,
   type RestoreSource,
   type ParameterLike,
 } from './hooks';

@@ -58,6 +58,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::debug
         };
 
         std::string descriptor, name, runtime, project;
+        // What the target can do, as it registers.
+        Value::Array capabilities { "inspector", "accessibility", "animations", "performance", "input", "capture" };
         std::shared_ptr<platform::HttpClient> http;
         std::mutex mutex;
         std::condition_variable wake;
@@ -222,17 +224,15 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::debug
                         error.store(1);
                     if (descriptorData)
                     {
-                        const auto registration =
-                            Value(Value::Object {
-                                      { "version", protocolVersion },
-                                      { "sessionId", descriptorData->session },
-                                      { "name", name },
-                                      { "runtime", runtime },
-                                      { "generation", generation.load() },
-                                      { "capabilities", Value::Array { "inspector", "accessibility", "animations",
-                                                                       "performance", "input", "capture" } },
-                                  })
-                                .json();
+                        const auto registration = Value(Value::Object {
+                                                            { "version", protocolVersion },
+                                                            { "sessionId", descriptorData->session },
+                                                            { "name", name },
+                                                            { "runtime", runtime },
+                                                            { "generation", generation.load() },
+                                                            { "capabilities", capabilities },
+                                                        })
+                                                      .json();
                         const auto response =
                             request(*descriptorData, "/runtime/register", "POST", registration, 0, false);
                         if (! response || response->status != 200)
@@ -367,6 +367,11 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::debug
         state->name = std::move(options.name);
         state->runtime = std::move(options.runtime);
         state->http = options.http ? std::move(options.http) : platform::systemHttpClient();
+        if (options.audition)
+        {
+            state->capabilities.emplace_back("audition");
+            inspector.auditions(std::move(options.audition));
+        }
         inspector.attachments(
             [this](std::string id, std::vector<std::uint8_t> attachment, std::string response)
             {

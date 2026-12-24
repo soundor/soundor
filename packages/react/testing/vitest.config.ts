@@ -5,7 +5,7 @@ export default defineConfig({
     soundor({
       config: false,
       runtime: {
-        state: { historyCounter: { type: 'int32', default: 0 } },
+        state: { historyCounter: { type: 'int32', default: 0, preset: true } },
         presets: [
           {
             id: 'warm',

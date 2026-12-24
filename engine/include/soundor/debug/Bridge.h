@@ -38,6 +38,9 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::debug
             js::LogSink log;
             // The HTTP stack; the system's (systemHttpClient()) when empty.
             std::shared_ptr<platform::HttpClient> http;
+            // Plugin.getAudition's; without it the target has no `audition`
+            // capability.
+            AuditionSource audition;
         };
 
         explicit Bridge(Options options);

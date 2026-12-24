@@ -193,6 +193,42 @@ test('switches A and B as one undo step, kept with the page', async ({
   expect(errors).toEqual([]);
 });
 
+test('auditions a preset without loading it, until an edit or a load', async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+  await openPlugin(page);
+  const button = (name: string) =>
+    page.getByRole('button', { name, exact: true });
+  const listen = byDebugId(page, 'listen');
+  const preset = byDebugId(page, 'preset.current');
+  await button('Listen').click();
+  await expect(listen).toHaveText('Plays Quiet invert, gain 0.5');
+  await expect(preset).toHaveText('Unity');
+  await expect(byDebugId(page, 'history')).toHaveText(
+    'Undo nothing, redo nothing',
+  );
+  await button('Stop listening').click();
+  await expect(listen).toHaveText('Plays its own');
+  await button('Hooks').click();
+  await expect(byDebugId(page, 'lifecycle')).toHaveText(
+    'initialized; opened 1 of 1; plays Quiet invert; plays its own',
+  );
+
+  await button('Listen').click();
+  await page
+    .getByRole('slider', { name: 'Gain', exact: true })
+    .first()
+    .press('ArrowLeft');
+  await expect(listen).toHaveText('Plays its own');
+  await expect(preset).toHaveText('Unity (modified)');
+  await button('Listen').click();
+  await button('Quiet invert').click();
+  await expect(listen).toHaveText('Plays its own');
+  await expect(preset).toHaveText('Quiet invert');
+  expect(errors).toEqual([]);
+});
+
 test('migrates an older saved page, with each preset value in it', async ({
   page,
 }) => {

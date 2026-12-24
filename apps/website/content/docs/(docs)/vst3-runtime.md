@@ -289,6 +289,12 @@ mkdir -p ~/.vst3 && ln -sfn "$PWD/.soundor/dist/vst3/Acme Reverb.vst3" ~/.vst3/
   shown and loaded by its UI; the plugin has no program list. A host's own
   presets (`.vstpreset` files) save and restore the whole state, as a project
   does.
+- **Auditions.** The host hears nothing of an
+  [audition](/docs/api/presets#audition): its parameters, automation and saved
+  state are the plugin's own. In offline processing (`kOffline`) the plugin's
+  own settings play. After a load ends an audition, the loaded parameters play
+  at once, until the host brings them to the processor or for at most half a
+  second.
 - **Host state.** [`soundor:host`](/docs/api/host) reports the application
   name and any channel metadata the host supplies to the controller. With a
   processor in the same process, the editor also sees the processing mode and

@@ -200,6 +200,11 @@ namespace soundor::vst3
         // outside History and whatever transaction or gesture was in
         // progress, and stays there until the next session.
         void endEditorSession();
+        [[nodiscard]] bool inEditorSession() const
+        {
+            const std::lock_guard guard(lock);
+            return editorSession;
+        }
 
         // Owner zero is native code (the Rust controller); others are UI
         // contexts. Cleanup removes only an owner's own contribution.

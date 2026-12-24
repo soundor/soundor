@@ -59,6 +59,18 @@ namespace soundor::vst3
             }
         }
 
+        // The audition's snapshot starts with it.
+        struct AuditionHeader
+        {
+            std::uint64_t serial;
+            std::uint32_t active;
+            std::uint32_t settling;
+        };
+
+        // How long the values of an edit or a load that ended an audition may
+        // take from the controller through the host: past it, the host's stand.
+        constexpr double settlingSeconds = 0.5;
+
         std::uint8_t sevenBits(float value) noexcept
         {
             return static_cast<std::uint8_t>(std::clamp(std::lround(value * 127.0f), 0L, 127L));
@@ -88,7 +100,8 @@ namespace soundor::vst3
         : definition(plugin),
           schema(plugin),
           values(new std::atomic<double>[plugin.parameters.size()]),
-          audioState(std::max<std::size_t>(plugin.audioStateSize, 1))
+          audioState(std::max<std::size_t>(plugin.audioStateSize, 1)),
+          auditionSnapshot(sizeof(AuditionHeader) + plugin.parameters.size() * sizeof(double) + plugin.audioStateSize)
     {
         setControllerClass(FUID::fromTUID(reinterpret_cast<const char*>(plugin.controllerCid.data())));
         processContextRequirements.needTransportState()
@@ -99,10 +112,14 @@ namespace soundor::vst3
             .needCycleMusic()
             .needFrameRate();
         blockValues.resize(plugin.parameters.size());
+        ownValues.resize(plugin.parameters.size());
+        arrived.resize(plugin.parameters.size());
+        audition.parameters.resize(plugin.parameters.size());
         for (std::size_t i = 0; i < plugin.parameters.size(); ++i)
         {
             values[i].store(plugin.parameters[i].info.defaultValue);
             blockValues[i] = plugin.parameters[i].info.defaultValue;
+            ownValues[i] = plugin.parameters[i].info.defaultValue;
         }
         published.assign(plugin.contract.published, std::numeric_limits<double>::quiet_NaN());
         lastPublished.assign(plugin.contract.published, std::numeric_limits<double>::quiet_NaN());
@@ -223,6 +240,23 @@ namespace soundor::vst3
             catch (const std::exception& error)
             {
                 log(std::string("Soundor: the controller sent an invalid preset selection: ") + error.what());
+                return kInvalidArgument;
+            }
+            return kResultOk;
+        }
+        if (std::strcmp(message->getMessageID(), "soundor.audition") == 0)
+        {
+            const void* data = nullptr;
+            uint32 size = 0;
+            if (message->getAttributes()->getBinary("audition", data, size) != kResultOk || data == nullptr)
+                return kInvalidArgument;
+            try
+            {
+                readAudition(json::parse(std::string_view(static_cast<const char*>(data), size)));
+            }
+            catch (const std::exception& error)
+            {
+                log(std::string("Soundor: the controller sent an invalid audition: ") + error.what());
                 return kInvalidArgument;
             }
             return kResultOk;
@@ -393,7 +427,8 @@ namespace soundor::vst3
             reportedTailSeconds.store(0.0, std::memory_order_relaxed);
             return;
         }
-        const auto status = rust->prepare(sampleRate, maxFrames, layout, blockValues, audioState.acquire());
+        const auto* state = applyAudition(processSetup.processMode == Vst::kOffline, 0);
+        const auto status = rust->prepare(sampleRate, maxFrames, layout, blockValues, state);
         updateTailReport();
         // Notes released downstream only for a reset after this: nothing sounds yet.
         midiGeneration = soundor_midi_generation(rust->nativeHandle());
@@ -691,6 +726,7 @@ namespace soundor::vst3
         readEvents(data.inputEvents, frames);
         for (std::size_t i = 0; i < blockValues.size(); ++i)
             blockValues[i] = values[i].load(std::memory_order_relaxed);
+        const auto* state = applyAudition(data.processMode == Vst::kOffline, frames);
         const auto silence = [&]
         {
             for (int32 b = 0; b < data.numOutputs; ++b)
@@ -793,7 +829,7 @@ namespace soundor::vst3
         std::sort(midiIn.begin(), midiIn.begin() + midiInCount,
                   [](const SoundorMidiEvent& a, const SoundorMidiEvent& b) { return a.sampleOffset < b.sampleOffset; });
         std::uint32_t midiOutCount = 0;
-        rust->process(channels, frames, blockValues, published, transportNow, streams->sink(), audioState.acquire(),
+        rust->process(channels, frames, blockValues, published, transportNow, streams->sink(), state,
                       { midiIn.data(), midiInCount }, midiOut, &midiOutCount);
         updateTailReport();
         for (int32 b = 0; b < data.numOutputs; ++b)
@@ -880,7 +916,112 @@ namespace soundor::vst3
         }
         if (definition.audioStateSize > 0)
             audioState.publishWith([&](std::span<std::byte> out) { schema.writeAudio(stateValues, out); });
+        // What it does not replace plays as it is now.
+        if (audition.active && ! audition.settling)
+            publishAudition();
         return saved;
+    }
+
+    void Processor::readAudition(const json::Value& message)
+    {
+        Audition next;
+        next.parameters.assign(definition.parameters.size(), std::numeric_limits<double>::quiet_NaN());
+        if (! message.isNull())
+        {
+            next.active = true;
+            next.settling = message.at("settling").asBoolean();
+            for (const auto& entry : message.at("parameters").asArray())
+            {
+                const auto index = entry.asArray().at(0).asNumber();
+                const bool known = index >= 0 && index < static_cast<double>(next.parameters.size());
+                if (! known)
+                    throw std::invalid_argument("an unknown parameter");
+                const auto at = static_cast<std::size_t>(index);
+                next.parameters[at] = definition.constrain(at, entry.asArray().at(1).asNumber());
+            }
+            for (const auto& [field, value] : message.at("state").asObject())
+            {
+                const auto index = schema.indexOf(field);
+                if (! index)
+                    throw std::invalid_argument("an unknown state field");
+                next.state.emplace(field, schema.canonical(*index, value));
+            }
+        }
+        const std::lock_guard guard(stateLock);
+        next.serial = audition.serial + 1;
+        audition = std::move(next);
+        publishAudition();
+    }
+
+    void Processor::publishAudition()
+    {
+        auditionSnapshot.publishWith(
+            [&](std::span<std::byte> out)
+            {
+                const AuditionHeader header { audition.serial, audition.active ? 1u : 0u, audition.settling ? 1u : 0u };
+                std::memcpy(out.data(), &header, sizeof header);
+                out = out.subspan(sizeof header);
+                const auto plain = std::as_bytes(std::span(audition.parameters));
+                std::ranges::copy(plain, out.begin());
+                if (definition.audioStateSize == 0)
+                    return;
+                auto merged = stateValues;
+                for (const auto& [field, json] : audition.state)
+                    merged.insert_or_assign(field, json);
+                schema.writeAudio(merged, out.subspan(plain.size()));
+            });
+    }
+
+    const void* Processor::applyAudition(bool offline, int frames) noexcept
+    {
+        // Before the state, which the controller sent before it.
+        const auto* snapshot = static_cast<const std::byte*>(auditionSnapshot.acquire());
+        AuditionHeader header {};
+        if (snapshot != nullptr)
+            std::memcpy(&header, snapshot, sizeof header);
+        const auto replacement = [&](std::size_t index)
+        {
+            double value = 0;
+            std::memcpy(&value, snapshot + sizeof header + index * sizeof value, sizeof value);
+            return value;
+        };
+        bool plays = header.active != 0;
+        if (plays && header.settling != 0)
+        {
+            if (settlingSerial != header.serial)
+            {
+                settlingSerial = header.serial;
+                settlingFrames = 0;
+                settled = false;
+                std::ranges::fill(arrived, std::uint8_t { 0 });
+            }
+            // Arrived: the value sent, or another change since, which is newer.
+            bool complete = true;
+            for (std::size_t i = 0; i < blockValues.size(); ++i)
+            {
+                const double sent = replacement(i);
+                if (arrived[i] != 0 || std::isnan(sent))
+                    continue;
+                // The host may carry 32-bit normalized values.
+                const auto& info = definition.parameters[i].info;
+                const bool close = std::abs(blockValues[i] - sent) <= 1e-5 * std::abs(info.max - info.min);
+                arrived[i] = close || blockValues[i] != ownValues[i] ? 1 : 0;
+                complete = complete && arrived[i] != 0;
+            }
+            settled = settled || complete || settlingFrames >= settlingSeconds * sampleRate;
+            settlingFrames += frames;
+            plays = ! settled;
+        }
+        std::ranges::copy(blockValues, ownValues.begin());
+        if (! plays || offline)
+            return audioState.acquire();
+        for (std::size_t i = 0; i < blockValues.size(); ++i)
+            if (const double value = replacement(i); ! std::isnan(value))
+                blockValues[i] = value;
+        // Settling, the state is the plugin's own.
+        if (header.settling != 0 || definition.audioStateSize == 0)
+            return audioState.acquire();
+        return snapshot + sizeof header + blockValues.size() * sizeof(double);
     }
 
     tresult PLUGIN_API Processor::setState(IBStream* state)
@@ -891,6 +1032,15 @@ namespace soundor::vst3
             const auto document = readStateDocument(definition, schema, text, migrateDocument);
             for (std::size_t i = 0; i < document.parameters.size(); ++i)
                 values[i].store(definition.constrain(i, document.parameters[i]), std::memory_order_relaxed);
+            {
+                // A restore ends an audition: the controller hears of it too.
+                const std::lock_guard guard(stateLock);
+                if (audition.active)
+                {
+                    audition = { .serial = audition.serial + 1, .parameters = std::move(audition.parameters) };
+                    publishAudition();
+                }
+            }
             applyState(document.state);
             // A newer schema's document is saved as it was until the first
             // edit, so that a newer release's data survives a save here.

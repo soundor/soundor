@@ -90,6 +90,12 @@ impl Controller for PluginController {
         ctx.store.local.hooks.push(format!("loaded {}", preset.id));
     }
 
+    fn audition_changed(ctx: &mut TaskContext<Self>, audition: Option<&Audition>) {
+        let name = audition.and_then(|audition| audition.name.as_deref());
+        let line = format!("plays {}", name.unwrap_or("its own"));
+        ctx.store.local.hooks.push(line);
+    }
+
     fn editor_opened(ctx: &mut TaskContext<Self>, editor: &Editor) {
         let line = format!("opened {} of {}", editor.id, ctx.editor_count());
         ctx.store.local.hooks.push(line);

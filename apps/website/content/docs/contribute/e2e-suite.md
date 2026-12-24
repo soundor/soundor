@@ -11,13 +11,13 @@ built from the workspace like any project. It is not an example: it has one
 of each thing the infrastructure does, each with an effect a test can see,
 read or hear.
 
-| Module (`src/`) | What it exercises                                                                                                                         |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `rendering/`    | One opaque color drawn by a view's style, a 2D canvas, WebGL 2 and an SVG image; text                                                     |
-| `controls/`     | Parameters as a slider, a radio group and a toggle; presets and resets; A/B, slots and versions as `preset` state; state of each lifetime |
-| `native/`       | The Rust controller's sync and async methods and its event; the processor's streams                                                       |
-| `web-apis/`     | The JavaScript language and Web globals, checked inside the runtime; `fetch()`; `soundor:storage`                                         |
-| `scrolling/`    | A list clipped to its box, scrolled by the wheel                                                                                          |
+| Module (`src/`) | What it exercises                                                                                                                                    |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rendering/`    | One opaque color drawn by a view's style, a 2D canvas, WebGL 2 and an SVG image; text                                                                |
+| `controls/`     | Parameters as a slider, a radio group and a toggle; presets, resets and auditions; A/B, slots and versions as `preset` state; state of each lifetime |
+| `native/`       | The Rust controller's sync and async methods and its event; the processor's streams                                                                  |
+| `web-apis/`     | The JavaScript language and Web globals, checked inside the runtime; `fetch()`; `soundor:storage`                                                    |
+| `scrolling/`    | A list clipped to its box, scrolled by the wheel                                                                                                     |
 
 `lib/` is its Rust: a processor whose output a test can predict exactly
 (input × gain × level, inverted or bypassed), a controller, and a `migrate`,
@@ -35,7 +35,8 @@ the presets it holds.
 The VST3 suite has a file per subsystem: `rendering` (colors read back from
 captures, with the CPU compositor and with the platform's), `layout`,
 `input`, `accessibility`, `native`, `javascript`, `audio`, `session` (saved
-state, presets, the editor closed and opened again, instances), `memory`
+state, presets, the editor closed and opened again, instances), `audition`
+(what is heard, saved and undone while a preset is auditioned), `memory`
 (on Linux, the editor opened and closed again and again leaves no memory or
 threads behind in the host, read from `/proc`), `parity` (the same Rust
 as the VST3 and as WebAssembly, sample for sample) and `drawing` (on Linux,

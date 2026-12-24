@@ -491,6 +491,29 @@ it('tells the controller of preset loads, after its own call when it made them',
   a.call('reset');
   await vi.waitFor(() => expect(hooks(a)).toEqual(['preset warm']));
 });
+it('tells the controller of auditions, which its own writes leave playing', async () => {
+  const a = instance();
+  const { presets, store } = a.context.state;
+  const close = a.controller.openEditor(editorView(300));
+  hooks(a);
+  presets.audition.start({ source: 'factory', id: 'warm' });
+  expect(hooks(a)).toEqual(['audition Warm']);
+  presets.audition.start(presets.capture(), { name: 'B' });
+  expect(hooks(a)).toEqual(['audition B']);
+  presets.controllerWrites(() => a.context.parameters.list[0]!.set(0.75));
+  expect(presets.audition.get()?.name).toBe('B');
+  // An edit of the UI's ends it.
+  a.context.parameters.list[0]!.set(0.5);
+  expect(presets.audition.get()).toBeNull();
+  expect(hooks(a)).toEqual(['audition none']);
+  // And the last editor's end, before the controller hears of it.
+  presets.audition.start({ source: 'factory', id: 'warm' });
+  hooks(a);
+  close();
+  expect(presets.audition.get()).toBeNull();
+  expect(hooks(a)[0]).toBe('audition none');
+  expect(store.editorSession).toBe(false);
+});
 it('shuts the controller down once, its open editors closed first', () => {
   const a = instance();
   const close = a.controller.openEditor(editorView());

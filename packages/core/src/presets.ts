@@ -69,6 +69,40 @@ export interface PresetSelection {
   readonly missing: boolean;
 }
 
+/** What an audition plays: what `presets.audition.get()` returns. */
+export interface Audition {
+  /** The preset that plays, or null for a plain value. */
+  readonly ref: PresetRef | null;
+  /** The preset's name, or the one a plain value was started with. */
+  readonly name: string | null;
+  readonly value: PresetValue;
+}
+
+/** What `presets.audition.start()` takes with a plain value. */
+export interface AuditionOptions {
+  /** What the plugin's UI calls it, such as `'B'`. */
+  readonly name?: string;
+}
+
+/**
+ * What the processing gets instead of the plugin's own values during an
+ * audition: by parameter and by state field. What is not in it plays as it
+ * is.
+ */
+export interface AuditionedValues {
+  readonly parameters: Readonly<Record<string, unknown>>;
+  readonly state: Readonly<Record<string, unknown>>;
+}
+
+/** `presets.audition`. */
+export interface PresetAudition {
+  start(ref: PresetRef): void;
+  start(value: PresetValue, options?: AuditionOptions): void;
+  stop(): void;
+  get(): Audition | null;
+  subscribe(listener: () => void): () => void;
+}
+
 export interface PresetParameter {
   readonly id: string;
   get(): unknown;
@@ -155,6 +189,19 @@ interface Entry {
   readonly state: Readonly<Record<string, unknown>>;
   /** A user preset's file text. */
   readonly text?: string;
+}
+
+const NO_EDITOR_TO_AUDITION = 'An audition needs an open editor';
+
+function auditionName(options: unknown): string | null {
+  if (options === undefined) return null;
+  if (
+    !record(options) ||
+    Object.keys(options).some((key) => key !== 'name') ||
+    (options.name !== undefined && typeof options.name !== 'string')
+  )
+    throw new TypeError('expected audition options: { name?: string }');
+  return options.name ?? null;
 }
 
 const NONE: PresetSelection = Object.freeze({
@@ -268,6 +315,11 @@ export class Presets {
   /** The last preset loaded, until its transaction commits. */
   #loaded: PresetRef | undefined;
   readonly #off: (() => void)[] = [];
+  #audition: Audition | null = null;
+  #auditioned: AuditionedValues | null = null;
+  readonly #auditionListeners = new Set<() => void>();
+  /** Writes of the Rust controller in progress: they end no audition. */
+  #controllerWrites = 0;
   readonly #factory: readonly Entry[];
   #list: readonly Preset[];
   #pending: { saved: SavedPresetSelection | null | undefined } | undefined;
@@ -351,7 +403,14 @@ export class Presets {
       this.#off.push(parameter.subscribe(() => this.#changed()));
     for (const field of Object.values(state.fields))
       this.#off.push(field.subscribe(() => this.#changed()));
-    this.#off.push(state.onRestored(() => this.restored()));
+    this.#off.push(
+      state.onRestored(() => this.restored()),
+      state.onEditorSessionEnded(() => this.audition.stop()),
+      history.onCommit((ids, replayed) => {
+        if (this.#controllerWrites > 0 && !replayed) return;
+        if (this.#replaces(ids)) this.audition.stop();
+      }),
+    );
     this.restored();
     const off = options.files?.watch?.(() => {
       void this.refresh().catch(report);
@@ -375,6 +434,7 @@ export class Presets {
       const entry = this.#entry(wanted);
       const name = entry.info.name;
       this.#write(entry, { ...wanted, name }, options, `Load ${name}`);
+      this.history.afterCommit(this.audition.stop);
       this.#loaded = wanted;
       this.history.afterCommit(() => {
         const loaded = this.#loaded;
@@ -406,8 +466,113 @@ export class Presets {
     this.history.editGuard(() => {
       const checked = this.#value(value);
       this.#write(checked, checked.preset, options, 'Apply preset');
+      this.history.afterCommit(this.audition.stop);
     });
   };
+  /**
+   * Plays a preset, or a `preset` value, in place of the plugin's settings,
+   * which stay as they are. It lasts until {@link PresetAudition.stop}, or
+   * until something ends it: a load, an edit (an undo or a redo too) of a
+   * value it replaces, a restore, its preset deleted, the last editor closed.
+   */
+  readonly audition: PresetAudition = Object.freeze({
+    start: (what: PresetRef | PresetValue, options?: AuditionOptions) => {
+      const isRef = record(what) && Object.hasOwn(what, 'source');
+      if (isRef && options !== undefined)
+        throw new TypeError('A preset is auditioned under its own name');
+      const next = isRef
+        ? this.#auditionOf(this.#entry(what as PresetRef))
+        : {
+            ref: null,
+            name: auditionName(options),
+            value: this.#value(what as PresetValue),
+          };
+      if (!this.state.editorSession) throw new TypeError(NO_EDITOR_TO_AUDITION);
+      this.#setAudition(next);
+    },
+    stop: () => this.#setAudition(null),
+    get: () => this.#audition,
+    subscribe: (listener: () => void) => {
+      if (typeof listener !== 'function')
+        throw new TypeError('subscribe expects a function');
+      const entry = () => listener();
+      this.#auditionListeners.add(entry);
+      return () => {
+        this.#auditionListeners.delete(entry);
+      };
+    },
+  });
+  /**
+   * What the processing gets instead of the plugin's own values: null
+   * without an audition. For runtimes, which hear of changes through
+   * `audition.subscribe()`.
+   */
+  auditioned = (): AuditionedValues | null => this.#auditioned;
+  /**
+   * Runs the Rust controller's own write of a parameter or a state field,
+   * which leaves an audition playing. For runtimes.
+   */
+  controllerWrites<T>(write: () => T): T {
+    this.#controllerWrites++;
+    try {
+      return write();
+    } finally {
+      this.#controllerWrites--;
+    }
+  }
+  #auditionOf(entry: Entry): Audition {
+    const { ref, name } = entry.info;
+    return { ref, name, value: this.#value(entry, { ...ref, name }) };
+  }
+  #setAudition(next: Audition | null): void {
+    const current = this.#audition;
+    if (stateJson(next) === stateJson(current)) return;
+    this.#audition = next === null ? null : Object.freeze(next);
+    this.#auditioned =
+      next === null
+        ? null
+        : Object.freeze({
+            parameters: Object.freeze({
+              ...next.value.parameters,
+              ...Object.fromEntries(
+                this.#resets.map(([parameter, value]) => [parameter.id, value]),
+              ),
+            }),
+            state: Object.freeze({
+              ...next.value.state,
+              ...this.state.presetResets(),
+            }),
+          });
+    for (const listener of [...this.#auditionListeners]) {
+      try {
+        listener();
+      } catch (error) {
+        console.error(error);
+      }
+    }
+  }
+  /** Whether the audition replaces one of these History fields' values. */
+  #replaces(ids: ReadonlySet<string>): boolean {
+    const auditioned = this.#auditioned;
+    return (
+      auditioned !== null &&
+      (Object.keys(auditioned.parameters).some((id) =>
+        ids.has(`parameter:${id}`),
+      ) ||
+        Object.keys(auditioned.state).some((name) => ids.has(`state:${name}`)))
+    );
+  }
+  /**
+   * After the user presets changed: the one that plays goes on with its new
+   * values, name and ref (`renamed` to), or ends when it is gone.
+   */
+  #followAudition(previous?: PresetRef, renamed?: PresetRef): void {
+    const ref = this.#audition?.ref;
+    if (ref?.source !== 'user') return;
+    const now = renamed && samePreset(ref, previous ?? null) ? renamed : ref;
+    const entry = this.#user.find((e) => samePreset(e.info.ref, now));
+    this.#setAudition(entry ? this.#auditionOf(entry) : null);
+  }
   /** A `preset` value from its JSON, as a Rust controller sends it. */
   parseValue(value: unknown): PresetValue {
     return this.#check(value, true);
@@ -505,6 +670,7 @@ export class Presets {
   }
   /** After a restore: the saved selection, else the first factory preset the values match. */
   restored(): void {
+    this.audition.stop();
     const saved = this.#pending?.saved;
     this.#pending = undefined;
     this.history.edit('presets:selection', () => {
@@ -554,6 +720,7 @@ export class Presets {
     for (const off of this.#off) off();
     this.#listeners.clear();
     this.#loadListeners.clear();
+    this.#auditionListeners.clear();
   }
   #entries(): readonly Entry[] {
     return [...this.#factory, ...this.#user];
@@ -790,7 +957,7 @@ export class Presets {
       state: values.state,
       text,
     };
-    this.#setUser([...others, entry]);
+    this.#setUser([...others, entry], previous?.info.ref, ref);
     const selected = this.saved();
     if (
       change.select ||
@@ -823,7 +990,11 @@ export class Presets {
     void settled.then(() => this.#writes.delete(settled));
     return tracked;
   }
-  #setUser(entries: readonly Entry[]): void {
+  #setUser(
+    entries: readonly Entry[],
+    previous?: PresetRef,
+    renamed?: PresetRef,
+  ): void {
     const sorted = [...entries].sort(
       (a, b) =>
         a.info.name.localeCompare(b.info.name, undefined, {
@@ -834,6 +1005,7 @@ export class Presets {
     this.#list = Object.freeze(
       [...this.#factory, ...sorted].map((e) => e.info),
     );
+    this.#followAudition(previous, renamed);
     this.#changed();
   }
   /** A preset document of what presets carry. */
@@ -982,6 +1154,12 @@ export const PRESET_OPERATIONS = Object.freeze({
   read: 9,
   /** `{ value, history? }` → nothing. */
   apply: 10,
+  /** `{ source, id }` or `{ value, name? }` → nothing. */
+  auditionStart: 11,
+  /** → nothing. */
+  auditionStop: 12,
+  /** → `{ ref, name, value }`, or `null` without an audition. */
+  audition: 13,
 });
 
 /**
@@ -1054,6 +1232,23 @@ export function presetOperation(
       );
       return '';
     }
+    case PRESET_OPERATIONS.auditionStart: {
+      const request: unknown = JSON.parse(input);
+      if (record(request) && Object.hasOwn(request, 'value'))
+        presets.audition.start(
+          presets.parseValue(request.value),
+          request.name === undefined
+            ? undefined
+            : { name: request.name as string },
+        );
+      else presets.audition.start(presetRef(request));
+      return '';
+    }
+    case PRESET_OPERATIONS.auditionStop:
+      presets.audition.stop();
+      return '';
+    case PRESET_OPERATIONS.audition:
+      return stateJson(presets.audition.get());
     default:
       throw new Error(`Unknown presets operation ${operation}`);
   }

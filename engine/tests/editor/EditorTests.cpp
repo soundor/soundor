@@ -126,6 +126,8 @@ namespace
                 },
                 .presetLoaded = [](void*, const std::uint8_t*, std::size_t, SoundorWriter) -> std::int32_t
                 { return 0; },
+                .auditionChanged = [](void*, const std::uint8_t*, std::size_t, SoundorWriter) -> std::int32_t
+                { return 0; },
             };
             hosted = std::make_shared<processor::RustController>(
                 native::controllerDescriptor, functions, static_cast<processor::ControllerServices&>(*this), this);

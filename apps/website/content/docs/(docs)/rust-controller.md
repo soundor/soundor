@@ -161,17 +161,17 @@ the store types work as usual.
 A synchronous method, and every callback scheduled onto the control thread,
 gets a `&mut TaskContext`, made for that one call:
 
-| Field          | What it reaches                                                                                                                                                                                                                                                                          |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `store.local`  | `&mut LocalStore`                                                                                                                                                                                                                                                                        |
-| `store.shared` | `&SharedStore`                                                                                                                                                                                                                                                                           |
-| `params`       | every parameter, typed as declared: `get()`, and `set()` for writable ones, as the UI edits them (constrained, recorded in History, told to the host)                                                                                                                                    |
-| `state`        | every state field, typed as declared: `get()`, `set()` and `try_set()`, through the state store the UI uses                                                                                                                                                                              |
-| `events`       | typed [native event](/docs/api/native#events) publishers                                                                                                                                                                                                                                 |
-| `history`      | `undo()`, `redo()`, `can_undo()`, `can_redo()`: the plugin's one History                                                                                                                                                                                                                 |
-| `presets`      | `list()`, `load(&PresetRef)`, `load_recorded()`, `selection()`, [`capture()`, `read()`, `apply()` and `apply_recorded()`](#presets-as-values), and the user presets' `save()`, `overwrite()`, `rename()`, `delete()` and `export()`: the plugin's presets, as `soundor:presets` has them |
-| `processor`    | `resources()`: the processor's audio resources, to publish                                                                                                                                                                                                                               |
-| `plugin`       | `id` and `name`                                                                                                                                                                                                                                                                          |
+| Field          | What it reaches                                                                                                                                                                                                                                                                                                                                                                              |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `store.local`  | `&mut LocalStore`                                                                                                                                                                                                                                                                                                                                                                            |
+| `store.shared` | `&SharedStore`                                                                                                                                                                                                                                                                                                                                                                               |
+| `params`       | every parameter, typed as declared: `get()`, and `set()` for writable ones, as the UI edits them (constrained, recorded in History, told to the host)                                                                                                                                                                                                                                        |
+| `state`        | every state field, typed as declared: `get()`, `set()` and `try_set()`, through the state store the UI uses                                                                                                                                                                                                                                                                                  |
+| `events`       | typed [native event](/docs/api/native#events) publishers                                                                                                                                                                                                                                                                                                                                     |
+| `history`      | `undo()`, `redo()`, `can_undo()`, `can_redo()`: the plugin's one History                                                                                                                                                                                                                                                                                                                     |
+| `presets`      | `list()`, `load(&PresetRef)`, `load_recorded()`, `selection()`, [`capture()`, `read()`, `apply()` and `apply_recorded()`](#presets-as-values), and the user presets' `save()`, `overwrite()`, `rename()`, `delete()` and `export()`, and [`start_audition()`, `start_audition_value()`, `stop_audition()` and `audition()`](#auditions): the plugin's presets, as `soundor:presets` has them |
+| `processor`    | `resources()`: the processor's audio resources, to publish                                                                                                                                                                                                                                                                                                                                   |
+| `plugin`       | `id` and `name`                                                                                                                                                                                                                                                                                                                                                                              |
 
 Its methods `editors()`, `editor(id)`, `editor_count()`,
 `is_editor_visible()` and `is_editor_focused()` say which
@@ -356,17 +356,18 @@ processor.
 `Controller` has a function for each moment of this life. All are optional
 and do nothing by default:
 
-| Hook                                      | Runs                                                                                                       |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `initialized(ctx)`                        | once, when the context is first available, before any other hook or method; no editor is open              |
-| `restored(ctx, &RestoreReport)`           | after a saved document (a project) was restored, its values in place                                       |
-| `preset_loaded(ctx, &PresetRef)`          | after one of the plugin's presets was loaded, its values in place                                          |
-| `editor_opened(ctx, &Editor)`             | once per editor, before its UI's code runs; it is in `ctx.editors()`                                       |
-| `editor_visibility_changed(ctx, &Editor)` | an editor was shown or hidden, where the runtime can tell                                                  |
-| `editor_focus_changed(ctx, &Editor)`      | the keyboard focus entered or left an editor, not when it moves between its controls                       |
-| `editor_geometry_changed(ctx, &Editor)`   | an editor's actual size, view size, scale, safe area or `resizable` changed, whoever caused it             |
-| `editor_closed(ctx, &Editor)`             | once per editor, when it is gone from `ctx.editors()`; the argument has its last known properties          |
-| `shutdown(ctx)`                           | once, when the plugin instance is destroyed, after its editors closed, before tasks and stores are dropped |
+| Hook                                       | Runs                                                                                                       |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `initialized(ctx)`                         | once, when the context is first available, before any other hook or method; no editor is open              |
+| `restored(ctx, &RestoreReport)`            | after a saved document (a project) was restored, its values in place                                       |
+| `preset_loaded(ctx, &PresetRef)`           | after one of the plugin's presets was loaded, its values in place                                          |
+| `audition_changed(ctx, Option<&Audition>)` | an [audition](#auditions) started, plays something else, or ended (`None`)                                 |
+| `editor_opened(ctx, &Editor)`              | once per editor, before its UI's code runs; it is in `ctx.editors()`                                       |
+| `editor_visibility_changed(ctx, &Editor)`  | an editor was shown or hidden, where the runtime can tell                                                  |
+| `editor_focus_changed(ctx, &Editor)`       | the keyboard focus entered or left an editor, not when it moves between its controls                       |
+| `editor_geometry_changed(ctx, &Editor)`    | an editor's actual size, view size, scale, safe area or `resizable` changed, whoever caused it             |
+| `editor_closed(ctx, &Editor)`              | once per editor, when it is gone from `ctx.editors()`; the argument has its last known properties          |
+| `shutdown(ctx)`                            | once, when the plugin instance is destroyed, after its editors closed, before tasks and stores are dropped |
 
 Every hook runs on the control thread, with a `TaskContext`, one at a time,
 in the order things happened, and never inside another call into the
@@ -587,6 +588,34 @@ the time a hook runs, it is done:
 
 Everything else stays as it is, the stores included.
 
+### Auditions
+
+During an [audition](/docs/api/presets#audition) the processor gets a preset's
+parameters and state without any help. The controller's `ctx.params` and
+`ctx.state` stay the plugin's own, and what it sets does not end the audition.
+`audition_changed` is for what the processor cannot get from them: a file to
+read, a table to [publish](/docs/rust-processor#audio-resources). It gets the
+audition's `value`, and `None` when the plugin's own settings play again:
+
+```rust
+fn audition_changed(ctx: &mut TaskContext<'_, Self>, audition: Option<&Audition>) {
+    let path = match audition {
+        Some(audition) => audition.value.state_value::<String>("impulse").unwrap_or_default(),
+        None => ctx.state.impulse.get(),
+    };
+    // Starts reading the file on a worker thread, and publishes it when done.
+    Self::load_impulse(ctx, path);
+}
+```
+
+A user moving through a list changes the audition faster than files load. When
+one is ready, check that it is still wanted: compare the preset it was read for
+with `ctx.presets.audition()`, and drop it when another one plays by then.
+
+The hook runs however the audition ended. When a load ended it, it runs before
+`preset_loaded`. Changes during one of the controller's own calls are told
+once, with the last.
+
 ### Editor state in async tasks
 
 Closing an editor cancels the calls it made, but a task's work can still outlast
@@ -734,7 +763,8 @@ fn publishes_the_wavetable() {
 (as JSON), History and presets; `call()` and `call_async()` call a method by
 name as the runtime does, with encoded arguments; `restored(&report)` runs
 `Controller::restored` as a restore does, after the resets, and `load_preset(&preset)`
-`preset_loaded`; `cancel()` and
+`preset_loaded`; `start_audition(&preset)` and `stop_audition()` audition as
+the UI does; `cancel()` and
 `shutdown()` do what an editor closing and the plugin's destruction do.
 Editor state and resets follow the config, as in a runtime: open an editor
 before writing state with `lifetime: 'editor'`. Editors are the test's to open:

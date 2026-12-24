@@ -10,7 +10,9 @@
 //   field's canonical JSON by its type, with the generated bindings' rules
 //   (64-bit integers as bigints, deeply frozen values, the same errors).
 // - soundor:presets: the factory presets (list, load), the settings as
-//   values (capture, read, apply), the selection (getSnapshot, subscribe).
+//   values (capture, read, apply), the selection (getSnapshot, subscribe),
+//   the audition (start, stop, get, subscribe), which ends with the context
+//   that started it.
 // - soundor:native: the Rust controller's methods, the declared streams
 //   (fed by the processor when it shares this process), the declared events
 //   (which only C++ publishes, so nothing ever arrives here).

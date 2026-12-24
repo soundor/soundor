@@ -175,6 +175,7 @@ export function createInspector(win: Window & typeof globalThis) {
     ];
     if (supports('animations')) events.push('Animation.changed');
     if (supports('performance')) events.push('Diagnostics.metrics');
+    if (supports('audition')) events.push('Plugin.auditionChanged');
     try {
       await request(
         'Events.subscribe',
@@ -188,6 +189,12 @@ export function createInspector(win: Window & typeof globalThis) {
         const metrics = await request('Diagnostics.getMetrics', {});
         if (epoch !== state.viewEpoch) return;
         acceptMetrics(metrics, true);
+      }
+      if (supports('audition')) {
+        const audition = await request('Plugin.getAudition', {});
+        if (epoch !== state.viewEpoch) return;
+        state.audition = audition;
+        notify();
       }
       if (ui.dock === 'animations') run(loadAnimations());
       if (supports('inspector')) await refreshTree();

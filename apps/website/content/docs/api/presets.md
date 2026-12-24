@@ -1,6 +1,6 @@
 ---
 title: 'soundor:presets'
-description: "The plugin's presets: what they carry, factory presets and their metadata, the user's preset files, loading with opt-in undo/redo, and the selection saved with the instance."
+description: "The plugin's presets: what they carry, factory presets and their metadata, the user's preset files, loading with opt-in undo/redo, listening to one without loading it, and the selection saved with the instance."
 ---
 
 Presets are the plugin's own: JavaScript and the Rust controller use the same
@@ -248,6 +248,112 @@ presets.apply(state.versions.get()[0]!.sound, { history: true });
 These belong to the project. What the user should find in every project is a
 [user preset](#user-presets).
 
+## Audition
+
+A user choosing a preset wants to hear it first. An audition plays a preset
+without loading it: only the processing gets its values, and the plugin's
+settings stay as they are.
+
+```ts
+presets.audition.start({ source: 'factory', id: 'warm' }); // plays it
+presets.audition.start({ source: 'factory', id: 'init' }); // plays this one instead
+presets.audition.start(state.compareOther.get()!, { name: 'B' }); // or a value
+presets.audition.stop(); // the plugin's own settings again
+```
+
+| Method                   | What it does                                                                                                                                               |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `start(ref)`             | Plays a preset of the list. One that is not in it throws, and what plays goes on.                                                                          |
+| `start(value, options?)` | Plays a [value](#presets-as-values). `name` in `options` is what your UI calls it.                                                                         |
+| `stop()`                 | Plays the plugin's own settings, as they are by now.                                                                                                       |
+| `get()`                  | What plays, `{ ref, name, value }`, or `null`. `ref` is `null` for a value. In React, [`useAudition(presets)`](/docs/hooks/use-audition).                  |
+| `subscribe(listener)`    | Reports that an audition started, plays something else or ended, also by itself. Does not call immediately; returns a function which removes the listener. |
+
+**What plays** is what `load()` would set, by the
+[preset behaviors](#preset-behaviors): the preset's value, or the default it
+omits, for `preset: true`, and the default for `'reset'`. Bypass and what is
+declared `preset: false` play the plugin's own values, and follow them.
+
+**What stays the plugin's own** is everything else that reads settings: the
+controls, `get()`, the host's parameters and automation, saved projects and
+presets, `capture()`, the selection, `modified` and History. A project saved
+during an audition holds the plugin's settings, and `save()` saves those, not
+what is heard. After `stop()` there is nothing to undo.
+
+The Rust processor needs no code for it: `ctx.params` and `ctx.state`
+[have the auditioned values](/docs/rust-processor#auditions). A processor that
+gets more than those from the controller, such as a file the state names, needs
+the controller's [`audition_changed`](/docs/rust-controller#auditions).
+
+### When it ends
+
+An audition needs an open editor; without one, `start()` throws. Besides
+`stop()`, the runtime ends it when:
+
+- a preset is loaded, or a value applied. Loading the preset that plays goes
+  from one to the other without the old settings being heard between them;
+- the user edits a value it replaces, or undoes or redoes such an edit: they
+  hear what they change. Any other edit leaves it playing;
+- the editor that started it closes, even with another one open; one the
+  controller started ends with the last editor;
+- a project is restored;
+- its user preset is deleted. An overwritten one goes on with its new values.
+
+Host automation, bypass and what the Rust controller sets do not end it.
+
+### Rendering
+
+An offline render ignores auditions: it plays the plugin's own settings. A
+host that bounces in real time does not say so, and what it records is what is
+heard: stop the audition first. Closing the editor does that too.
+
+### A preset browser
+
+A press plays a preset, a second one loads it, and leaving the browser goes
+back to the plugin's own settings:
+
+```tsx
+import { Pressable, Text, useAudition, View } from '@soundor/react';
+import { useEffect } from 'react';
+import { presets, type PresetRef } from 'soundor:presets';
+
+const same = (a: PresetRef, b: PresetRef | null | undefined) =>
+  a.source === b?.source && a.id === b.id;
+
+function PresetBrowser({ onClose }: { onClose: () => void }) {
+  const audition = useAudition(presets);
+  useEffect(() => () => presets.audition.stop(), []);
+
+  const load = (ref: PresetRef) => {
+    presets.load(ref, { history: true }); // ends the audition
+    onClose();
+  };
+  return (
+    <View>
+      {presets.list().map(({ ref, name }) => {
+        const playing = same(ref, audition?.ref);
+        return (
+          <Pressable
+            key={`${ref.source}:${ref.id}`}
+            accessibilityState={{ selected: playing }}
+            onPress={() => (playing ? load(ref) : presets.audition.start(ref))}
+          >
+            <Text>{playing ? `${name} (press again to load)` : name}</Text>
+          </Pressable>
+        );
+      })}
+      <Pressable onPress={onClose}>
+        <Text>Cancel</Text>
+      </Pressable>
+    </View>
+  );
+}
+```
+
+Only the load is a History entry, however many presets the user listened to.
+To hear the other side of an [A/B comparison](#ab-compare) without switching,
+audition `compareOther`.
+
 ## The selection
 
 `getSnapshot()` returns a stable immutable object:
@@ -390,6 +496,9 @@ let selection = ctx.presets.selection()?; // PresetSelection { selected, name, m
 let mine = ctx.presets.save("Vocal Air", None)?; // and overwrite, rename, delete, export
 let sound = ctx.presets.capture()?; // and read(&preset): a PresetValue
 ctx.presets.apply(&sound)?; // or apply_recorded(&sound, "label")
+ctx.presets.start_audition(&mine)?; // or start_audition_value(&sound, Some("B"))
+let playing = ctx.presets.audition()?; // Option<Audition { preset, name, value }>
+ctx.presets.stop_audition()?;
 ```
 
 A controller's user preset calls change the list at once; the file is
@@ -398,6 +507,8 @@ A controller cannot import files.
 
 Its [`preset_loaded`](/docs/rust-controller#hooks) hook runs after each load,
 whoever loaded the preset: not after a save, an undo or a restored project.
+[`audition_changed`](/docs/rust-controller#auditions) runs when an
+[audition](#audition) starts, changes or ends.
 
 Snapshot checks run on the control thread, never in the audio callback; the
 processor reads its parameters as usual.

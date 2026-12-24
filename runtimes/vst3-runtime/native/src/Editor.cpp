@@ -238,6 +238,17 @@ namespace soundor::vst3
         result.runtimeName = "VST3";
 
         auto& owner = *controller;
+        result.audition = [service = &owner.presetService()]() -> std::optional<debug::Audition>
+        {
+            const auto& playing = service->audition();
+            if (! playing)
+                return std::nullopt;
+            debug::Audition out;
+            if (playing->ref)
+                out.ref = debug::Audition::Ref { playing->ref->source, playing->ref->id };
+            out.name = playing->name;
+            return out;
+        };
         RuntimeHost::Options options;
         options.clipboard = platform::systemClipboard();
         logSink = logToStderr;

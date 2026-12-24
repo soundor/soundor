@@ -84,6 +84,12 @@ impl Controller for PluginController {
         );
         told(ctx, "preset_loaded", None);
     }
+    fn audition_changed(ctx: &mut TaskContext<Self>, audition: Option<&Audition>) {
+        assert_eq!(ctx.presets.audition().unwrap().as_ref(), audition);
+        let name = audition.map(|audition| audition.name.clone().unwrap_or_default());
+        told(ctx, "audition", None);
+        LOG.with_borrow_mut(|log| log.push(format!("plays {name:?}")));
+    }
     fn editor_opened(ctx: &mut TaskContext<Self>, editor: &Editor) {
         told(ctx, "opened", Some(editor));
     }
@@ -572,6 +578,14 @@ fn malformed_events_are_refused() {
                 (exports.preset_loaded)(handle, b"{".as_ptr(), 1, SILENT),
                 status::FAILED
             );
+            assert_eq!(
+                (exports.audition_changed)(handle, b"{}".as_ptr(), 2, SILENT),
+                status::FAILED
+            );
+            assert_eq!(
+                (exports.audition_changed)(std::ptr::null_mut(), b"null".as_ptr(), 4, SILENT),
+                status::INVALID
+            );
         }
         tell(handle, editor_event::OPENED, 1, &state(800.0));
         assert_eq!(
@@ -589,6 +603,93 @@ fn malformed_events_are_refused() {
             status::OK
         );
         assert!(log().is_empty());
+    });
+}
+
+#[test]
+fn an_audition_is_told_when_it_starts_changes_and_ends() {
+    let controller = controller();
+    let warm = PresetRef::factory("warm");
+    assert_eq!(
+        controller.start_audition(&warm).unwrap_err(),
+        "An audition needs an open editor"
+    );
+    let editor = controller.open_editor(TestEditor::default());
+    log();
+    let gain = controller.host().parameter("gain");
+    controller.start_audition(&warm).unwrap();
+    controller.start_audition(&warm).unwrap();
+    assert_eq!(log(), ["audition [1]", "plays Some(\"Warm\")"]);
+    // The controller's own settings, and writes: neither changes the other.
+    controller.task(|ctx| {
+        assert_eq!(f64::from(ctx.params.gain.get()), gain);
+        ctx.params.gain.set(0.25);
+        ctx.presets
+            .start_audition(&PresetRef::factory("gone"))
+            .unwrap_err();
+        assert_eq!(ctx.presets.audition().unwrap().unwrap().preset, Some(warm));
+    });
+    assert!(log().is_empty());
+    // Told once, with the last, after the call.
+    let value = controller.task(|ctx| {
+        let value = ctx.presets.capture().unwrap();
+        ctx.presets.stop_audition().unwrap();
+        ctx.presets.start_audition_value(&value, Some("B")).unwrap();
+        value
+    });
+    assert_eq!(log(), ["audition [1]", "plays Some(\"B\")"]);
+    let playing = controller.task(|ctx| ctx.presets.audition().unwrap().unwrap());
+    assert_eq!((playing.preset, playing.value), (None, value));
+    controller.stop_audition();
+    controller.stop_audition();
+    assert_eq!(log(), ["audition [1]", "plays None"]);
+
+    // What ends it: a load, a value applied, an undo, a restore, a delete,
+    // the last editor.
+    let warm = PresetRef::factory("warm");
+    controller.start_audition(&warm).unwrap();
+    log();
+    controller.load_preset(&warm).unwrap();
+    assert_eq!(log(), ["audition [1]", "plays None", "preset_loaded [1]"]);
+    let ends: [&dyn Fn(); 4] = [
+        &|| {
+            controller.task(|ctx| {
+                ctx.presets.apply(&ctx.presets.capture().unwrap()).unwrap();
+            })
+        },
+        &|| {
+            controller.task(|ctx| assert!(ctx.history.undo()));
+        },
+        &|| controller.restored(&RestoreReport::default()),
+        &|| controller.close_editor(editor),
+    ];
+    for end in ends {
+        controller.start_audition(&warm).unwrap();
+        end();
+        assert!(controller.task(|ctx| ctx.presets.audition().unwrap().is_none()));
+    }
+    let lines = log();
+    assert_eq!(
+        lines[lines.len() - 3..],
+        ["audition [1]", "plays None", "closed [] #1"]
+    );
+
+    // A user preset's audition follows it.
+    controller.open_editor(TestEditor::default());
+    let mine = controller.task(|ctx| ctx.presets.save("Mine", None).unwrap());
+    controller.start_audition(&mine).unwrap();
+    controller.task(|ctx| {
+        ctx.params.gain.set(0.75);
+        ctx.presets.overwrite(&mine).unwrap();
+        let playing = ctx.presets.audition().unwrap().unwrap();
+        assert_eq!(playing.value.parameter_f64("gain"), Some(0.75));
+        let other = ctx.presets.rename(&mine, "Other").unwrap();
+        assert_eq!(
+            ctx.presets.audition().unwrap().unwrap().name.as_deref(),
+            Some("Other")
+        );
+        ctx.presets.delete(&other).unwrap();
+        assert!(ctx.presets.audition().unwrap().is_none());
     });
 }
 

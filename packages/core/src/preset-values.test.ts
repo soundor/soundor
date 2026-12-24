@@ -55,8 +55,9 @@ function plugin(schemaVersion = 2) {
     restorable.map((p) => [p.id, p.default]),
   );
   const parameters = restorable.map((p) => {
+    const id = `parameter:${p.id}`;
     store.history.register({
-      id: p.id,
+      id,
       label: p.id,
       read: () => values.get(p.id),
       equal: Object.is,
@@ -67,8 +68,8 @@ function plugin(schemaVersion = 2) {
     });
     return {
       id: p.id,
-      get: () => store.history.read(p.id),
-      set: (value: unknown) => store.history.edit(p.id, () => value),
+      get: () => store.history.read(id),
+      set: (value: unknown) => store.history.edit(id, () => value),
       subscribe: () => () => {},
     };
   });

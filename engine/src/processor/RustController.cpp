@@ -366,7 +366,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
         }
         if (abi.info == nullptr || abi.create == nullptr || abi.destroy == nullptr || abi.call == nullptr
             || abi.start == nullptr || abi.cancel == nullptr || abi.run == nullptr || abi.restored == nullptr
-            || abi.initialized == nullptr || abi.editor == nullptr || abi.presetLoaded == nullptr)
+            || abi.initialized == nullptr || abi.editor == nullptr || abi.presetLoaded == nullptr
+            || abi.auditionChanged == nullptr)
         {
             problem = "The plugin's Rust crate is missing a function of the Soundor controller ABI.";
             return;
@@ -598,6 +599,16 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
         std::vector<std::uint8_t> error;
         const std::int32_t status = abi.presetLoaded(handle, reinterpret_cast<const std::uint8_t*>(preset.data()),
                                                      preset.size(), writerInto(error));
+        told(status, error);
+    }
+
+    void RustController::auditionChanged(std::string_view audition)
+    {
+        if (handle == nullptr)
+            return;
+        std::vector<std::uint8_t> error;
+        const std::int32_t status = abi.auditionChanged(handle, reinterpret_cast<const std::uint8_t*>(audition.data()),
+                                                        audition.size(), writerInto(error));
         told(status, error);
     }
 

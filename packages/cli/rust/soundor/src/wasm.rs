@@ -717,6 +717,12 @@ macro_rules! __export_wasm_controller {
             pub extern "C" fn soundor_web_controller_preset_loaded(pointer: *mut Handle) -> i32 {
                 handle(pointer).preset_loaded()
             }
+            /// An audition started, changed or ended: its JSON is the input,
+            /// null for none.
+            #[unsafe(no_mangle)]
+            pub extern "C" fn soundor_web_controller_audition_changed(pointer: *mut Handle) -> i32 {
+                handle(pointer).audition_changed()
+            }
             /// 1 when the plugin has a `migrate` function.
             #[unsafe(no_mangle)]
             pub extern "C" fn soundor_web_migrate_present() -> u32 {

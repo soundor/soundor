@@ -38,7 +38,7 @@ use crate::plugin::{
     self, EventPublishers, NativeMethods, ParameterAccess, ResourcePublishers, ResourceSlots,
     StateAccess,
 };
-use crate::presets::{Preset, PresetOperation, PresetRef, PresetSelection, PresetValue};
+use crate::presets::{Audition, Preset, PresetOperation, PresetRef, PresetSelection, PresetValue};
 use crate::schedule::{ControlItem, ControlQueue, Schedule, ScheduleError};
 
 /// A plugin's controller: the type that implements its generated
@@ -123,6 +123,26 @@ pub trait Controller: 'static {
     /// other, recorded in History after the load. Loading a preset here
     /// calls it again. Does nothing by default.
     fn preset_loaded(_ctx: &mut TaskContext<'_, Self>, _preset: &PresetRef)
+    where
+        Self: Sized,
+    {
+    }
+
+    /// Called when an audition (`presets.audition`) starts, plays something
+    /// else, or ends (`None`), whoever did it and also when it ends by
+    /// itself: a load, an edit of a value it replaces, a restored project,
+    /// its editor closed. The processor has the auditioned parameters and
+    /// state already; [`TaskContext::params`] and [`TaskContext::state`]
+    /// stay the plugin's own. This is for what the processor cannot get from
+    /// them: a file to read, an impulse response, a table to publish, for the
+    /// audition's `value`, and for the plugin's own settings again after it.
+    ///
+    /// A user moving through a list changes it faster than files load: when
+    /// a load finishes, compare what it was for with
+    /// [`PresetsAccess::audition`], and drop it when it is out of date.
+    /// Changes told during one of the controller's own calls run it once,
+    /// with the last. Does nothing by default.
+    fn audition_changed(_ctx: &mut TaskContext<'_, Self>, _audition: Option<&Audition>)
     where
         Self: Sized,
     {
@@ -417,6 +437,42 @@ impl PresetsAccess<'_> {
             &crate::presets::apply_request(value, Some(label)),
         )?;
         Ok(())
+    }
+
+    /// Plays a preset in place of the plugin's settings, which stay as they
+    /// are (`presets.audition.start()`), until
+    /// [`stop_audition`](Self::stop_audition) or until it ends by itself:
+    /// started here, when the last editor closes. An error without an open
+    /// editor, and for an unknown preset.
+    pub fn start_audition(&self, preset: &PresetRef) -> Result<(), Error> {
+        self.host
+            .presets(PresetOperation::AuditionStart, &preset.to_json())?;
+        Ok(())
+    }
+
+    /// Plays a value, as [`start_audition`](Self::start_audition) plays a
+    /// preset, under the name the UI is to show for it, if any.
+    pub fn start_audition_value(
+        &self,
+        value: &PresetValue,
+        name: Option<&str>,
+    ) -> Result<(), Error> {
+        self.host.presets(
+            PresetOperation::AuditionStart,
+            &crate::presets::audition_request(value, name),
+        )?;
+        Ok(())
+    }
+
+    /// Plays the plugin's own settings again, as they are by now.
+    pub fn stop_audition(&self) -> Result<(), Error> {
+        self.host.presets(PresetOperation::AuditionStop, "")?;
+        Ok(())
+    }
+
+    /// What is auditioned, or `None`.
+    pub fn audition(&self) -> Result<Option<Audition>, Error> {
+        crate::presets::parse_audition(&self.host.presets(PresetOperation::Audition, "")?)
     }
 
     /// The selected preset, its name and whether it was modified or is
@@ -801,6 +857,7 @@ pub(crate) enum Ran {
 #[derive(Debug)]
 pub(crate) enum Event {
     PresetLoaded(PresetRef),
+    AuditionChanged(Option<Audition>),
     EditorOpened(u64, EditorState),
     EditorChanged(u64, EditorState),
     EditorClosed(u64),
@@ -996,6 +1053,9 @@ impl<C: NativeMethods> Instance<C> {
                 {
                     *known = *state;
                 }
+                (Some(Event::AuditionChanged(last)), Event::AuditionChanged(audition)) => {
+                    last.clone_from(audition);
+                }
                 _ => events.push_back(event),
             }
         }
@@ -1026,6 +1086,9 @@ impl<C: NativeMethods> Instance<C> {
         };
         match event {
             Event::PresetLoaded(preset) => self.with_context(|ctx| C::preset_loaded(ctx, &preset)),
+            Event::AuditionChanged(audition) => {
+                self.with_context(|ctx| C::audition_changed(ctx, audition.as_ref()))
+            }
             Event::EditorOpened(id, state) => {
                 let editor = self.editors.insert(id, state).ok_or_else(|| {
                     CallError::Failed(format!("the runtime opened editor {id} twice"))

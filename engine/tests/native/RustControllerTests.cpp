@@ -356,10 +356,16 @@ namespace
         return SOUNDOR_CONTROLLER_OK;
     }
 
+    std::int32_t fakeAuditionChanged(void* handle, const std::uint8_t* audition, std::size_t length, SoundorWriter)
+    {
+        fake(handle).hooks.push_back("audition " + std::string(reinterpret_cast<const char*>(audition), length));
+        return SOUNDOR_CONTROLLER_OK;
+    }
+
     processor::RustControllerFunctions functions()
     {
-        return { fakeInfo, fakeCreate,   fakeDestroy, fakeCall,        fakeStart,  fakeCancel,
-                 fakeRun,  fakeRestored, nullptr,     fakeInitialized, fakeEditor, fakePresetLoaded };
+        return { fakeInfo,     fakeCreate, fakeDestroy,     fakeCall,   fakeStart,        fakeCancel,         fakeRun,
+                 fakeRestored, nullptr,    fakeInitialized, fakeEditor, fakePresetLoaded, fakeAuditionChanged };
     }
 
     struct Services final : processor::ControllerServices
@@ -585,6 +591,7 @@ TEST_SUITE("Rust controller")
         controller.editorClosed(second);
         const auto fourth = controller.editorOpened(small, request);
         controller.presetLoaded(R"({"source":"user","id":"a"})");
+        controller.auditionChanged("null");
         CHECK(first == 1);
         CHECK(second == 2);
         CHECK(third == 3);
@@ -593,7 +600,7 @@ TEST_SUITE("Rust controller")
         CHECK(last->hooks
               == std::vector<std::string> { "initialized", "opened 1 300", "opened 2 300", "opened 3 300",
                                             "changed 1 640", "closed 1", "closed 2", "opened 4 300",
-                                            R"(preset {"source":"user","id":"a"})" });
+                                            R"(preset {"source":"user","id":"a"})", "audition null" });
         CHECK(last->requested
               == std::vector<std::int32_t> { SOUNDOR_EDITOR_REQUEST_OK, SOUNDOR_EDITOR_REQUEST_NOT_RESIZABLE,
                                              SOUNDOR_EDITOR_REQUEST_UNSUPPORTED, SOUNDOR_EDITOR_REQUEST_CLOSED,
@@ -609,6 +616,7 @@ TEST_SUITE("Rust controller")
         controller.editorClosed(controller.editorOpened(small, request));
         controller.initialized();
         controller.presetLoaded("{}");
+        controller.auditionChanged("null");
         CHECK(services.failures.size() == 1);
     }
 

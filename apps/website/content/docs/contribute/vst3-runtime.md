@@ -120,6 +120,16 @@ build's UI directory and log file.
   but reaches the component by the same message, for the processor; a restore ends with
   `restartComponent(kParamValuesChanged)`; a factory preset load tells the
   host the parameters it changed, as any edit does. There is no program list.
+- **An audition** (`Presets.cpp`) is the controller's alone, never saved. Each
+  change goes to the component as one `soundor.audition` message: the
+  parameters and the state it replaces, or `null`. The processor reads it like
+  its state, as a snapshot through `AudioState`, so a block never mixes two
+  presets, and ignores it in offline processing. When a commit ends the
+  audition, the message is _settling_: it has the parameters the commit
+  changed, which play until the host has brought them, or for half a second of
+  audio, so the old settings are not heard in between. An audition belongs to
+  the editor's `PresetsBinding` that started it and ends with it; the Rust
+  controller's ends with the last editor.
 - **`preset` state** (`PresetValue.cpp`) is a preset document inside the state,
   checked strictly when set and repaired when restored, by the rules of
   `presetValue()` and `restorePresetValue()` in `@soundor/core`: both read
@@ -275,7 +285,8 @@ treat warnings as errors; Soundor's own (`build:native`, CI) do.
   preset the UI loaded reaching the host (with a display), independent instances, the three exported symbols (Linux, macOS), the editor
   (open, resize within limits, close, twice; on Linux it needs a display),
   and on Linux `Instances.cpp`: four instances of two builds of the plugin in
-  one process.
+  one process, and an audition with a host that brings the parameters late,
+  never, or renders offline.
 - CI (`.github/workflows/vst3.yml`) builds both adapters against the engine
   Verify selected, on Linux, macOS and Windows (`Build (<target>)`), runs the
   native tests and the plugin tests (on Linux under Xvfb), builds the

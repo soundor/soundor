@@ -2,7 +2,11 @@ import type {
   ProcessorNode,
   ProcessorNodeOptions,
 } from '@soundor/engine/web/processor';
-import { describeState, StateStore } from '@soundor/runtime-sdk/client';
+import {
+  describeState,
+  Presets,
+  StateStore,
+} from '@soundor/runtime-sdk/client';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -126,7 +130,7 @@ function fakeProcessor(ready: Promise<void> = Promise.resolve()) {
     ready,
     sendMidi: vi.fn<ProcessorNode['sendMidi']>(() => 'sent'),
     observeMidi: vi.fn<ProcessorNode['observeMidi']>(),
-    setParameters: vi.fn<(values: readonly number[]) => void>(),
+    setParameters: vi.fn<ProcessorNode['setParameters']>(),
     setTransport: vi.fn<(values: readonly number[]) => void>(),
     publishResource: vi.fn<(index: number, bytes: Uint8Array) => void>(),
     setState: vi.fn<(snapshot: Uint8Array) => void>(),
@@ -436,6 +440,80 @@ describe('WebAudioHost', () => {
     store.fields['mode']!.set(1);
     await settled();
     expect(sent()).toHaveLength(count);
+  });
+
+  it('plays an audition whole: its parameters and state in one message', async () => {
+    const { storeOf } = await import('./testing/store');
+    const number = { type: 'float32', min: 0, max: 1 };
+    const parameters = storeOf({
+      gain: { ...number, label: 'Gain', default: 0.5 },
+      output: { ...number, label: 'Output', default: 1, preset: false },
+    });
+    const store = new StateStore(
+      describeState({
+        mode: { type: 'int32', default: 2, audio: true, preset: true },
+      }),
+      parameters.history,
+    );
+    const presets = new Presets(
+      [
+        {
+          id: 'loud',
+          name: 'Loud',
+          parameters: { gain: 1 },
+          state: { mode: 7 },
+        },
+      ],
+      parameters.list,
+      store,
+      { presetParameters: ['gain'], restorable: parameters.restorable },
+    );
+    const fake = fakeProcessor();
+    const { audio } = setup(
+      async () => ({
+        wasm: new Uint8Array(),
+        parameters: parameters.list,
+        streams: [],
+        publishStream: () => {},
+        state: processorState(store, presets),
+        presets,
+      }),
+      { createProcessorNode: fake.create },
+    );
+    await audio.start();
+    const settled = () => new Promise<void>((done) => setTimeout(done));
+    const last = (at = -1) => {
+      const [values, state] = fake.processor.setParameters.mock.calls.at(at)!;
+      return [
+        ...values,
+        state && new DataView(state.buffer, state.byteOffset).getInt32(0, true),
+      ];
+    };
+    store.beginEditorSession();
+    const loud = { source: 'factory', id: 'loud' } as const;
+    presets.audition.start(loud);
+    expect(last()).toEqual([1, 1, 7]);
+    // What it does not replace is live; the plugin's own values stay.
+    parameters.list[1]!.set(0.25 as never);
+    await settled();
+    expect(last().slice(0, 2)).toEqual([1, 0.25]);
+    expect(parameters.list[0]!.get()).toBe(0.5);
+    presets.audition.stop();
+    expect(last()).toEqual([0.5, 0.25, 2]);
+    // A load ends it with the loaded values, never the ones before.
+    presets.audition.start(loud);
+    fake.processor.setParameters.mockClear();
+    fake.processor.setState.mockClear();
+    presets.load(loud, { history: true });
+    await settled();
+    expect(presets.audition.get()).toBeNull();
+    for (const [values] of fake.processor.setParameters.mock.calls)
+      expect(values).toEqual([1, 0.25]);
+    expect(last(0)).toEqual([1, 0.25, 7]);
+    const sent = fake.processor.setParameters.mock.calls.length;
+    audio.dispose();
+    presets.audition.start(presets.capture(), { name: 'B' });
+    expect(fake.processor.setParameters).toHaveBeenCalledTimes(sent);
   });
 
   it('passes the input through when the processor cannot start', async () => {

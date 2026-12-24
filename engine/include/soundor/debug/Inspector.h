@@ -2,6 +2,7 @@
 
 #include <soundor/Abi.h>
 #include <soundor/Config.h>
+#include <soundor/debug/Audition.h>
 
 #if SOUNDOR_DEVTOOLS
     #include <soundor/runtime/RuntimeHost.h>
@@ -99,6 +100,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::debug
         // Lets this instance answer Capture.screenshot; without it captures
         // are unavailable.
         void attachments(Attach output) { attach = std::move(output); }
+        // Lets this instance answer Plugin.getAudition and tell of changes.
+        void auditions(AuditionSource source) { audition = std::move(source); }
         void tick(RuntimeHost& host, unsigned generation);
         void execute(RuntimeHost& host, const Command& command);
         void reset(ui::Surface& surface);
@@ -165,6 +168,11 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::debug
         // Ends the pickers of every client (for Escape, a reload).
         void stopPicking(ui::Surface& surface);
         void profileTick(RuntimeHost& host);
+        // {"ref","name"}, or null.
+        [[nodiscard]] Value auditionValue() const;
+        void auditionTick();
+        AuditionSource audition;
+        std::optional<Audition> lastAudition;
         Send send;
         Clock clock;
         unsigned currentGeneration = 1;

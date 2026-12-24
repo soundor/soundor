@@ -491,6 +491,25 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::debug
         if (hadRecording)
             event("Diagnostics.metrics", metrics(false));
     }
+    Value Inspector::auditionValue() const
+    {
+        const auto now = audition ? audition() : std::nullopt;
+        if (! now)
+            return nullptr;
+        return Object { { "ref", now->ref ? Value(Object { { "source", now->ref->source }, { "id", now->ref->id } })
+                                          : Value(nullptr) },
+                        { "name", now->name ? Value(*now->name) : Value(nullptr) } };
+    }
+    void Inspector::auditionTick()
+    {
+        if (! audition || ! subscribed.contains("Plugin.auditionChanged"))
+            return;
+        auto now = audition();
+        if (now == lastAudition)
+            return;
+        lastAudition = std::move(now);
+        event("Plugin.auditionChanged", Object { { "audition", auditionValue() } });
+    }
     void Inspector::tick(RuntimeHost& host, unsigned generation)
     {
         auto& surface = host.surface();
@@ -503,6 +522,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::debug
             surface.debugMetadataSubscription(subscribed.contains("UI.treeChanged"));
             currentGeneration = generation;
             event("Runtime.generationChanged", Object { { "generation", generation } }, true);
+            // The dashboard starts over: told again when something plays.
+            lastAudition.reset();
             revision = 0;
             structureRevision = 0;
         }
@@ -529,6 +550,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::debug
             nextAnimationNotification = now + std::chrono::milliseconds(100);
         }
         profileTick(host);
+        auditionTick();
         if (subscribed.contains("UI.treeChanged") && now >= nextNotification
             && (revision != surface.revision() || lastFocus != surface.focused()))
         {
@@ -615,6 +637,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::debug
                 response["result"] = input(host, command);
             else if (command.method == "Animation.getActive")
                 response["result"] = animations(host, command.node);
+            else if (command.method == "Plugin.getAudition")
+                response["result"] = auditionValue();
             else if (command.method == "Diagnostics.getMetrics")
                 response["result"] = metrics();
             else if (command.method == "Diagnostics.setRecording")

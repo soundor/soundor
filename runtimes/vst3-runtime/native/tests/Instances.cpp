@@ -4,7 +4,9 @@
 // tell), makes two instances of each, connects each component to its
 // controller as a host does, then processes them all with different gains
 // and checks each heard only its own, and tears them down in another order
-// than they were made.
+// than they were made. In between, it hands a component the messages a
+// controller sends of an audition, and the values an edit or a load that ends
+// one sets as late as a host may.
 //
 // `soundor_vst3_instances --editor <bundle>` opens the plugin's editor in an
 // X11 window instead, runs it until the UI's async native method started the
@@ -37,6 +39,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -164,7 +167,8 @@ namespace
         return out;
     }
 
-    float process(Instance& instance, double normalizedGain)
+    // `normalizedGain`: the host's change in this block, if any.
+    float process(Instance& instance, std::optional<double> normalizedGain, int32 mode = Vst::kRealtime)
     {
         std::vector<float> left(frames, 0.5f), right(frames, 0.5f), outLeft(frames), outRight(frames);
         float* inputs[] = { left.data(), right.data() };
@@ -177,10 +181,11 @@ namespace
         out.channelBuffers32 = outputs;
         Vst::ParameterChanges changes;
         int32 index = 0;
-        if (auto* queue = changes.addParameterData(gain, index))
-            queue->addPoint(0, normalizedGain, index);
+        if (normalizedGain)
+            if (auto* queue = changes.addParameterData(gain, index))
+                queue->addPoint(0, *normalizedGain, index);
         Vst::ProcessData data {};
-        data.processMode = Vst::kRealtime;
+        data.processMode = mode;
         data.symbolicSampleSize = Vst::kSample32;
         data.numSamples = frames;
         data.numInputs = 1;
@@ -190,6 +195,67 @@ namespace
         data.inputParameterChanges = &changes;
         check(instance.processor->process(data) == kResultOk, instance.name + ": process");
         return outRight[frames - 1];
+    }
+
+    // What the controller tells the component of an audition (Presets.h's
+    // auditionMessage()); the gain is parameter 0, its range 0 to 2.
+    void tellAudition(Instance& instance, const std::string& audition)
+    {
+        const auto message = owned(new Vst::HostMessage());
+        message->setMessageID("soundor.audition");
+        message->getAttributes()->setBinary("audition", audition.data(), static_cast<uint32>(audition.size()));
+        check(instance.componentPoint->notify(message) == kResultOk, instance.name + ": takes " + audition);
+    }
+
+    void checkAudition(Instance& instance)
+    {
+        // The input is 0.5: the output is the normalized gain.
+        const auto expect = [&](float heard, double normalized, const std::string& what)
+        {
+            check(std::fabs(heard - static_cast<float>(normalized)) < 1e-4f,
+                  instance.name + ": " + what + " (" + std::to_string(heard) + ")");
+        };
+        const auto playing = [](double normalized, bool settling)
+        {
+            return R"({"parameters":[[0,)" + std::to_string(2 * normalized) + R"(]],"state":{},"settling":)"
+                   + (settling ? "true}" : "false}");
+        };
+        process(instance, 0.25);
+        tellAudition(instance, playing(0.5, false));
+        expect(process(instance, {}), 0.5, "plays the audition");
+        expect(process(instance, 0.125), 0.5, "automation goes on underneath");
+        expect(process(instance, {}, Vst::kOffline), 0.125, "an offline render has its own");
+        expect(process(instance, {}), 0.5, "plays the audition again");
+        tellAudition(instance, "null");
+        expect(process(instance, {}), 0.125, "stopped, where the automation is");
+
+        // A load: its value is with the host, which is late to bring it.
+        tellAudition(instance, playing(0.5, false));
+        process(instance, {});
+        tellAudition(instance, playing(0.75, true));
+        for (int block = 0; block < 5; ++block)
+            expect(process(instance, {}), 0.75, "the loaded value before the host has it");
+        expect(process(instance, 0.75), 0.75, "the loaded value from the host");
+        expect(process(instance, 0.25), 0.25, "the host's next one");
+        // Another value first, a newer one: a slider goes on.
+        tellAudition(instance, playing(0.5, true));
+        expect(process(instance, 0.625), 0.625, "a newer value than the one waited for");
+        expect(process(instance, 0.25), 0.25, "and the next");
+        // Never: the host's stands after half a second.
+        tellAudition(instance, playing(0.5, true));
+        expect(process(instance, {}), 0.5, "waits for the value");
+        for (int block = 0; block < 48000 / 2 / frames + 1; ++block)
+            process(instance, {});
+        expect(process(instance, {}), 0.25, "gives up waiting");
+
+        // A restore ends one.
+        MemoryStream state;
+        check(instance.component->getState(&state) == kResultOk, instance.name + ": its state");
+        tellAudition(instance, playing(0.5, false));
+        expect(process(instance, {}), 0.5, "plays before a restore");
+        state.seek(0, IBStream::kIBSeekSet, nullptr);
+        check(instance.component->setState(&state) == kResultOk, instance.name + ": restores it");
+        expect(process(instance, {}), 0.25, "its own after a restore");
     }
 
     void destroy(Instance& instance)
@@ -398,6 +464,8 @@ int main(int argc, char** argv)
             check(std::fabs(heard - static_cast<float>(0.5 * 2 * normalized)) < 1e-4f,
                   instances[i].name + ": its own gain (" + std::to_string(heard) + ")");
         }
+    if (! instances.empty() && instances.front().componentPoint)
+        checkAudition(instances.front());
     // Torn down out of order: every other one first.
     for (std::size_t i = 0; i < instances.size(); i += 2)
         destroy(instances[i]);

@@ -40,6 +40,7 @@ interface Exports {
     editor: number,
   ): number;
   soundor_web_controller_preset_loaded(handle: number): number;
+  soundor_web_controller_audition_changed(handle: number): number;
   soundor_web_controller_midi_enabled(): number;
   soundor_web_controller_midi_active(handle: number, active: number): void;
   soundor_web_controller_midi_take(handle: number): void;
@@ -173,6 +174,7 @@ export class WasmController {
         'initialized',
         'editor',
         'preset_loaded',
+        'audition_changed',
       ];
       const missing = required.filter(
         (name) =>
@@ -250,6 +252,15 @@ export class WasmController {
             () => this.#wasm.soundor_web_controller_preset_loaded(this.#handle),
             new TextEncoder().encode(
               JSON.stringify({ source: ref.source, id: ref.id }),
+            ),
+          ),
+        ),
+        context.state.presets.audition.subscribe(() =>
+          this.#tell(
+            () =>
+              this.#wasm.soundor_web_controller_audition_changed(this.#handle),
+            new TextEncoder().encode(
+              stateJson(context.state.presets.audition.get()),
             ),
           ),
         ),
@@ -681,12 +692,14 @@ export class WasmController {
       if (op === 1) {
         const p = parameters.list[index]!;
         const value = new DataView(memory).getFloat64(ptr, true);
-        p.set(
-          p.info.type === 'boolean'
-            ? value >= 0.5
-            : p.info.type === 'choice'
-              ? p.info.options[Math.round(value)]!.value
-              : value,
+        state.presets.controllerWrites(() =>
+          p.set(
+            p.info.type === 'boolean'
+              ? value >= 0.5
+              : p.info.type === 'choice'
+                ? p.info.options[Math.round(value)]!.value
+                : value,
+          ),
         );
         return 0;
       }
@@ -708,15 +721,14 @@ export class WasmController {
             stateJson(field.get()),
           );
         else {
-          field.set(
-            stateFieldValue(
-              state.store.schema,
-              state.store.schema.fields[index]!,
-              JSON.parse(text()),
-              `state.${name}`,
-              true,
-            ),
+          const value = stateFieldValue(
+            state.store.schema,
+            state.store.schema.fields[index]!,
+            JSON.parse(text()),
+            `state.${name}`,
+            true,
           );
+          state.presets.controllerWrites(() => field.set(value));
           this.#serviceResult = new Uint8Array();
         }
       } else if (op === 5) {

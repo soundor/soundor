@@ -15,6 +15,12 @@
 // readPresetDocument() (migrated, and as far as they fit) and kept in
 // memory, so that loading one is synchronous like loading a factory preset.
 // Saving, renaming and deleting one writes the folder at once.
+//
+// An audition plays a preset, or a `preset` value, in place of the plugin's
+// settings, which stay as they are: only the processor is told what replaces
+// them (auditionMessage(), Processor.h). It ends by itself with a load, an
+// edit of a value it replaces (History's commits: never the host's
+// automation), a restore, its preset deleted, and its editor closed.
 
 #include "Descriptor.h"
 #include "ParameterHost.h"
@@ -28,6 +34,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -61,6 +68,31 @@ namespace soundor::vst3
             bool modified = false;
             bool missing = false;
             bool operator==(const Selection&) const = default;
+        };
+
+        // What plays in place of the plugin's settings.
+        struct Audition
+        {
+            // The preset, or none for a plain value.
+            std::optional<PresetRef> ref;
+            // Its name, or the one the value was started with.
+            std::optional<std::string> name;
+            // Its values, as a `preset` value.
+            json::Value value;
+        };
+        // A write of the Rust controller's, while it lives: it ends no audition.
+        class ControllerWrite
+        {
+        public:
+            explicit ControllerWrite(Presets& presets) noexcept : owner(presets) { ++owner.controllerWrites; }
+            ~ControllerWrite() { --owner.controllerWrites; }
+            ControllerWrite(const ControllerWrite&) = delete;
+            ControllerWrite& operator=(const ControllerWrite&) = delete;
+            ControllerWrite(ControllerWrite&&) = delete;
+            ControllerWrite& operator=(ControllerWrite&&) = delete;
+
+        private:
+            Presets& owner;
         };
 
         Presets(const Plugin& plugin, std::span<const std::unique_ptr<ParameterEditor>> editors, StateStore& store,
@@ -100,6 +132,30 @@ namespace soundor::vst3
         // transaction, when that commits, with the last preset it loaded.
         // Never for a restore, an undo or a save.
         void onLoaded(std::function<void(const PresetRef&)> callback) { presetLoaded = std::move(callback); }
+
+        // Plays a preset, or a `preset` value, from now on, instead of what
+        // played. `owner` is what started it (an editor's JavaScript context;
+        // null for the Rust controller), whose end is the audition's
+        // (endAuditionOf()). Throws std::invalid_argument for a preset not in
+        // the list, what is no value, and without an open editor.
+        void startAudition(const PresetRef& preset, const void* owner);
+        void startAudition(const json::Value& value, std::optional<std::string> name, const void* owner);
+        void endAudition();
+        void endAuditionOf(const void* owner);
+        [[nodiscard]] const std::optional<Audition>& audition() const noexcept { return playing; }
+        // {"ref","name","value"} as JSON, or "null".
+        [[nodiscard]] std::string auditionJson() const;
+        // Changes whenever the audition does.
+        [[nodiscard]] std::uint64_t auditionRevision() const noexcept { return auditions; }
+        // What the processor plays, as JSON: null for the plugin's own
+        // settings, or {"parameters":[[index, plain]...],"state":{...},
+        // "settling"}. Settling: the audition is over, and `parameters` are
+        // the plugin's own new values, on their way to the processor through
+        // the host, which play until they arrive.
+        [[nodiscard]] std::string auditionMessage() const;
+        // Called when the audition starts, becomes another or ends.
+        void onAuditionChanged(std::function<void()> callback) { auditionChanged = std::move(callback); }
+
         // The user's preset files, read now; without them (never called, or a
         // null folder), there are no user presets.
         void useFolder(std::unique_ptr<PresetFolder> folder, const StateSchema& schema, Migrate migrate = {});
@@ -142,6 +198,12 @@ namespace soundor::vst3
 
     private:
         struct SelectionField;
+        // The settings a preset or a value has, checked.
+        struct Settings
+        {
+            std::vector<std::pair<std::size_t, double>> parameters;
+            std::map<std::string, std::string> state;
+        };
         struct UserPreset
         {
             Preset preset;
@@ -163,6 +225,21 @@ namespace soundor::vst3
         [[nodiscard]] std::vector<std::pair<std::size_t, double>> currentParameters() const;
         [[nodiscard]] std::map<std::string, std::string> currentState() const;
         void selectPreset(const PresetRef& preset, const std::string& name);
+        // What `value`, a checked `preset` value, sets.
+        [[nodiscard]] Settings settings(const json::Value& value) const;
+        // Plays `next` with `replaced` in place of the plugin's settings, and
+        // what a load resets at its default.
+        void play(Audition next, Settings replaced);
+        // Ends the audition; `arriving` are the plugin's own new values.
+        void stopPlaying(std::vector<std::pair<std::size_t, double>> arriving);
+        // A commit of History changed these fields.
+        void committed(const std::set<std::string>& ids, bool replayed);
+        // The user presets changed: what plays goes on with its new values,
+        // name and ref (`renamed`, when it was `previous`), or ends when it
+        // is gone.
+        void followAudition(const std::optional<PresetRef>& previous = {},
+                            const std::optional<PresetRef>& renamed = {});
+        void tellAudition();
         void sortUser();
         [[nodiscard]] bool matches(const Preset& preset) const;
 
@@ -176,6 +253,14 @@ namespace soundor::vst3
         // The last preset loaded, until its transaction commits.
         std::optional<PresetRef> loaded;
         std::uint64_t revision = 0;
+        std::optional<Audition> playing;
+        const void* auditionOwner = nullptr;
+        // What the processor plays instead of the plugin's own settings: the
+        // audition's, or, once it ended, the values arriving.
+        Settings playedSettings;
+        std::uint64_t auditions = 0;
+        std::size_t controllerWrites = 0;
+        std::function<void()> auditionChanged;
         std::unique_ptr<PresetFolder> files;
         const StateSchema* schema = nullptr;
         Migrate migrateDocument;

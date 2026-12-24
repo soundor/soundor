@@ -364,6 +364,17 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::history
             };
         }
 
+        // Called on every commit that changed something, with the ids of the
+        // changed fields, once their values are in place and their own
+        // listeners were told, and with whether undo or redo made it. What the
+        // host automates or restores never commits here.
+        using CommitListener = std::function<void(const std::set<std::string>& ids, bool replayed)>;
+        void onCommit(CommitListener callback)
+        {
+            const std::lock_guard lock(controlMutex);
+            commitListener = std::move(callback);
+        }
+
     private:
         // The transaction, and what afterCommit() left to call after it.
         template <class Callback>
@@ -485,7 +496,23 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::history
                 redoStack.swap(*replayRedo);
             for (const auto& p : prepared)
                 p->notify();
+            tellCommitted(changes, replayUndo != nullptr);
             changed(next.has_value() || clearRedo || replayUndo != nullptr);
+        }
+        void tellCommitted(const std::vector<Change>& changes, bool replayed) noexcept
+        {
+            if (! commitListener || changes.empty())
+                return;
+            try
+            {
+                std::set<std::string> ids;
+                for (const auto& change : changes)
+                    ids.insert(change.id);
+                commitListener(ids, replayed);
+            }
+            catch (...) // NOLINT(bugprone-empty-catch): the commit is done, whatever its listener does.
+            {
+            }
         }
         void replay(bool redo)
         {
@@ -567,5 +594,6 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::history
         std::size_t version = 0;
         std::size_t nextListener = 0;
         std::map<std::size_t, Listener> listeners;
+        CommitListener commitListener;
     };
 } // namespace soundor::inline SOUNDOR_ABI_NAMESPACE::history

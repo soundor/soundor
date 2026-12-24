@@ -265,6 +265,13 @@ impl<C: NativeMethods> Handle<C> {
             .and_then(|preset| self.instance.notify(Event::PresetLoaded(preset)));
         self.told(outcome)
     }
+    /// An audition started, changed or ended: its JSON is the input, null for none.
+    pub fn audition_changed(&mut self) -> i32 {
+        let outcome = crate::presets::parse_audition(&String::from_utf8_lossy(&self.input))
+            .map_err(|error| CallError::Failed(error.message().to_owned()))
+            .and_then(|audition| self.instance.notify(Event::AuditionChanged(audition)));
+        self.told(outcome)
+    }
     /// A saved document was restored: its report's JSON is the input.
     pub fn restored(&mut self) -> i32 {
         match self.instance.restored(&self.input) {

@@ -550,18 +550,41 @@ namespace soundor::vst3::modules
         struct PresetsBinding
         {
             PresetsBinding(Presets& value, const StateSchema& stateSchema)
-                : service(value), schema(stateSchema), delivered(value.snapshot()), deliveredList(value.listRevision())
+                : service(value),
+                  schema(stateSchema),
+                  delivered(value.snapshot()),
+                  deliveredList(value.listRevision()),
+                  deliveredAudition(value.auditionRevision())
             {
             }
+            // The editor closed, or reloaded its UI: what it started ends.
+            ~PresetsBinding()
+            {
+                try
+                {
+                    service.endAuditionOf(this);
+                }
+                catch (...) // NOLINT(bugprone-empty-catch): nobody is left to tell.
+                {
+                }
+            }
+            PresetsBinding(const PresetsBinding&) = delete;
+            PresetsBinding& operator=(const PresetsBinding&) = delete;
+            PresetsBinding(PresetsBinding&&) = delete;
+            PresetsBinding& operator=(PresetsBinding&&) = delete;
             Presets& service;
             const StateSchema& schema;
             Presets::Selection delivered;
             std::uint64_t deliveredList;
             std::optional<Presets::Selection> cached;
             std::uint64_t cachedList = 0;
+            std::uint64_t deliveredAudition;
+            std::uint64_t cachedAudition = 0;
             std::list<PresetListener> listeners;
+            std::list<PresetListener> auditionListeners;
             char snapshotKey = 0;
             char listKey = 0;
+            char auditionKey = 0;
         };
 
         PresetsBinding& presetsBinding(ContextState& ctx)
@@ -698,6 +721,149 @@ namespace soundor::vst3::modules
             if ((ref.source != "factory" && ref.source != "user") || ref.id.empty())
                 fail();
             return ref;
+        }
+
+        jsi::Value presetAudition(ContextState& ctx)
+        {
+            auto& view = presetsBinding(ctx);
+            const auto& audition = view.service.audition();
+            if (! audition)
+                return jsi::Value::null();
+            const auto revision = view.service.auditionRevision();
+            if (bind::retainedValue(ctx, &view.auditionKey) == nullptr || revision != view.cachedAudition)
+            {
+                bind::ObjectBuilder object(ctx);
+                object.set("ref", audition->ref ? refValue(ctx, *audition->ref) : jsi::Value::null());
+                object.set("name", audition->name ? bind::write(ctx, *audition->name) : jsi::Value::null());
+                object.set("value", freeze(ctx, presetFromJson(ctx, view.schema, audition->value)));
+                bind::retainValue(ctx, &view.auditionKey, freeze(ctx, object.release()));
+                view.cachedAudition = revision;
+            }
+            return { ctx.rt, *bind::retainedValue(ctx, &view.auditionKey) };
+        }
+
+        // audition.start()'s options: { name? }.
+        std::optional<std::string> auditionName(ContextState& ctx, const jsi::Value* args, std::size_t count)
+        {
+            if (count < 2 || args[1].isUndefined())
+                return std::nullopt;
+            const auto fail = [&] { bind::throwTypeError(ctx, "expected audition options: { name?: string }"); };
+            if (! args[1].isObject())
+                fail();
+            const auto options = args[1].getObject(ctx.rt);
+            const auto names = options.getPropertyNames(ctx.rt);
+            for (std::size_t i = 0; i < names.size(ctx.rt); ++i)
+                if (names.getValueAtIndex(ctx.rt, i).getString(ctx.rt).utf8(ctx.rt) != "name")
+                    fail();
+            const auto name = options.getProperty(ctx.rt, "name");
+            if (name.isUndefined())
+                return std::nullopt;
+            if (! name.isString())
+                fail();
+            return name.getString(ctx.rt).utf8(ctx.rt);
+        }
+
+        void startAudition(ContextState& ctx, const jsi::Value* args, std::size_t count)
+        {
+            if (count < 1 || count > 2)
+                bind::throwTypeError(ctx, "start expects a preset ref, or a preset value and optional { name }");
+            auto& view = presetsBinding(ctx);
+            const bool isRef = args[0].isObject() && args[0].getObject(ctx.rt).hasProperty(ctx.rt, "source");
+            if (isRef && count > 1 && ! args[1].isUndefined())
+                bind::throwTypeError(ctx, "A preset is auditioned under its own name");
+            try
+            {
+                if (isRef)
+                {
+                    view.service.startAudition(presetRefArgument(ctx, args[0]), &view);
+                    return;
+                }
+                auto name = auditionName(ctx, args, count);
+                std::size_t budget = 100000;
+                validateInput(ctx, args[0], 0, budget);
+                const auto value = presetToJson(ctx, view.schema, args[0], bind::Path { "preset" });
+                view.service.startAudition(value, std::move(name), &view);
+            }
+            catch (const std::invalid_argument& error)
+            {
+                bind::throwTypeError(ctx, error.what());
+            }
+        }
+
+        // subscribe() of `listeners`: a function that unsubscribes.
+        jsi::Value subscribePresets(ContextState& ctx, std::list<PresetListener>& listeners, const jsi::Value* args,
+                                    std::size_t count)
+        {
+            if (count != 1 || ! bind::isFunction(ctx, args[0]))
+                bind::throwTypeError(ctx, "subscribe expects a function");
+            auto& listener = listeners.emplace_back();
+            bind::retainValue(ctx, &listener, jsi::Value(ctx.rt, args[0]));
+            return bind::closure(
+                ctx, "unsubscribe", 0,
+                [entry = &listener](ContextState& view, const jsi::Value&, const jsi::Value*, std::size_t)
+                {
+                    entry->active = false;
+                    bind::retainValue(view, entry, jsi::Value::undefined());
+                    return jsi::Value::undefined();
+                });
+        }
+
+        void tellPresetListeners(ContextState& ctx, const std::list<PresetListener>& all, const char* failure)
+        {
+            std::vector<const PresetListener*> listeners;
+            for (const auto& listener : all)
+                if (listener.active)
+                    listeners.push_back(&listener);
+            for (const auto* listener : listeners)
+            {
+                const auto* value = bind::retainedValue(ctx, listener);
+                if (listener->active && value != nullptr && bind::isFunction(ctx, *value))
+                {
+                    auto callback = value->getObject(ctx.rt).getFunction(ctx.rt);
+                    bind::call(ctx, callback, jsi::Value::undefined(), {}, failure);
+                }
+            }
+        }
+
+        // `presets.audition`.
+        jsi::Value auditionObject(ContextState& ctx)
+        {
+            bind::ObjectBuilder api(ctx);
+            api.set("start",
+                    bind::closure(ctx, "start", 1,
+                                  [](ContextState& c, const jsi::Value&, const jsi::Value* args, std::size_t count)
+                                  {
+                                      return bind::invoke(c, "presets.audition.start",
+                                                          [&]() -> jsi::Value
+                                                          {
+                                                              startAudition(c, args, count);
+                                                              return jsi::Value::undefined();
+                                                          });
+                                  }));
+            api.set("stop", bind::closure(ctx, "stop", 0,
+                                          [](ContextState& c, const jsi::Value&, const jsi::Value*, std::size_t)
+                                          {
+                                              return bind::invoke(c, "presets.audition.stop",
+                                                                  [&]() -> jsi::Value
+                                                                  {
+                                                                      presetsBinding(c).service.endAudition();
+                                                                      return jsi::Value::undefined();
+                                                                  });
+                                          }));
+            api.set("get", bind::closure(
+                               ctx, "get", 0, [](ContextState& c, const jsi::Value&, const jsi::Value*, std::size_t)
+                               { return bind::invoke(c, "presets.audition.get", [&] { return presetAudition(c); }); }));
+            api.set("subscribe",
+                    bind::closure(ctx, "subscribe", 1,
+                                  [](ContextState& c, const jsi::Value&, const jsi::Value* args, std::size_t count)
+                                  {
+                                      return bind::invoke(c, "presets.audition.subscribe",
+                                                          [&] {
+                                                              return subscribePresets(
+                                                                  c, presetsBinding(c).auditionListeners, args, count);
+                                                          });
+                                  }));
+            return freeze(ctx, api.release());
         }
 
         // ── soundor:native ───────────────────────────────────────────────────
@@ -1022,24 +1188,10 @@ namespace soundor::vst3::modules
                                     [](ContextState& c, const jsi::Value&, const jsi::Value* args, std::size_t count)
                                     {
                                         return bind::invoke(
-                                            c, "presets.subscribe",
-                                            [&]() -> jsi::Value
-                                            {
-                                                if (count != 1 || ! bind::isFunction(c, args[0]))
-                                                    bind::throwTypeError(c, "subscribe expects a function");
-                                                auto& listener = presetsBinding(c).listeners.emplace_back();
-                                                bind::retainValue(c, &listener, jsi::Value(c.rt, args[0]));
-                                                return bind::closure(
-                                                    c, "unsubscribe", 0,
-                                                    [entry = &listener](ContextState& view, const jsi::Value&,
-                                                                        const jsi::Value*, std::size_t)
-                                                    {
-                                                        entry->active = false;
-                                                        bind::retainValue(view, entry, jsi::Value::undefined());
-                                                        return jsi::Value::undefined();
-                                                    });
-                                            });
+                                            c, "presets.subscribe", [&]
+                                            { return subscribePresets(c, presetsBinding(c).listeners, args, count); });
                                     }));
+                  api.set("audition", auditionObject(ctx));
                   bind::setProperty(ctx, exports, "presets", freeze(ctx, api.release()));
               },
               {},
@@ -1054,6 +1206,9 @@ namespace soundor::vst3::modules
             return;
         // What another instance saved, renamed or deleted.
         view->service.refreshIfDue();
+        const auto audition = view->service.auditionRevision();
+        if (std::exchange(view->deliveredAudition, audition) != audition)
+            tellPresetListeners(ctx, view->auditionListeners, "audition subscriber failed");
         if (std::none_of(view->listeners.begin(), view->listeners.end(),
                          [](const PresetListener& listener) { return listener.active; }))
             return;
@@ -1063,19 +1218,7 @@ namespace soundor::vst3::modules
             return;
         view->delivered = std::move(next);
         view->deliveredList = list;
-        std::vector<const PresetListener*> listeners;
-        for (const auto& listener : view->listeners)
-            if (listener.active)
-                listeners.push_back(&listener);
-        for (const auto* listener : listeners)
-        {
-            const auto* value = bind::retainedValue(ctx, listener);
-            if (listener->active && value != nullptr && bind::isFunction(ctx, *value))
-            {
-                auto callback = value->getObject(ctx.rt).getFunction(ctx.rt);
-                bind::call(ctx, callback, jsi::Value::undefined(), {}, "preset subscriber failed");
-            }
-        }
+        tellPresetListeners(ctx, view->listeners, "preset subscriber failed");
     }
 
     void installNative(js::Context& context, Controller& controller)

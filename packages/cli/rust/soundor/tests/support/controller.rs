@@ -34,6 +34,13 @@ impl Controller for PluginController {
     fn preset_loaded(ctx: &mut TaskContext<Self>, preset: &PresetRef) {
         ctx.store.local.hooks.push(format!("preset {}", preset.id));
     }
+    fn audition_changed(ctx: &mut TaskContext<Self>, audition: Option<&Audition>) {
+        let name = audition.and_then(|audition| audition.name.as_deref());
+        ctx.store
+            .local
+            .hooks
+            .push(format!("audition {}", name.unwrap_or("none")));
+    }
     // An editor 300 wide when it opens asks for another size.
     fn editor_opened(ctx: &mut TaskContext<Self>, editor: &Editor) {
         let mut line = format!("opened {} of {}", editor.id, ctx.editor_count());

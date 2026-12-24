@@ -198,6 +198,7 @@ namespace soundor::vst3
     {
         selection->changed = &selectionChanged;
         manager.registerField(*selection);
+        manager.onCommit([this](const std::set<std::string>& ids, bool replayed) { committed(ids, replayed); });
         restored(std::nullopt);
     }
 
@@ -300,6 +301,7 @@ namespace soundor::vst3
             return;
         user = std::move(read);
         sortUser();
+        followAudition();
     }
 
     void Presets::refreshIfDue()
@@ -375,6 +377,7 @@ namespace soundor::vst3
         user.push_back({ std::move(preset), std::move(*text) });
         sortUser();
         PresetRef ref { "user", id };
+        followAudition(previous != nullptr ? std::optional(PresetRef { "user", previousId }) : std::nullopt, ref);
         if (select || followed)
             selectPreset(ref, shown);
         return ref;
@@ -406,6 +409,7 @@ namespace soundor::vst3
         files->remove(id);
         std::erase_if(user, [&](const UserPreset& entry) { return entry.preset.id == id; });
         ++revision;
+        followAudition();
     }
 
     PresetRef Presets::import(std::string_view text)
@@ -454,6 +458,7 @@ namespace soundor::vst3
             throw std::invalid_argument("Unknown " + preset.source + " preset '" + preset.id + "'");
         const auto label = options.label.empty() ? "Load " + found->name : options.label;
         write(found->parameters, found->state, json::write(selectionJson(preset, found->name)), label, options.enabled);
+        manager.afterCommit([this] { endAudition(); });
         loaded = preset;
         manager.afterCommit(
             [this]
@@ -541,16 +546,157 @@ namespace soundor::vst3
     void Presets::apply(const json::Value& value, const history::Options& options)
     {
         const auto next = StateSchema(definition).presetValue(value, "preset");
-        std::vector<std::pair<std::size_t, double>> values;
-        for (const auto index : definition.presetParameters)
-            if (const auto plain =
-                    parameterPlain(definition, index, next.at("parameters").at(definition.parameters[index].info.id)))
-                values.emplace_back(index, *plain);
-        std::map<std::string, std::string> fields;
-        for (const auto& [field, json] : next.at("state").asObject())
-            fields.emplace(field, json::write(json));
+        const auto [values, fields] = settings(next);
         write(values, fields, json::write(next.at("preset")),
               options.label.empty() ? std::string("Apply preset") : options.label, options.enabled);
+        manager.afterCommit([this] { endAudition(); });
+    }
+
+    Presets::Settings Presets::settings(const json::Value& value) const
+    {
+        Settings out;
+        for (const auto index : definition.presetParameters)
+            if (const auto plain =
+                    parameterPlain(definition, index, value.at("parameters").at(definition.parameters[index].info.id)))
+                out.parameters.emplace_back(index, *plain);
+        for (const auto& [field, json] : value.at("state").asObject())
+            out.state.emplace(field, json::write(json));
+        return out;
+    }
+
+    // ── Auditions ────────────────────────────────────────────────────────────
+
+    void Presets::startAudition(const PresetRef& preset, const void* owner)
+    {
+        const auto* found = find(preset);
+        if (found == nullptr)
+            throw std::invalid_argument("Unknown " + preset.source + " preset '" + preset.id + "'");
+        if (! state.inEditorSession())
+            throw std::invalid_argument("An audition needs an open editor");
+        auto next = Audition { preset, found->name, read(preset) };
+        Settings replaced { found->parameters, found->state };
+        auditionOwner = owner;
+        play(std::move(next), std::move(replaced));
+    }
+
+    void Presets::startAudition(const json::Value& value, std::optional<std::string> name, const void* owner)
+    {
+        auto next = Audition { std::nullopt, std::move(name), StateSchema(definition).presetValue(value, "preset") };
+        if (! state.inEditorSession())
+            throw std::invalid_argument("An audition needs an open editor");
+        auto replaced = settings(next.value);
+        auditionOwner = owner;
+        play(std::move(next), std::move(replaced));
+    }
+
+    void Presets::play(Audition next, Settings replaced)
+    {
+        const auto same = playing && playing->ref == next.ref && playing->name == next.name
+                          && json::write(playing->value) == json::write(next.value);
+        if (same)
+            return;
+        std::erase_if(replaced.parameters, [&](const auto& entry)
+                      { return definition.parameters[entry.first].info.access == parameters::Access::ReadOnly; });
+        for (const auto index : definition.presetResetParameters)
+            replaced.parameters.emplace_back(index, definition.parameters[index].info.defaultValue);
+        for (const auto& field : definition.state)
+            if (std::ranges::find(definition.presetResetState, field.name) != definition.presetResetState.end())
+                replaced.state.insert_or_assign(field.name, field.defaultJson);
+        playing = std::move(next);
+        playedSettings = std::move(replaced);
+        tellAudition();
+    }
+
+    void Presets::endAudition()
+    {
+        stopPlaying({});
+    }
+
+    void Presets::endAuditionOf(const void* owner)
+    {
+        if (auditionOwner == owner)
+            endAudition();
+    }
+
+    void Presets::stopPlaying(std::vector<std::pair<std::size_t, double>> arriving)
+    {
+        if (! playing)
+            return;
+        playing.reset();
+        auditionOwner = nullptr;
+        playedSettings = { std::move(arriving), {} };
+        tellAudition();
+    }
+
+    void Presets::tellAudition()
+    {
+        ++auditions;
+        if (auditionChanged)
+            auditionChanged();
+    }
+
+    void Presets::committed(const std::set<std::string>& ids, bool replayed)
+    {
+        if (! playing || (controllerWrites > 0 && ! replayed))
+            return;
+        const auto parameterId = [&](std::size_t index) { return "parameter:" + definition.parameters[index].info.id; };
+        const bool replaces = std::ranges::any_of(playedSettings.parameters, [&](const auto& entry)
+                                                  { return ids.contains(parameterId(entry.first)); })
+                              || std::ranges::any_of(playedSettings.state, [&](const auto& entry)
+                                                     { return ids.contains("state:" + entry.first); });
+        if (! replaces)
+            return;
+        // The state's new values are with the processor already; the
+        // parameters' come through the host.
+        std::vector<std::pair<std::size_t, double>> arriving;
+        for (std::size_t i = 0; i < definition.parameters.size(); ++i)
+            if (ids.contains(parameterId(i)))
+                arriving.emplace_back(i, parameters[i]->get());
+        stopPlaying(std::move(arriving));
+    }
+
+    void Presets::followAudition(const std::optional<PresetRef>& previous, const std::optional<PresetRef>& renamed)
+    {
+        if (! playing || ! playing->ref || playing->ref->source != "user")
+            return;
+        const auto now = renamed && previous && *playing->ref == *previous ? *renamed : *playing->ref;
+        const auto* found = find(now);
+        if (found == nullptr)
+        {
+            endAudition();
+            return;
+        }
+        play(Audition { now, found->name, read(now) }, Settings { found->parameters, found->state });
+    }
+
+    std::string Presets::auditionJson() const
+    {
+        if (! playing)
+            return "null";
+        auto out = json::Value::object();
+        out.set("ref", playing->ref ? refJson(*playing->ref) : json::Value::null());
+        out.set("name", playing->name ? json::Value::string(*playing->name) : json::Value::null());
+        out.set("value", playing->value);
+        return json::write(out);
+    }
+
+    std::string Presets::auditionMessage() const
+    {
+        if (! playing && playedSettings.parameters.empty())
+            return "null";
+        std::vector<json::Value> plain;
+        plain.reserve(playedSettings.parameters.size());
+        for (const auto& [index, number] : playedSettings.parameters)
+            plain.push_back(
+                json::Value::array({ json::Value::number(static_cast<double>(index)), json::Value::number(number) }));
+        auto fields = json::Value::object();
+        for (const auto& [field, json] : playedSettings.state)
+            fields.set(field, json::parse(json));
+        auto out = json::Value::object();
+        out.set("parameters", json::Value::array(std::move(plain)));
+        out.set("state", std::move(fields));
+        out.set("settling", json::Value::boolean(! playing));
+        return json::write(out);
     }
 
     std::string Presets::writeRef(const PresetRef& preset)
@@ -609,6 +755,7 @@ namespace soundor::vst3
 
     void Presets::restored(const std::optional<std::string>& saved)
     {
+        endAudition();
         // Not an edit: a restore clears History, and a new instance has none.
         if (saved)
         {
@@ -678,6 +825,26 @@ namespace soundor::vst3
                 apply(given == nullptr ? json::Value::null() : *given, requestOptions(request));
                 return {};
             }
+            case SOUNDOR_PRESETS_AUDITION_START:
+            {
+                const auto request = parseRequest(input);
+                const auto* given = request.find("value");
+                if (given == nullptr)
+                {
+                    startAudition(readRef(request), nullptr);
+                    return {};
+                }
+                const auto* name = request.find("name");
+                if (name != nullptr && ! name->isString())
+                    throw std::invalid_argument("expected audition options: { name?: string }");
+                startAudition(*given, name != nullptr ? std::optional(name->asString()) : std::nullopt, nullptr);
+                return {};
+            }
+            case SOUNDOR_PRESETS_AUDITION_STOP:
+                endAudition();
+                return {};
+            case SOUNDOR_PRESETS_AUDITION:
+                return auditionJson();
             default:
                 throw std::invalid_argument("Unknown presets operation " + std::to_string(which));
         }

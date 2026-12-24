@@ -113,7 +113,8 @@ export async function startSoundorWebHost(
           const stream = streams[index];
           if (stream !== undefined) publishers[stream.name]?.publish(value);
         },
-        state: processorState(context.state.store),
+        state: processorState(context.state.store, context.state.presets),
+        presets: context.state.presets,
       };
     },
   });
