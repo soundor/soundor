@@ -1,5 +1,23 @@
 # @soundor/engine
 
+## 0.16.0
+
+### Minor Changes
+
+- [#516](https://github.com/soundor/soundor/pull/516) [`bfcf7e4`](https://github.com/soundor/soundor/commit/bfcf7e4add1589a41b2fef5e912d51e2b461fff9) Thanks [@dm-balakin](https://github.com/dm-balakin)! - **Breaking:** the Rust controller's ABI is version 5. Update `soundor` and the runtime packages together, then rebuild the plugin; no source changes are needed.
+
+  The Rust controller knows the plugin's editors and its own lifecycle. `ctx.editors()`, `ctx.editor(id)`, `ctx.editor_count()`, `ctx.is_editor_visible()` and `ctx.is_editor_focused()` say which editors are open, each an `Editor` with its `id`, `visible`, `focused`, `size` and `view_size`; `editor.request_size(900, 600)?` asks the host for a size as the UI's `requestEditorSize()` does. New optional hooks of `Controller`: `initialized`, `shutdown`, `preset_loaded`, `editor_opened`, `editor_closed`, `editor_visibility_changed`, `editor_focus_changed` and `editor_geometry_changed`. They do not depend on the UI's JavaScript. In Rust tests, `TestController` opens, changes and closes editors (`TestEditor`) and loads presets.
+
+- [#518](https://github.com/soundor/soundor/pull/518) [`e5e9702`](https://github.com/soundor/soundor/commit/e5e97025cb804a426cb2bf204a40671d6c425f3c) Thanks [@dm-balakin](https://github.com/dm-balakin)! - State fields have a `lifetime`, and parameters and state a third preset behavior, `preset: 'reset'`. Both are optional, and the defaults are what existed: persistent state outside presets, and parameters in them.
+
+  - `lifetime: 'instance'` keeps a value as long as the plugin instance, and `'editor'` from the first editor opening to the last one closing, which returns it to its default. Neither is saved with the project or in presets. The runtime applies them from the editors it has open, for the UI, the Rust controller and the processor (`audio: true`) alike.
+  - `preset: 'reset'` leaves a value out of presets and sets it to its default each time one loads, before the controller's `preset_loaded`. The reset of a parameter or of persistent state is in the load's History entry.
+  - History records instance state only when its own edit asks, and never editor state.
+
+  In the VST3 runtime, every open editor of an instance now hears of state changes: before, only the one opened last did.
+
+  In the VST3 runtime, restoring a project clears History, as documented and as in the web runtime: before, undo could bring back values from before the restore.
+
 ## 0.15.0
 
 ### Minor Changes

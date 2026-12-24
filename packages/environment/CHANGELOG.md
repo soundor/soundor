@@ -1,5 +1,9 @@
 # @soundor/environment
 
+## 0.25.0
+
+No changes in this release.
+
 ## 0.24.0
 
 ### Minor Changes
