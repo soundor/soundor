@@ -47,7 +47,7 @@ jobs:
           - { target: linux-x64, os: ubuntu-24.04, host-target: linux-x64-gnu }
           - {
               target: macos-universal,
-              os: macos-15,
+              os: [self-hosted, macOS],
               host-target: darwin-universal,
             }
           - { target: windows-x64, os: windows-2025, host-target: win32-x64 }
@@ -144,7 +144,8 @@ jobs:
       # the Debug one, against the selected engine.
       - name: Build the VST3 adapter
         run: pnpm --filter @soundor/vst3-runtime build:native debug
-      # Linux has no display here; the macOS and Windows runners have a desktop.
+      # Linux has no display here; the Windows runner has a desktop, and the
+      # Mac's runner must run in a logged-in session.
       - name: Test
         run: |
           if [ "${{ runner.os }}" = Linux ]; then
