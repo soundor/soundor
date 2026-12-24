@@ -42,7 +42,14 @@ runs:
       run: |
         command -v cmake || brew install cmake
         command -v gh || brew install gh
-        command -v rustup || { echo "::error::This runner has no rustup on its PATH"; exit 1; }
+        # rustup's own installer and Homebrew's both leave it off a service's PATH.
+        for bin in "$(brew --prefix)/opt/rustup/bin" "$HOME/.cargo/bin"; do
+          export PATH="$bin:$PATH"
+          echo "$bin" >> "$GITHUB_PATH"
+        done
+        command -v rustup || brew install rustup
+        rustup default || rustup default stable
+        cargo --version
 
     - name: Setup Node.js
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
