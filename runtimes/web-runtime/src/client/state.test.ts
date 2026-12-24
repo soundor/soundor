@@ -32,8 +32,16 @@ function application(
         lifetime: 'editor',
         preset: 'reset',
       },
+      other: { type: 'preset?', default: null },
+      slots: { type: 'preset[]', default: [], maxLength: 8 },
+      versions: { type: 'Version[]', default: [] },
     },
-    { types: { Band: { struct: { gain: 'float64' } } } },
+    {
+      types: {
+        Band: { struct: { gain: 'float64' } },
+        Version: { struct: { name: 'string', sound: 'preset' } },
+      },
+    },
   );
   const manifest: WebManifest = {
     ...fixture,
@@ -105,6 +113,59 @@ describe('schema versions', () => {
     });
   });
 
+  it('migrates each preset value from its own version, whatever happens to the others', async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const id = `dev.soundor.state-${++counter}`;
+    const preset = (gain: number, extra = '') =>
+      `{"version":1,"kind":"preset"${extra},"parameters":{"level":${gain}},"state":{}}`;
+    // The project is of the current schema: only what it holds is older.
+    await save(
+      id,
+      `{"version":1,"schema":3,"parameters":{},"state":{"other":${preset(0.25)},"slots":[${preset(0.5, ',"schema":2')},${preset(0.75, ',"broken":1')},${preset(0, ',"schema":3')}],"versions":[{"name":"First","sound":${preset(1)}}]}}`,
+    );
+    const asked: number[] = [];
+    const a = application(id, 3, async (from, text) => {
+      asked.push(from);
+      if (text.includes('broken')) throw new Error('panicked: no level');
+      return Promise.resolve(text.replace('"level"', '"gain"'));
+    });
+    await a.ready;
+    expect(asked).toEqual([1, 2, 1, 1]);
+    const { other, slots, versions } = a.store.snapshot() as Record<
+      string,
+      never
+    >;
+    const gain = (value: { parameters: Record<string, unknown> }) =>
+      value.parameters['gain'];
+    const initial = a.parameters.byId['gain']!.info.default;
+    expect(gain(other!)).toBe(0.25);
+    expect((slots! as never[]).map(gain)).toEqual([0.5, initial, initial]);
+    expect(gain((versions![0] as { sound: never }).sound)).toBe(1);
+    const report = a.store.lastRestore()!;
+    expect(report).toMatchObject({ migrated: false, savedVersion: 3 });
+    expect(report.replaced).toContainEqual({
+      path: 'state.slots[1]',
+      reason: 'not migrated',
+    });
+    expect(report.ignored).toEqual([
+      'state.slots[1].parameters.level',
+      'state.slots[2].parameters.level',
+    ]);
+    expect(warned).toHaveBeenCalledWith(
+      expect.stringContaining('panicked: no level'),
+    );
+    warned.mockRestore();
+    // Saved again as presets of this schema.
+    await a.flush();
+    expect(
+      (
+        JSON.parse((await saved(id)) as string) as {
+          state: { slots: { schema: number }[] };
+        }
+      ).state.slots.map((slot) => slot.schema),
+    ).toEqual([3, 3, 3]);
+  });
+
   it("saves a newer schema's snapshot as it was until the first edit", async () => {
     const id = `dev.soundor.state-${++counter}`;
     const newer =
@@ -168,7 +229,12 @@ describe('standalone persistence', () => {
     await a.ready;
     const data = {
       ...a.snapshot(),
-      state: { selected: 'Kept', bands: [{ gain: 'bad', q: 1 }], removed: 1 },
+      state: {
+        ...a.snapshot().state,
+        selected: 'Kept',
+        bands: [{ gain: 'bad', q: 1 }],
+        removed: 1,
+      },
     };
     await transaction(
       pluginDatabase(a.manifest.plugin.id),
@@ -204,7 +270,7 @@ describe('standalone persistence', () => {
         stateJson({
           ...a.snapshot(),
           parameters: { ...a.snapshot().parameters, gain: 999 },
-          state: { selected: 'Loud', bands: [] },
+          state: { ...a.snapshot().state, selected: 'Loud', bands: [] },
         }),
       ),
     );
@@ -247,7 +313,13 @@ it('saves persistent state only', async () => {
   a.store.fields.audition!.set(1);
   await a.flush();
   const text = String(await saved(a.manifest.plugin.id));
-  expect(JSON.parse(text).state).toEqual({ selected: 'Warm', bands: [] });
+  expect(JSON.parse(text).state).toEqual({
+    selected: 'Warm',
+    bands: [],
+    other: null,
+    slots: [],
+    versions: [],
+  });
   // Restored into the running instance, it keeps the rest, but for what is
   // declared `preset: 'reset'`.
   const report = a.restore(

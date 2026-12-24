@@ -207,7 +207,9 @@ export type WebNativeType =
     }
   | { readonly kind: 'array'; readonly element: WebNativeType }
   | { readonly kind: 'buffer'; readonly element: WebNativeNumeric }
-  | { readonly kind: 'nullable'; readonly inner: WebNativeType };
+  | { readonly kind: 'nullable'; readonly inner: WebNativeType }
+  // Only in state: it never crosses soundor:native.
+  | { readonly kind: 'preset' };
 
 export interface WebNativeField {
   readonly name: string;

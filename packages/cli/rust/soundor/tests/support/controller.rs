@@ -100,6 +100,16 @@ impl NativeMethods for PluginController {
         if id == 0 {
             return std::mem::take(&mut ctx.store.local.hooks).join("; ");
         }
+        // Compare: the settings and the other side change places.
+        if tags == ["compare"] {
+            let current = ctx.presets.capture().unwrap();
+            match ctx.state.compare_other.get() {
+                Some(other) => ctx.presets.apply_recorded(&other, "Switch").unwrap(),
+                None => assert_eq!(current, ctx.presets.capture().unwrap()),
+            }
+            ctx.state.compare_other.set(Some(current.clone()));
+            return current.name().unwrap_or("none").to_owned();
+        }
         ctx.params.gain.set(gain);
         ctx.state.tags.set(tags.clone());
         format!("{id}: {} [{}]", ctx.params.gain.get(), tags.join(","))

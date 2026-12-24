@@ -74,10 +74,11 @@ impl Processor for PluginProcessor {
 mod controller;
 use controller::PluginController;
 
-// What an earlier schema called `legacyTags` is `tags`.
+// What an earlier schema called `legacyTags` is `tags`, and `level` `gain`.
 fn migrate(from: u32, doc: &mut soundor::Document) {
     if from < 2 {
         doc.rename_state("legacyTags", "tags");
+        doc.rename_parameter("level", "gain");
     }
     if doc.state("panic").is_some() {
         panic!("a document this fixture refuses");

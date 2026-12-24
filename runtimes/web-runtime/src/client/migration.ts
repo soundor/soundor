@@ -30,32 +30,37 @@ export async function loadMigration(
     module,
   ))
     if (kind === 'function') (imports[name] ??= {})[field] = () => 0;
-  const instance = await WebAssembly.instantiate(module, imports);
-  const exports = instance.exports as unknown as Partial<MigrationExports>;
+  const instantiate = async (): Promise<Partial<MigrationExports>> =>
+    (await WebAssembly.instantiate(module, imports))
+      .exports as unknown as Partial<MigrationExports>;
+  const exports = await instantiate();
   if (
     typeof exports.soundor_web_migrate !== 'function' ||
     exports.soundor_web_migrate_present?.() !== 1
   )
     return undefined;
-  const wasmExports = exports as MigrationExports;
-  return (from, document) => {
+  let live: MigrationExports | undefined = exports as MigrationExports;
+  return async (from, document) => {
+    const wasm = (live ??= (await instantiate()) as MigrationExports);
     const bytes = new TextEncoder().encode(document);
-    const pointer = wasmExports.soundor_web_migrate_input(bytes.length);
-    new Uint8Array(wasmExports.memory.buffer, pointer, bytes.length).set(bytes);
     let status: number;
     try {
-      status = wasmExports.soundor_web_migrate(from);
+      const pointer = wasm.soundor_web_migrate_input(bytes.length);
+      new Uint8Array(wasm.memory.buffer, pointer, bytes.length).set(bytes);
+      status = wasm.soundor_web_migrate(from);
     } catch (error) {
-      // A Rust panic aborts in WebAssembly: the instance is done.
+      // A Rust panic aborts in WebAssembly: the instance is done, and the
+      // next document gets another.
+      live = undefined;
       throw new Error(
         `migrate panicked (${error instanceof Error ? error.message : String(error)})`,
       );
     }
     const output = new TextDecoder().decode(
       new Uint8Array(
-        wasmExports.memory.buffer,
-        wasmExports.soundor_web_migrate_output(),
-        wasmExports.soundor_web_migrate_output_size(),
+        wasm.memory.buffer,
+        wasm.soundor_web_migrate_output(),
+        wasm.soundor_web_migrate_output_size(),
       ),
     );
     if (status !== 0) throw new Error(output);

@@ -8,6 +8,7 @@
 #include "modules/history/HistoryBindings.h"
 
 #include <algorithm>
+#include <cmath>
 #include <list>
 #include <map>
 
@@ -33,6 +34,38 @@ namespace soundor::vst3::modules
             }
             auto constructor = ctx.rt.global().getPropertyAsObject(ctx.rt, "Object");
             return constructor.getPropertyAsFunction(ctx.rt, "freeze").call(ctx.rt, object);
+        }
+
+        // Sets a property whose name is data. ObjectBuilder is for names that
+        // outlive the context: it caches them by address.
+        void setNamed(ContextState& ctx, jsi::Object& object, const std::string& name, const jsi::Value& value)
+        {
+            object.setProperty(ctx.rt, jsi::PropNameID::forUtf8(ctx.rt, name), value);
+        }
+
+        // JSON data as a deep-frozen JavaScript value.
+        jsi::Value frozenJson(ContextState& ctx, const json::Value& value)
+        {
+            if (value.isNull())
+                return jsi::Value::null();
+            if (value.isBoolean())
+                return { value.asBoolean() };
+            if (value.isNumber())
+                return { value.asNumber() };
+            if (value.isString())
+                return bind::write(ctx, value.asString());
+            if (value.isArray())
+            {
+                const auto& items = value.asArray();
+                jsi::Array array(ctx.rt, items.size());
+                for (std::size_t i = 0; i < items.size(); ++i)
+                    array.setValueAtIndex(ctx.rt, i, frozenJson(ctx, items[i]));
+                return freeze(ctx, std::move(array));
+            }
+            jsi::Object object(ctx.rt);
+            for (const auto& [name, item] : value.asObject())
+                setNamed(ctx, object, name, frozenJson(ctx, item));
+            return freeze(ctx, std::move(object));
         }
 
         // Strings without NUL or lone surrogates, and resource limits, as the
@@ -105,6 +138,68 @@ namespace soundor::vst3::modules
             return *bind::contextData<StateBinding>(ctx, &stateKey);
         }
 
+        json::Value toJson(ContextState& ctx, const StateSchema& schema, const json::Value& type,
+                           const jsi::Value& value, const bind::Path& path);
+
+        // Calls `each(name, value)` for an object's properties.
+        template <typename Each>
+        void eachProperty(ContextState& ctx, const jsi::Object& object, Each each)
+        {
+            const auto names = object.getPropertyNames(ctx.rt);
+            for (std::size_t i = 0; i < names.size(ctx.rt); ++i)
+            {
+                const auto name = names.getValueAtIndex(ctx.rt, i).getString(ctx.rt);
+                each(name.utf8(ctx.rt), object.getProperty(ctx.rt, name));
+            }
+        }
+
+        // A `preset` value's members but its state: objects, strings,
+        // numbers, booleans and null. StateSchema says what may be where.
+        json::Value plainJson(ContextState& ctx, const jsi::Value& value, const bind::Path& path)
+        {
+            if (value.isNull())
+                return json::Value::null();
+            if (value.isBool())
+                return json::Value::boolean(value.getBool());
+            if (value.isNumber() && std::isfinite(value.getNumber()))
+                return json::Value::number(value.getNumber());
+            if (value.isString())
+                return json::Value::string(value.getString(ctx.rt).utf8(ctx.rt));
+            const auto object = bind::expectObject(ctx, value, path);
+            auto out = json::Value::object();
+            eachProperty(ctx, object, [&](const std::string& name, const jsi::Value& member)
+                         { out.set(name, plainJson(ctx, member, path.field(name.c_str()))); });
+            return out;
+        }
+
+        json::Value presetToJson(ContextState& ctx, const StateSchema& schema, const jsi::Value& value,
+                                 const bind::Path& path)
+        {
+            const auto object = bind::expectObject(ctx, value, path);
+            auto out = json::Value::object();
+            eachProperty(ctx, object,
+                         [&](const std::string& name, const jsi::Value& member)
+                         {
+                             const auto at = path.field(name.c_str());
+                             if (name != "state")
+                                 return out.set(name, plainJson(ctx, member, at));
+                             auto state = json::Value::object();
+                             eachProperty(ctx, bind::expectObject(ctx, member, at),
+                                          [&](const std::string& field, const jsi::Value& fieldValue)
+                                          {
+                                              const auto where = at.field(field.c_str());
+                                              const auto index = schema.indexOf(field);
+                                              if (! index)
+                                                  bind::throwTypeError(ctx, where.toString()
+                                                                                + ": not a state field presets carry");
+                                              state.set(field, toJson(ctx, schema, schema.field(*index).type,
+                                                                      fieldValue, where));
+                                          });
+                             out.set(name, std::move(state));
+                         });
+            return out;
+        }
+
         // A JavaScript value of a state type as JSON (checked by StateSchema after).
         json::Value toJson(ContextState& ctx, const StateSchema& schema, const json::Value& type,
                            const jsi::Value& value, const bind::Path& path)
@@ -150,6 +245,8 @@ namespace soundor::vst3::modules
                 }
                 return json::Value::object(std::move(out));
             }
+            if (kind == "preset")
+                return presetToJson(ctx, schema, value, path);
             const auto& name = type.at("name").asString();
             if (name == "boolean")
             {
@@ -199,6 +296,8 @@ namespace soundor::vst3::modules
             return json::Value::number(out);
         }
 
+        jsi::Value presetFromJson(ContextState& ctx, const StateSchema& schema, const json::Value& value);
+
         // Canonical JSON of a state type as a JavaScript value.
         jsi::Value fromJson(ContextState& ctx, const StateSchema& schema, const json::Value& type,
                             const json::Value& value)
@@ -229,6 +328,8 @@ namespace soundor::vst3::modules
                 }
                 return bind::write(ctx, value.asString());
             }
+            if (kind == "preset")
+                return presetFromJson(ctx, schema, value);
             const auto& name = type.at("name").asString();
             if (name == "boolean")
                 return { value.asBoolean() };
@@ -249,6 +350,26 @@ namespace soundor::vst3::modules
                 return bind::write(ctx, *integer);
             }
             return { value.asNumber() };
+        }
+
+        // A canonical `preset` value: its state's values by their types.
+        jsi::Value presetFromJson(ContextState& ctx, const StateSchema& schema, const json::Value& value)
+        {
+            jsi::Object object(ctx.rt);
+            for (const auto& [name, member] : value.asObject())
+            {
+                if (name != "state")
+                {
+                    setNamed(ctx, object, name, frozenJson(ctx, member));
+                    continue;
+                }
+                jsi::Object state(ctx.rt);
+                for (const auto& [field, json] : member.asObject())
+                    if (const auto index = schema.indexOf(field))
+                        setNamed(ctx, state, field, fromJson(ctx, schema, schema.field(*index).type, json));
+                setNamed(ctx, object, name, jsi::Value(ctx.rt, state));
+            }
+            return object;
         }
 
         jsi::Value stateValue(ContextState& ctx, std::size_t field, const std::string& json)
@@ -274,24 +395,7 @@ namespace soundor::vst3::modules
             auto& view = stateBinding(ctx);
             if (view.report != restore || bind::retainedValue(ctx, &view.reportKey) == nullptr)
             {
-                const auto report = json::parse(text);
-                const auto& replaced = report.at("replaced").asArray();
-                jsi::Array replacedArray(ctx.rt, replaced.size());
-                for (std::size_t i = 0; i < replaced.size(); ++i)
-                {
-                    bind::ObjectBuilder entry(ctx);
-                    entry.set("path", bind::write(ctx, replaced[i].at("path").asString()));
-                    entry.set("reason", bind::write(ctx, replaced[i].at("reason").asString()));
-                    replacedArray.setValueAtIndex(ctx.rt, i, entry.release());
-                }
-                const auto& ignored = report.at("ignored").asArray();
-                jsi::Array ignoredArray(ctx.rt, ignored.size());
-                for (std::size_t i = 0; i < ignored.size(); ++i)
-                    ignoredArray.setValueAtIndex(ctx.rt, i, bind::write(ctx, ignored[i].asString()));
-                bind::ObjectBuilder object(ctx);
-                object.set("replaced", std::move(replacedArray));
-                object.set("ignored", std::move(ignoredArray));
-                bind::retainValue(ctx, &view.reportKey, freeze(ctx, object.release()));
+                bind::retainValue(ctx, &view.reportKey, frozenJson(ctx, json::parse(text)));
                 view.report = restore;
             }
             return { ctx.rt, *bind::retainedValue(ctx, &view.reportKey) };
@@ -445,11 +549,12 @@ namespace soundor::vst3::modules
 
         struct PresetsBinding
         {
-            explicit PresetsBinding(Presets& value)
-                : service(value), delivered(value.snapshot()), deliveredList(value.listRevision())
+            PresetsBinding(Presets& value, const StateSchema& stateSchema)
+                : service(value), schema(stateSchema), delivered(value.snapshot()), deliveredList(value.listRevision())
             {
             }
             Presets& service;
+            const StateSchema& schema;
             Presets::Selection delivered;
             std::uint64_t deliveredList;
             std::optional<Presets::Selection> cached;
@@ -462,31 +567,6 @@ namespace soundor::vst3::modules
         PresetsBinding& presetsBinding(ContextState& ctx)
         {
             return *bind::contextData<PresetsBinding>(ctx, &presetsKey);
-        }
-
-        // JSON data as a deep-frozen JavaScript value.
-        jsi::Value frozenJson(ContextState& ctx, const json::Value& value)
-        {
-            if (value.isNull())
-                return jsi::Value::null();
-            if (value.isBoolean())
-                return { value.asBoolean() };
-            if (value.isNumber())
-                return { value.asNumber() };
-            if (value.isString())
-                return bind::write(ctx, value.asString());
-            if (value.isArray())
-            {
-                const auto& items = value.asArray();
-                jsi::Array array(ctx.rt, items.size());
-                for (std::size_t i = 0; i < items.size(); ++i)
-                    array.setValueAtIndex(ctx.rt, i, frozenJson(ctx, items[i]));
-                return freeze(ctx, std::move(array));
-            }
-            bind::ObjectBuilder object(ctx);
-            for (const auto& [name, item] : value.asObject())
-                object.set(name.c_str(), frozenJson(ctx, item));
-            return freeze(ctx, object.release());
         }
 
         jsi::Value presetList(ContextState& ctx)
@@ -711,9 +791,9 @@ namespace soundor::vst3::modules
         }
     }
 
-    void installPresets(js::Context& context, Presets& presets)
+    void installPresets(js::Context& context, Presets& presets, const StateSchema& schema)
     {
-        bind::setContextData(context, &presetsKey, std::make_shared<PresetsBinding>(presets));
+        bind::setContextData(context, &presetsKey, std::make_shared<PresetsBinding>(presets, schema));
         js::registerNativeModule(
             context, "soundor:presets",
             { [](ContextState& ctx, jsi::Object& exports)
@@ -761,6 +841,78 @@ namespace soundor::vst3::modules
                                               });
                                       });
                               }));
+                  api.set("capture",
+                          bind::closure(ctx, "capture", 0,
+                                        [](ContextState& c, const jsi::Value&, const jsi::Value*, std::size_t count)
+                                        {
+                                            return bind::invoke(
+                                                c, "presets.capture",
+                                                [&]
+                                                {
+                                                    bind::expectArgumentCount(c, "capture", count, 0);
+                                                    const auto& view = presetsBinding(c);
+                                                    return freeze(
+                                                        c, presetFromJson(c, view.schema, view.service.capture()));
+                                                });
+                                        }));
+                  api.set("read",
+                          bind::closure(
+                              ctx, "read", 1,
+                              [](ContextState& c, const jsi::Value&, const jsi::Value* args, std::size_t count)
+                              {
+                                  return bind::invoke(c, "presets.read",
+                                                      [&]() -> jsi::Value
+                                                      {
+                                                          if (count != 1)
+                                                              bind::throwTypeError(c, "read expects a preset ref");
+                                                          const auto ref = presetRefArgument(c, args[0]);
+                                                          const auto& view = presetsBinding(c);
+                                                          json::Value value;
+                                                          try
+                                                          {
+                                                              value = view.service.read(ref);
+                                                          }
+                                                          catch (const std::invalid_argument& error)
+                                                          {
+                                                              bind::throwTypeError(c, error.what());
+                                                          }
+                                                          return freeze(c, presetFromJson(c, view.schema, value));
+                                                      });
+                              }));
+                  api.set(
+                      "apply",
+                      bind::closure(ctx, "apply", 1,
+                                    [](ContextState& c, const jsi::Value&, const jsi::Value* args, std::size_t count)
+                                    {
+                                        return bind::invoke(
+                                            c, "presets.apply",
+                                            [&]
+                                            {
+                                                auto& view = presetsBinding(c);
+                                                return hist::invoke(
+                                                    c, view.service.historyManager(),
+                                                    [&]() -> jsi::Value
+                                                    {
+                                                        if (count < 1 || count > 2)
+                                                            bind::throwTypeError(c, "apply expects a preset value and "
+                                                                                    "optional History options");
+                                                        const auto options = hist::readOptions(c, args, count, 1);
+                                                        std::size_t budget = 100000;
+                                                        validateInput(c, args[0], 0, budget);
+                                                        const auto value = presetToJson(c, view.schema, args[0],
+                                                                                        bind::Path { "preset" });
+                                                        try
+                                                        {
+                                                            view.service.apply(value, options);
+                                                        }
+                                                        catch (const std::invalid_argument& error)
+                                                        {
+                                                            bind::throwTypeError(c, error.what());
+                                                        }
+                                                        return jsi::Value::undefined();
+                                                    });
+                                            });
+                                    }));
                   // The user presets' operations, which settle at once: the
                   // folder is written before they return.
                   const auto async = [&](const char* name, std::size_t arity, auto work)

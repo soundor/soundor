@@ -31,6 +31,11 @@
 // when absent). One older than the plugin's is first rewritten by the
 // plugin's migrate function, when it has one; one newer is read as far as it
 // can be, and the component saves it as it was until the first edit.
+//
+// A `preset` value in the state is a preset document of its own, with the
+// schema version it was written with: after the document, each older one goes
+// through the same migrate function. One that fails is read as it is, and
+// does not affect the rest.
 
 #include "Descriptor.h"
 #include "State.h"
@@ -111,6 +116,20 @@ namespace soundor::vst3
     // A document's "preset" member as the selection's canonical JSON
     // ("null" for none), or nullopt when it is not one this version reads.
     [[nodiscard]] std::optional<std::string> savedPresetSelection(const json::Value& value);
+
+    // Parameter values as documents hold them: a boolean, a choice's option
+    // value or a number.
+    [[nodiscard]] json::Value parameterJson(const parameters::Info& info, double plain);
+    // The plain value of one, constrained; nullopt when it is not one of the
+    // parameter's type.
+    [[nodiscard]] std::optional<double> parameterPlain(const Plugin& plugin, std::size_t index,
+                                                       const json::Value& value);
+    // A document's "parameters" (null when it has none) into `out`, plain
+    // values by index, for the parameters `indices` names: one missing or
+    // unusable keeps the value `out` has, a number is constrained. What was
+    // replaced, and every other id, goes in `report`, its path after `prefix`.
+    void restoreParameters(const Plugin& plugin, std::span<const std::size_t> indices, const json::Value* saved,
+                           const std::string& prefix, std::vector<double>& out, RestoreReport& report);
 
     // The defaults: every parameter's and field's.
     [[nodiscard]] StateDocument defaultStateDocument(const Plugin& plugin, const StateSchema& schema);

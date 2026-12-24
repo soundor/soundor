@@ -199,7 +199,10 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::js::bind
                         return out.u8(0);
                     out.u8(1);
                     return encode(ctx, value, path, contract, type.index, out);
+                case Tag::Preset:
+                    break;
             }
+            throw std::logic_error("a preset value does not cross soundor:native");
         }
 
         // ── The controller's value encoding → JavaScript ─────────────────────
@@ -358,6 +361,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::js::bind
                         throw std::runtime_error("the controller's result is malformed");
                     return present == 0 ? jsi::Value::null() : decode(ctx, in, contract, type.index);
                 }
+                case Tag::Preset:
+                    break;
             }
             throw std::logic_error("unknown type");
         }

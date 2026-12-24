@@ -96,6 +96,12 @@ extern "C"
         SOUNDOR_PRESETS_DELETE = 6,
         // A ref → its file text, as a JSON string.
         SOUNDOR_PRESETS_EXPORT = 7,
+        // → what presets carry now, as a `preset` value.
+        SOUNDOR_PRESETS_CAPTURE = 8,
+        // A ref → the preset's values, as a `preset` value.
+        SOUNDOR_PRESETS_READ = 9,
+        // {"value","history"?} → nothing.
+        SOUNDOR_PRESETS_APPLY = 10,
     };
 
     // What soundor_controller_editor tells of an editor.

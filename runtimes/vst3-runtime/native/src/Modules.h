@@ -9,8 +9,8 @@
 //   subscribe) and onRestored, converting between JavaScript values and the
 //   field's canonical JSON by its type, with the generated bindings' rules
 //   (64-bit integers as bigints, deeply frozen values, the same errors).
-// - soundor:presets: the factory presets (list, load), the selection
-//   (getSnapshot, subscribe).
+// - soundor:presets: the factory presets (list, load), the settings as
+//   values (capture, read, apply), the selection (getSnapshot, subscribe).
 // - soundor:native: the Rust controller's methods, the declared streams
 //   (fed by the processor when it shares this process), the declared events
 //   (which only C++ publishes, so nothing ever arrives here).
@@ -21,6 +21,7 @@ namespace soundor::vst3
 {
     class Controller;
     class Presets;
+    class StateSchema;
 
     namespace modules
     {
@@ -28,7 +29,7 @@ namespace soundor::vst3
 
         void installState(js::Context& context, Controller& controller);
         void dispatchState(js::Context& context);
-        void installPresets(js::Context& context, Presets& presets);
+        void installPresets(js::Context& context, Presets& presets, const StateSchema& schema);
         void dispatchPresets(js::Context& context);
         // Nothing when the plugin declares no native API.
         void installNative(js::Context& context, Controller& controller);

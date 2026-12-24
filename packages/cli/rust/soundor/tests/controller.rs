@@ -307,6 +307,69 @@ fn the_services_are_the_runtimes() {
 }
 
 #[test]
+fn preset_values_are_captured_read_applied_and_kept_in_state() {
+    use soundor::{PresetRef, PresetValue, types::Version};
+    let controller = TestController::<PluginController>::new();
+    controller.task(|ctx| {
+        let warm = ctx.presets.read(&PresetRef::factory("warm")).unwrap();
+        assert_eq!(warm.parameter_f64("gain"), Some(1.5));
+        assert_eq!(warm.parameter_str("mode"), Some("warm"));
+        assert_eq!(warm.state_value::<String>("note"), Some(String::new()));
+        assert_eq!(warm.name(), Some("Warm"));
+        assert!(ctx.presets.read(&PresetRef::user("none")).is_err());
+        assert_eq!(ctx.params.gain.get(), 1.0);
+
+        ctx.state.note.set("mine");
+        ctx.params.mode.set(choices::Mode::HardClip);
+        ctx.params.steps.set(3);
+        let mine = ctx.presets.capture().unwrap();
+        assert_eq!(mine.selected(), None);
+        assert_eq!(mine.parameter_str("mode"), Some("hard-clip"));
+        // What presets do not carry is not in it.
+        assert_eq!(mine.parameter_f64("steps"), None);
+
+        ctx.presets.apply_recorded(&warm, "Audition").unwrap();
+        assert_eq!(ctx.params.gain.get(), 1.5);
+        assert_eq!(ctx.params.steps.get(), 0);
+        assert_eq!(ctx.state.note.get(), "");
+        assert_eq!(
+            ctx.presets.selection().unwrap().selected,
+            Some(PresetRef::factory("warm"))
+        );
+        assert_eq!(ctx.presets.capture().unwrap(), warm);
+        assert!(ctx.history.undo());
+        assert_eq!(ctx.presets.capture().unwrap(), mine);
+        assert_eq!(ctx.params.steps.get(), 3);
+
+        ctx.state.compare_other.set(Some(warm.clone()));
+        ctx.state.slots.set(vec![mine.clone(), warm.clone()]);
+        assert!(ctx.state.slots.try_set(vec![mine.clone(); 4]).is_err());
+        ctx.state.versions.set(vec![Version {
+            name: "First".into(),
+            sound: mine.clone(),
+        }]);
+        assert_eq!(ctx.state.compare_other.get(), Some(warm.clone()));
+        assert_eq!(ctx.state.slots.get(), [mine.clone(), warm]);
+        assert_eq!(ctx.state.versions.get()[0].sound, mine);
+
+        // The defaults of what presets carry.
+        ctx.presets.apply(&PresetValue::default()).unwrap();
+        assert_eq!(ctx.params.gain.get(), 1.0);
+        assert_eq!(ctx.presets.selection().unwrap().selected, None);
+
+        let saved = ctx.presets.save("Mine", None).unwrap();
+        ctx.params.gain.set(0.25);
+        let read = ctx.presets.read(&saved).unwrap();
+        assert_eq!(read.parameter_f64("gain"), Some(1.0));
+    });
+    assert_eq!(
+        controller.host().loaded_presets(),
+        Vec::<PresetRef>::new(),
+        "applying a value loads no preset"
+    );
+}
+
+#[test]
 fn user_presets_are_saved_renamed_and_deleted_through_the_runtime() {
     use soundor::PresetRef;
     let controller = TestController::<PluginController>::new();

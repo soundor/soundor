@@ -6,6 +6,7 @@
  * controller descriptor the runtime checks.
  */
 import {
+  inPreset,
   resetsWithPreset,
   type ResolvedParameter,
   type ResolvedSoundorConfig,
@@ -49,6 +50,8 @@ function rustValueType(type: NativeType, names: RustNames): string {
       return `Vec<${names.numbers[type.element]!}>`;
     case 'nullable':
       return `Option<${rustValueType(type.inner, names)}>`;
+    case 'preset':
+      return 'crate::PresetValue';
   }
 }
 
@@ -66,6 +69,8 @@ function describeType(type: NativeType): string {
       return `buffer<${type.element}>`;
     case 'nullable':
       return `${describeType(type.inner)}?`;
+    case 'preset':
+      return 'preset';
   }
 }
 
@@ -478,6 +483,23 @@ pub(crate) const RESET_STATE: &[usize] = &[${fields
 pub(crate) const RESET_PARAMETERS: &[usize] = &[${parameters
     .flatMap((parameter, index) => (resetsWithPreset(parameter) ? [index] : []))
     .join(', ')}];
+/// The state fields presets carry (\`preset: true\`).
+pub(crate) const PRESET_STATE: &[usize] = &[${fields
+    .filter(({ field }) => field.preset === true)
+    .map(({ index }) => index)
+    .join(', ')}];
+/// The parameters presets carry.
+pub(crate) const PRESET_PARAMETERS: &[usize] = &[${parameters
+    .flatMap((parameter, index) => (inPreset(parameter) ? [index] : []))
+    .join(', ')}];
+/// How a document holds each parameter's value.
+pub(crate) const PARAMETER_KINDS: [ParameterKind; ${parameters.length}] = [${parameters
+    .map((parameter) =>
+      parameter.type === 'choice'
+        ? `ParameterKind::Choice(&[${parameter.options.map((option) => names.string(option.value)).join(', ')}])`
+        : `ParameterKind::${parameter.type === 'boolean' ? 'Boolean' : 'Number'}`,
+    )
+    .join(', ')}];
 `;
 }
 
@@ -523,12 +545,17 @@ export function renderControllerRs(
     `use crate::error::Error;`,
     `use crate::host::Host;`,
     `use crate::json::{Json, JsonError, StateValue};`,
+    `use crate::presets::ParameterKind;`,
     `use crate::state::StateLifetime;`,
     `use crate::wire::{Reader, Wire, WireError};\n`,
     `/// The ids of the config's factory presets (\`presets\`), in its order.`,
     `pub const PRESET_IDS: &[&str] = &[${(config.presets ?? []).map((preset) => names.string(preset.id)).join(', ')}];\n`,
     `/// The config's factory presets: each one's id, name and metadata (JSON).`,
     `pub const PRESETS: &[(&str, &str, &str)] = &[${(config.presets ?? []).map((preset) => `(${names.string(preset.id)}, ${names.string(preset.name)}, ${names.string(JSON.stringify(preset.metadata ?? {}))})`).join(', ')}];\n`,
+    `/// Each factory preset's values, as a \`preset\` value's JSON.`,
+    `pub(crate) const PRESET_VALUES: &[&str] = &[${(config.presets ?? []).map((preset) => names.string(stateJson({ parameters: preset.parameters, state: preset.state }))).join(', ')}];\n`,
+    `/// The config's schema version (\`schema.version\`).`,
+    `pub(crate) const SCHEMA_VERSION: u32 = ${config.schemaVersion};\n`,
     `/// The config's native types (\`native.types\`), as native methods and`,
     `/// persistent state hold them.`,
     `pub mod types {`,

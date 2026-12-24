@@ -103,6 +103,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
             Array,
             Buffer,
             Nullable,
+            // A preset value: only in state, never in a method or an event.
+            Preset,
         };
 
         struct Type

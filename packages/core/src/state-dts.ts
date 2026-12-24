@@ -1,7 +1,7 @@
 import type { NativeApiDeclaration } from './native-api';
 import { nativeTsType, renderNativeTsType } from './native-dts';
-import { describeState } from './state';
-import type { StateDeclarations, StateField } from './state';
+import { describeState, presetSchema } from './state';
+import type { StateDeclarations, StateField, StateSchema } from './state';
 
 function lifetimeDoc(field: StateField): string {
   switch (field.lifetime) {
@@ -43,7 +43,7 @@ ${
 `
     : ''
 }  /** Why restoring a saved document replaced a value. */
-  export type RestoreReason = 'missing' | 'wrong type' | 'out of range' | 'off the step grid' | 'not an integer' | 'unknown value' | 'too long' | 'invalid string';
+  export type RestoreReason = 'missing' | 'wrong type' | 'out of range' | 'off the step grid' | 'not an integer' | 'unknown value' | 'too long' | 'invalid string' | 'not migrated';
   /**
    * What restoring a saved document did. A document that does not fit the
    * plugin's declarations loads as far as it can: unusable values are
@@ -74,6 +74,19 @@ ${schema.fields.map((f) => `${lifetimeDoc(f)}    readonly ${f.name}: ${f.lifetim
     /** The last restore's report, or null when nothing was restored; in React, \`useLastRestore(state)\` reads it. */
     lastRestore(): RestoreReport | null;
   };
+}
+${renderPresetStateDts(schema)}`;
+}
+
+/** What `PresetValue.state` holds, by field. */
+function renderPresetStateDts(schema: StateSchema): string {
+  const { fields, types } = presetSchema(schema);
+  if (fields.length === 0) return '';
+  return `
+declare module 'soundor:presets' {
+${types.length > 0 ? `  import type { ${types.map((t) => t.name).join(', ')} } from 'soundor:state';\n` : ''}  interface PresetState {
+${fields.map((f) => `    readonly ${f.name}: ${nativeTsType(f.type, 'result')};`).join('\n')}
+  }
 }
 `;
 }

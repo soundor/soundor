@@ -66,7 +66,8 @@ namespace soundor::vst3
     // ── StateSchema ──────────────────────────────────────────────────────────
 
     StateSchema::StateSchema(const Plugin& plugin)
-        : fields(plugin.state),
+        : definition(plugin),
+          fields(plugin.state),
           declared(plugin.stateTypes),
           audio(plugin.audioState),
           snapshotSize(plugin.audioStateSize)
@@ -143,6 +144,8 @@ namespace soundor::vst3
             }
             return json::Value::object(std::move(out));
         }
+        if (kind == "preset")
+            return presetValue(value, path);
         if (kind != "primitive")
             invalid(path, "unsupported state type " + kind);
         const auto& name = type.at("name").asString();
@@ -205,12 +208,19 @@ namespace soundor::vst3
         invalid(path, "unknown primitive " + name);
     }
 
+    json::Value StateSchema::fieldValue(const StateField& declaredField, const json::Value& value,
+                                        std::string_view path) const
+    {
+        auto out = canonicalValue(declaredField.type, value, path);
+        if (declaredField.maxLength && out.isArray() && out.asArray().size() > *declaredField.maxLength)
+            invalid(path, "state array exceeds its maxLength");
+        return out;
+    }
+
     std::string StateSchema::canonical(std::size_t index, const json::Value& value) const
     {
         const auto& field = fields.at(index);
-        const auto out = canonicalValue(field.type, value, "state." + field.name);
-        if (field.maxLength && out.isArray() && out.asArray().size() > *field.maxLength)
-            throw std::invalid_argument("state." + field.name + ": state array exceeds its maxLength");
+        const auto out = fieldValue(field, value, "state." + field.name);
         auto text = json::write(out);
         if (text.size() > maxSnapshotBytes)
             throw std::length_error("state exceeds 8 MiB");
@@ -284,6 +294,8 @@ namespace soundor::vst3
                 out.emplace_back(field.at("name").asString(), zero(field.at("type")));
             return json::Value::object(std::move(out));
         }
+        if (kind == "preset")
+            return presetValue(json::Value::object(), "preset");
         const auto& name = type.at("name").asString();
         if (name == "boolean")
             return json::Value::boolean(false);
@@ -395,6 +407,11 @@ namespace soundor::vst3
             }
             return json::Value::object(std::move(out));
         }
+        if (kind == "preset")
+        {
+            auto preset = repairPreset(value, path, report);
+            return preset ? std::move(preset) : reject("wrong type");
+        }
         if (kind != "primitive")
             throw std::invalid_argument(path + ": unsupported state type " + kind);
         const auto& name = type.at("name").asString();
@@ -467,37 +484,33 @@ namespace soundor::vst3
         throw std::invalid_argument(path + ": unknown primitive " + name);
     }
 
-    std::map<std::string, std::string> StateSchema::read(const json::Value* state, RestoreReport& report,
-                                                         Scope scope) const
+    std::vector<std::pair<const StateField*, json::Value>>
+    StateSchema::readFields(const json::Value* state, RestoreReport& report, const std::string& prefix,
+                            const std::function<bool(const StateField&)>& included) const
     {
         if (state != nullptr && ! state->isObject())
             throw std::invalid_argument("expected state object");
+        const auto pathOf = [&](const std::string& name) { return prefix + "state." + name; };
         if (state != nullptr)
             for (const auto& [name, value] : state->asObject())
             {
                 static_cast<void>(value);
-                if (const auto index = indexOf(name); ! index || ! within(scope, fields[*index]))
-                    report.ignored.push_back("state." + name);
+                if (const auto index = indexOf(name); ! index || ! included(fields[*index]))
+                    report.ignored.push_back(pathOf(name));
             }
-        std::map<std::string, std::string> out;
+        std::vector<std::pair<const StateField*, json::Value>> out;
         for (const auto& field : fields)
         {
-            if (! within(scope, field))
+            if (! included(field))
                 continue;
-            const auto path = "state." + field.name;
+            const auto path = pathOf(field.name);
             const auto* saved = state == nullptr ? nullptr : state->find(field.name);
-            if (saved == nullptr)
-            {
-                report.replace(path, "missing");
-                out.emplace(field.name, field.defaultJson);
-                continue;
-            }
-            std::string reason;
-            auto value = repair(field.type, *saved, path, report, reason, 0);
+            std::string reason = "missing";
+            auto value = saved == nullptr ? std::nullopt : repair(field.type, *saved, path, report, reason, 0);
             if (! value)
             {
                 report.replace(path, reason);
-                out.emplace(field.name, field.defaultJson);
+                out.emplace_back(&field, json::parse(field.defaultJson));
                 continue;
             }
             if (field.maxLength && value->isArray() && value->asArray().size() > *field.maxLength)
@@ -505,10 +518,22 @@ namespace soundor::vst3
                 report.replace(path, "too long");
                 value->asArray().resize(*field.maxLength);
             }
-            auto text = json::write(*value);
+            out.emplace_back(&field, std::move(*value));
+        }
+        return out;
+    }
+
+    std::map<std::string, std::string> StateSchema::read(const json::Value* state, RestoreReport& report,
+                                                         Scope scope) const
+    {
+        std::map<std::string, std::string> out;
+        for (const auto& [field, value] :
+             readFields(state, report, {}, [&](const StateField& candidate) { return within(scope, candidate); }))
+        {
+            auto text = json::write(value);
             if (text.size() > maxSnapshotBytes)
                 throw std::length_error("state exceeds 8 MiB");
-            out.emplace(field.name, std::move(text));
+            out.emplace(field->name, std::move(text));
         }
         return out;
     }

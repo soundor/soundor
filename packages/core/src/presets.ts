@@ -4,19 +4,26 @@ import {
   type StateHistory,
 } from './history';
 import {
+  presetSchema,
   readSnapshot,
   record,
   restoreLog,
   restoreParameters,
   restoreState,
+  savedPresetSelection,
   stateJson,
+  stateValue,
+  type PresetContents,
+  type PresetSource,
+  type PresetValue,
   type RestorableParameter,
+  type SavedPresetSelection,
   type SoundorDocumentPlugin,
   type StateStore,
 } from './state';
 
-/** Where a preset comes from: the config (`factory`) or the user's files (`user`). */
-export type PresetSource = 'factory' | 'user';
+export { savedPresetSelection } from './state';
+export type { PresetSource, PresetValue, SavedPresetSelection } from './state';
 
 /** A preset's identity: its source and its id there, never its name. */
 export interface PresetRef {
@@ -60,13 +67,6 @@ export interface PresetSelection {
    * values are still the instance's own; `modified` is false.
    */
   readonly missing: boolean;
-}
-
-/** The selection as a saved document holds it (`"preset"`). */
-export interface SavedPresetSelection {
-  readonly source: PresetSource;
-  readonly id: string;
-  readonly name: string;
 }
 
 export interface PresetParameter {
@@ -142,30 +142,6 @@ export function presetRef(value: unknown): PresetRef {
       "expected a preset ref: { source: 'factory' | 'user', id }",
     );
   return Object.freeze({ source: value.source, id: value.id });
-}
-
-/**
- * A saved document's `"preset"` member: the selection, null for none, or
- * undefined when it has none or one this version cannot read (an older
- * document, whose selection is inferred).
- */
-export function savedPresetSelection(
-  value: unknown,
-): SavedPresetSelection | null | undefined {
-  if (value === null) return null;
-  if (
-    !record(value) ||
-    (value.source !== 'factory' && value.source !== 'user') ||
-    typeof value.id !== 'string' ||
-    value.id === '' ||
-    typeof value.name !== 'string'
-  )
-    return undefined;
-  return Object.freeze({
-    source: value.source,
-    id: value.id,
-    name: value.name,
-  });
 }
 
 /** Whether two refs name the same preset. */
@@ -308,6 +284,8 @@ export class Presets {
   readonly history: StateHistory;
   readonly #options: PresetsOptions;
   readonly #scope: readonly string[];
+  /** The parameters presets carry, and the schema's version. */
+  readonly #contents: PresetContents;
   /** The parameters a load resets, and their defaults. */
   readonly #resets: readonly (readonly [PresetParameter, unknown])[];
   /** The first read of the user's preset files (at once without any). */
@@ -326,6 +304,13 @@ export class Presets {
       (catalog[0] === undefined
         ? parameters.map((p) => p.id)
         : Object.keys(catalog[0].parameters));
+    this.#contents = {
+      schema: options.schemaVersion ?? 1,
+      parameters: (options.restorable ?? []).filter((p) =>
+        this.#scope.includes(p.id),
+      ),
+    };
+    state.carry(this.#contents);
     this.#resets = (options.resetParameters ?? []).map((id) => {
       const parameter = parameters.find((p) => p.id === id);
       const declared = options.restorable?.find((p) => p.id === id);
@@ -387,31 +372,9 @@ export class Presets {
   load = (ref: PresetRef, options?: HistoryOptions): void => {
     this.history.editGuard(() => {
       const wanted = presetRef(ref);
-      const entry = this.#entries().find((e) => samePreset(e.info.ref, wanted));
-      if (!entry)
-        throw new TypeError(`Unknown ${wanted.source} preset '${wanted.id}'`);
+      const entry = this.#entry(wanted);
       const name = entry.info.name;
-      const label = historyLabel(options, `Load ${name}`);
-      this.history.transaction(
-        label ?? `Load ${name}`,
-        () => {
-          for (const [key, value] of Object.entries(entry.parameters)) {
-            const parameter = this.parameters.find((p) => p.id === key);
-            if (!parameter)
-              throw new TypeError(`Unknown preset parameter '${key}'`);
-            parameter.set(value as never);
-          }
-          for (const [key, value] of Object.entries(entry.state))
-            this.state.fields[key]!.set(value);
-          for (const [parameter, value] of this.#resets)
-            parameter.set(value as never);
-          this.state.resetForPreset();
-          this.history.edit('presets:selection', () =>
-            Object.freeze({ ...wanted, name }),
-          );
-        },
-        label !== null,
-      );
+      this.#write(entry, { ...wanted, name }, options, `Load ${name}`);
       this.#loaded = wanted;
       this.history.afterCommit(() => {
         const loaded = this.#loaded;
@@ -420,6 +383,102 @@ export class Presets {
       });
     });
   };
+  /**
+   * What presets carry as it is now, and the selection, as a `preset` value:
+   * complete and deeply frozen. In a transaction, the staged values.
+   */
+  capture = (): PresetValue => this.#value(this.#current(), this.saved());
+  /**
+   * A preset's values, as a `preset` value whose selected preset it is,
+   * without loading it. Throws a TypeError for one not in the list.
+   */
+  read = (ref: PresetRef): PresetValue => {
+    const entry = this.#entry(ref);
+    return this.#value(entry, { ...entry.info.ref, name: entry.info.name });
+  };
+  /**
+   * Sets a `preset` value as {@link load} sets a preset's: what it lacks to
+   * its default, what is declared `preset: 'reset'` too, and the selection to
+   * the value's, as one History entry when `options` record it. No preset is
+   * loaded: {@link onLoaded} is not told.
+   */
+  apply = (value: PresetValue, options?: HistoryOptions): void => {
+    this.history.editGuard(() => {
+      const checked = this.#value(value);
+      this.#write(checked, checked.preset, options, 'Apply preset');
+    });
+  };
+  /** A `preset` value from its JSON, as a Rust controller sends it. */
+  parseValue(value: unknown): PresetValue {
+    return this.#check(value, true);
+  }
+  #check(value: unknown, wire: boolean): PresetValue {
+    return stateValue(
+      this.state.schema,
+      { kind: 'preset' },
+      value,
+      'preset',
+      wire,
+    ) as PresetValue;
+  }
+  /** A checked value; of `values` and `preset` when they are given apart. */
+  #value(
+    values: Pick<Entry, 'parameters' | 'state'>,
+    preset?: SavedPresetSelection | null,
+  ): PresetValue {
+    return this.#check(
+      preset === undefined
+        ? values
+        : { parameters: values.parameters, state: values.state, preset },
+      false,
+    );
+  }
+  /** What presets carry, as it is now. */
+  #current(): Pick<Entry, 'parameters' | 'state'> {
+    return {
+      parameters: Object.fromEntries(
+        this.#scope.map((key) => [
+          key,
+          this.parameters.find((p) => p.id === key)!.get(),
+        ]),
+      ),
+      state: Object.fromEntries(
+        presetSchema(this.state.schema).fields.map((f) => [
+          f.name,
+          this.state.fields[f.name]!.get(),
+        ]),
+      ),
+    };
+  }
+  /** Writes what presets carry, resets what a load resets, and selects. */
+  #write(
+    values: Pick<Entry, 'parameters' | 'state'>,
+    selection: SavedPresetSelection | null,
+    options: HistoryOptions | undefined,
+    fallback: string,
+  ): void {
+    const label = historyLabel(options, fallback);
+    this.history.transaction(
+      label ?? fallback,
+      () => {
+        for (const [key, value] of Object.entries(values.parameters)) {
+          const parameter = this.parameters.find((p) => p.id === key);
+          if (!parameter)
+            throw new TypeError(`Unknown preset parameter '${key}'`);
+          parameter.set(value as never);
+        }
+        for (const [key, value] of Object.entries(values.state))
+          this.state.fields[key]!.set(value);
+        for (const [parameter, value] of this.#resets)
+          parameter.set(value as never);
+        this.state.resetForPreset();
+        this.history.edit('presets:selection', () =>
+          selection === null ? null : Object.freeze({ ...selection }),
+        );
+      },
+      label !== null,
+    );
+  }
   /**
    * Calls `listener` after each successful {@link load}, once its values are
    * in place: in a transaction, when that commits, with the last preset it
@@ -498,6 +557,13 @@ export class Presets {
   }
   #entries(): readonly Entry[] {
     return [...this.#factory, ...this.#user];
+  }
+  #entry(ref: PresetRef): Entry {
+    const wanted = presetRef(ref);
+    const entry = this.#entries().find((e) => samePreset(e.info.ref, wanted));
+    if (!entry)
+      throw new TypeError(`Unknown ${wanted.source} preset '${wanted.id}'`);
+    return entry;
   }
   /** Whether this runtime keeps user presets. */
   get userPresets(): boolean {
@@ -604,10 +670,7 @@ export class Presets {
    * name with the plugin's extension, to save or share it with.
    */
   export = (ref: PresetRef): PresetExport => {
-    const wanted = presetRef(ref);
-    const entry = this.#entries().find((e) => samePreset(e.info.ref, wanted));
-    if (!entry)
-      throw new TypeError(`Unknown ${wanted.source} preset '${wanted.id}'`);
+    const entry = this.#entry(ref);
     return Object.freeze({
       fileName: `${presetFileId(entry.info.name)}${this.#options.extension ?? '.preset.json'}`,
       text:
@@ -713,19 +776,7 @@ export class Presets {
     for (let n = 2; taken.has(id.toLowerCase()); n++) id = `${stem} ${n}`;
     // A name another user preset has gets a number, as its file does.
     const name = id === stem ? change.name : id;
-    const values = change.values ?? {
-      parameters: Object.fromEntries(
-        this.#scope.map((key) => [
-          key,
-          this.parameters.find((p) => p.id === key)!.get(),
-        ]),
-      ),
-      state: Object.fromEntries(
-        this.state.schema.fields
-          .filter((f) => f.preset === true)
-          .map((f) => [f.name, this.state.fields[f.name]!.get()]),
-      ),
-    };
+    const values = change.values ?? this.#current();
     let text = change.text;
     if (text !== undefined) {
       const parsed = JSON.parse(text) as Record<string, unknown>;
@@ -829,14 +880,8 @@ export class Presets {
       }
     }
     const log = restoreLog();
-    const restorable = (this.#options.restorable ?? []).filter((p) =>
-      this.#scope.includes(p.id),
-    );
-    const values = restoreParameters(snapshot.parameters, restorable, log);
-    const schema = {
-      ...this.state.schema,
-      fields: this.state.schema.fields.filter((f) => f.preset === true),
-    };
+    const { parameters } = this.#contents;
+    const values = restoreParameters(snapshot.parameters, parameters, log);
     return {
       name: typeof raw['name'] === 'string' ? raw['name'] : undefined,
       metadata:
@@ -844,9 +889,9 @@ export class Presets {
           ? frozen(raw['metadata'] as Record<string, unknown>)
           : Object.freeze({}),
       parameters: Object.fromEntries(
-        restorable.map((p, index) => [p.id, values[index]]),
+        parameters.map((p, index) => [p.id, values[index]]),
       ),
-      state: restoreState(schema, snapshot.state, log),
+      state: restoreState(presetSchema(this.state.schema), snapshot.state, log),
     };
   }
   async #read(id: string, text: string): Promise<Entry> {
@@ -931,6 +976,12 @@ export const PRESET_OPERATIONS = Object.freeze({
   delete: 6,
   /** `{ source, id }` → the preset's file text, as a JSON string. */
   export: 7,
+  /** → what presets carry now, as a `preset` value. */
+  capture: 8,
+  /** `{ source, id }` → the preset's values, as a `preset` value. */
+  read: 9,
+  /** `{ value, history? }` → nothing. */
+  apply: 10,
 });
 
 /**
@@ -988,6 +1039,21 @@ export function presetOperation(
     }
     case PRESET_OPERATIONS.export:
       return JSON.stringify(presets.export(presetRef(JSON.parse(input))).text);
+    case PRESET_OPERATIONS.capture:
+      return stateJson(presets.capture());
+    case PRESET_OPERATIONS.read:
+      return stateJson(presets.read(presetRef(JSON.parse(input))));
+    case PRESET_OPERATIONS.apply: {
+      const request: unknown = JSON.parse(input);
+      if (!record(request)) throw new TypeError('expected a request object');
+      presets.apply(
+        presets.parseValue(request.value),
+        request.history === undefined
+          ? undefined
+          : { history: request.history as HistoryOptions['history'] },
+      );
+      return '';
+    }
     default:
       throw new Error(`Unknown presets operation ${operation}`);
   }

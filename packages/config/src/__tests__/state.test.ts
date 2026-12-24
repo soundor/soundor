@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { defineSoundorConfig, resolveConfig } from '../index';
+import { ConfigError, defineSoundorConfig, resolveConfig } from '../index';
 const base = {
   plugin: { id: 'com.example.state', name: 'State' },
   runtimes: [],
@@ -105,4 +105,48 @@ it('types the lifetimes and preset behaviors that go together', () => {
       schema: { state: { x: { ...field, automatable: true } } },
     } as never),
   ).toThrow('Invalid Soundor config');
+});
+
+it('declares state that holds presets as values', () => {
+  const state = {
+    compareOther: { type: 'preset?', default: null },
+    slots: { type: 'preset[]', maxLength: 8, default: [] },
+    versions: { type: 'Version[]', default: [], preset: 'reset' },
+  } as const;
+  const types = { Version: { struct: { name: 'string', sound: 'preset' } } };
+  expect(
+    resolveConfig({ ...base, schema: { types, state } } as never).state,
+  ).toEqual(state);
+
+  const problems = (schema: unknown, native?: unknown) => {
+    try {
+      resolveConfig({ ...base, schema, native } as never);
+    } catch (error) {
+      if (error instanceof ConfigError)
+        return error.issues.map(({ path, message }) => `${path}: ${message}`);
+      throw error;
+    }
+    return [];
+  };
+  // A preset that held presets would hold itself.
+  expect(
+    problems({ types, state: { a: { ...state.compareOther, preset: true } } }),
+  ).toEqual([expect.stringContaining('which presets cannot carry')]);
+  expect(
+    problems({ types, state: { a: { ...state.versions, preset: true } } }),
+  ).toEqual([expect.stringContaining('which presets cannot carry')]);
+  // The processor's snapshot has a fixed layout.
+  expect(
+    problems({ types, state: { a: { ...state.slots, audio: true } } }),
+  ).toHaveLength(1);
+  // Its contents are the running plugin's.
+  expect(
+    problems({ types, state: { a: { type: 'preset', default: {} } } }),
+  ).toEqual([
+    expect.stringContaining('a preset value comes from soundor:presets'),
+  ]);
+  // It is state only: it does not cross to native methods.
+  expect(
+    problems({ types }, { methods: { a: { args: { sound: 'preset' } } } }),
+  ).toHaveLength(1);
 });

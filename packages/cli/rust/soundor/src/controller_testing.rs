@@ -17,11 +17,13 @@ use crate::host::{
     CONTROLLER_ABI_VERSION, HistoryAction, Host, SoundorControllerHost, SoundorWriter,
     editor_request,
 };
+use crate::json::{self, Json};
 use crate::plugin::{
-    METHODS, NativeMethods, PARAMETER_IDS, PRESETS, Parameters, RESET_PARAMETERS, RESET_STATE,
-    ResourceSlots, STATE_DEFAULTS, STATE_FIELDS, STATE_LIFETIMES, STATE_MAX_LENGTHS,
+    METHODS, NativeMethods, PARAMETER_IDS, PARAMETER_KINDS, PRESET_PARAMETERS, PRESET_STATE,
+    PRESET_VALUES, PRESETS, Parameters, RESET_PARAMETERS, RESET_STATE, ResourceSlots,
+    SCHEMA_VERSION, STATE_DEFAULTS, STATE_FIELDS, STATE_LIFETIMES, STATE_MAX_LENGTHS,
 };
-use crate::presets::{PresetRef, PresetSource};
+use crate::presets::{ParameterKind, PresetRef, PresetSource, PresetValue};
 use crate::processor::Processor;
 use crate::state::StateLifetime;
 use crate::testing::TestProcessor;
@@ -39,6 +41,20 @@ enum Change {
         before: String,
         after: String,
     },
+    /// A recorded `presets.apply_recorded()`: everything it changed.
+    Applied {
+        before: Box<Settings>,
+        after: Box<Settings>,
+    },
+}
+
+/// What a preset value sets.
+#[derive(Clone, Debug, PartialEq)]
+struct Settings {
+    parameters: Vec<f64>,
+    state: Vec<String>,
+    selected: Option<PresetRef>,
+    selected_name: String,
 }
 
 #[derive(Default)]
@@ -50,6 +66,8 @@ struct Services {
     history: Vec<HistoryAction>,
     presets: Vec<PresetRef>,
     selected: Option<PresetRef>,
+    // The name an applied value had for it, should it not be in the list.
+    selected_name: String,
     // Loads the controller is still to be told of.
     loads: std::collections::VecDeque<PresetRef>,
     // The open editors, and whether each can be resized.
@@ -57,6 +75,153 @@ struct Services {
     resizes: Vec<(u64, f64, f64)>,
     // User presets: id and name.
     user: Vec<(String, String)>,
+    // Their values, by id: as they were saved.
+    user_values: std::collections::HashMap<String, Json>,
+}
+
+impl Services {
+    fn settings(&self) -> Settings {
+        Settings {
+            parameters: self.parameters.clone(),
+            state: self.state.clone(),
+            selected: self.selected.clone(),
+            selected_name: self.selected_name.clone(),
+        }
+    }
+
+    fn set_settings(&mut self, settings: &Settings) {
+        self.parameters.clone_from(&settings.parameters);
+        self.state.clone_from(&settings.state);
+        self.selected.clone_from(&settings.selected);
+        self.selected_name.clone_from(&settings.selected_name);
+    }
+
+    /// What a preset load sets back to its default.
+    fn reset_for_preset(&mut self) {
+        let defaults = default_parameters();
+        for index in RESET_PARAMETERS {
+            self.parameters[*index] = defaults[*index];
+        }
+        for index in RESET_STATE {
+            self.state[*index] = STATE_DEFAULTS[*index].to_owned();
+        }
+    }
+
+    /// What presets carry, as a preset value's `parameters` and `state`.
+    fn carried(&self) -> Result<Vec<(String, Json)>, String> {
+        let parameters = PRESET_PARAMETERS
+            .iter()
+            .map(|&index| {
+                let plain = self.parameters[index];
+                let value = match PARAMETER_KINDS[index] {
+                    ParameterKind::Number => Json::from(plain),
+                    ParameterKind::Boolean => Json::Bool(plain >= 0.5),
+                    ParameterKind::Choice(values) => values
+                        .get(plain.max(0.0) as usize)
+                        .map_or(Json::Null, |value| Json::from(*value)),
+                };
+                (PARAMETER_IDS[index].to_owned(), value)
+            })
+            .collect();
+        let state = PRESET_STATE
+            .iter()
+            .map(|&index| {
+                json::parse(&self.state[index])
+                    .map(|value| (STATE_FIELDS[index].to_owned(), value))
+                    .map_err(|error| error.0)
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(vec![
+            ("parameters".into(), Json::Object(parameters)),
+            ("state".into(), Json::Object(state)),
+        ])
+    }
+
+    /// Sets what presets carry, as a runtime applies a value.
+    fn apply_value(&mut self, value: &PresetValue) -> Result<(), String> {
+        let document = value.document();
+        let known = |section: &str, carried: &[usize], names: &[&str]| match document
+            .member(section)
+        {
+            Some(Json::Object(members)) => match members
+                .iter()
+                .find(|(key, _)| !carried.iter().any(|&index| names[index] == key))
+            {
+                Some((key, _)) => Err(format!("preset.{section}.{key}: presets do not carry it")),
+                None => Ok(()),
+            },
+            _ => Ok(()),
+        };
+        known("parameters", PRESET_PARAMETERS, PARAMETER_IDS)?;
+        known("state", PRESET_STATE, &STATE_FIELDS)?;
+        if let Some(schema) = document.member("schema") {
+            if *schema != Json::Number(SCHEMA_VERSION.to_string()) {
+                return Err("preset.schema: not the plugin's schema version".into());
+            }
+        }
+        let mut next = self.settings();
+        let defaults = default_parameters();
+        for &index in PRESET_PARAMETERS {
+            let id = PARAMETER_IDS[index];
+            let given = match (document.parameter(id), PARAMETER_KINDS[index]) {
+                (None, _) => Some(defaults[index]),
+                (Some(Json::Number(text)), ParameterKind::Number) => text
+                    .parse()
+                    .ok()
+                    .and_then(|plain| constrain_parameter(index, plain)),
+                (Some(Json::Bool(on)), ParameterKind::Boolean) => Some(f64::from(u8::from(*on))),
+                (Some(Json::String(value)), ParameterKind::Choice(values)) => values
+                    .iter()
+                    .position(|candidate| candidate == value)
+                    .map(|at| at as f64),
+                _ => None,
+            };
+            next.parameters[index] =
+                given.ok_or_else(|| format!("preset.parameters.{id}: invalid value"))?;
+        }
+        for &index in PRESET_STATE {
+            next.state[index] = match document.state(STATE_FIELDS[index]) {
+                Some(value) => {
+                    let mut text = String::new();
+                    json::write(value, &mut text);
+                    check_length(index, value)?;
+                    text
+                }
+                None => STATE_DEFAULTS[index].to_owned(),
+            };
+        }
+        next.selected = value.selected();
+        next.selected_name = value.name().unwrap_or_default().to_owned();
+        self.set_settings(&next);
+        self.reset_for_preset();
+        Ok(())
+    }
+}
+
+fn default_parameters() -> Vec<f64> {
+    let mut defaults = vec![0.0; PARAMETER_IDS.len()];
+    Parameters::default().write(&mut defaults);
+    defaults
+}
+
+/// Parameter `index`'s nearest legal value; `None` for a number that is none.
+fn constrain_parameter(index: usize, plain: f64) -> Option<f64> {
+    let &(min, max, integer) = Parameters::RANGES.get(index)?;
+    if !plain.is_finite() {
+        return None;
+    }
+    let value = plain.clamp(min, max);
+    Some(if integer { value.round() } else { value })
+}
+
+fn check_length(index: usize, value: &Json) -> Result<(), String> {
+    match (STATE_MAX_LENGTHS[index], value) {
+        (Some(max), Json::Array(values)) if values.len() > max => Err(format!(
+            "state.{}: at most {max} elements",
+            STATE_FIELDS[index]
+        )),
+        _ => Ok(()),
+    }
 }
 
 /// A runtime's services for a controller under test: the parameters (at
@@ -64,7 +229,9 @@ struct Services {
 /// state (as state JSON, checked against each field's `maxLength`), a
 /// History of their edits, and the factory presets (whose loads it
 /// records: they set back what is declared `preset: 'reset'`, without
-/// applying the preset's values). Editor state (`lifetime: 'editor'`) lasts
+/// applying the preset's values, which
+/// [`read`](crate::PresetsAccess::read) and
+/// [`apply`](crate::PresetsAccess::apply) do). Editor state (`lifetime: 'editor'`) lasts
 /// as long as the [`TestController`] has an editor open. Its C table is what a native runtime
 /// passes, so the controller reaches it as it reaches a runtime's.
 pub struct TestHost {
@@ -75,8 +242,7 @@ pub struct TestHost {
 
 impl Default for TestHost {
     fn default() -> Self {
-        let mut parameters = vec![0.0; PARAMETER_IDS.len()];
-        Parameters::default().write(&mut parameters);
+        let parameters = default_parameters();
         Self {
             services: Mutex::new(Services {
                 parameters,
@@ -212,6 +378,9 @@ impl TestHost {
             } => {
                 services.state[*index] = if forward { after } else { before }.clone();
             }
+            Change::Applied { before, after } => {
+                services.set_settings(if forward { after } else { before });
+            }
         }
     }
 }
@@ -252,16 +421,9 @@ unsafe extern "C" fn parameter_set(user: *mut c_void, index: u32, plain: f64) ->
     // SAFETY: as `wake`.
     let host = unsafe { host(user) };
     let index = index as usize;
-    let Some(&(min, max, integer)) = Parameters::RANGES.get(index) else {
+    let Some(value) = constrain_parameter(index, plain) else {
         return 1;
     };
-    if !plain.is_finite() {
-        return 1;
-    }
-    let mut value = plain.clamp(min, max);
-    if integer {
-        value = value.round();
-    }
     let mut services = host.services();
     let before = services.parameters[index];
     services.parameters[index] = value;
@@ -307,15 +469,12 @@ unsafe extern "C" fn state_set(
         error.send(b"no such state field");
         return 1;
     }
-    if let Some(max) = STATE_MAX_LENGTHS[index] {
-        if let Ok(crate::json::Json::Array(values)) = crate::json::parse(json) {
-            if values.len() > max {
-                error.send(
-                    format!("state.{}: at most {max} elements", STATE_FIELDS[index]).as_bytes(),
-                );
-                return 1;
-            }
-        }
+    if let Err(message) = json::parse(json)
+        .map_err(|error| error.0)
+        .and_then(|value| check_length(index, &value))
+    {
+        error.send(message.as_bytes());
+        return 1;
     }
     let mut services = host.services();
     let lifetime = STATE_LIFETIMES[index];
@@ -425,12 +584,43 @@ unsafe extern "C" fn presets(
     }
 }
 
+/// A preset value's JSON: `values`, its `parameters` and `state`, after the
+/// rest.
+fn preset_value(
+    values: Vec<(String, Json)>,
+    selected: Option<(PresetRef, String)>,
+) -> Result<String, String> {
+    let mut members = vec![
+        ("version".into(), Json::from(1)),
+        ("kind".into(), Json::from("preset")),
+        ("schema".into(), Json::Number(SCHEMA_VERSION.to_string())),
+        (
+            "preset".into(),
+            match selected {
+                Some((preset, name)) => {
+                    let Json::Object(mut members) =
+                        json::parse(&preset.to_json()).map_err(|error| error.0)?
+                    else {
+                        return Err("a preset ref is an object".into());
+                    };
+                    members.push(("name".into(), Json::String(name)));
+                    Json::Object(members)
+                }
+                None => Json::Null,
+            },
+        ),
+    ];
+    members.extend(values);
+    let mut out = String::new();
+    json::write(&Json::Object(members), &mut out);
+    Ok(out)
+}
+
 fn preset_operation(
     services: &mut Services,
     operation: u32,
     input: &str,
 ) -> Result<String, String> {
-    use crate::json::{self, Json};
     let request = || json::parse(input).map_err(|error| error.0);
     let preset =
         || request().and_then(|value| PresetRef::from_json(&value).map_err(|error| error.0));
@@ -507,14 +697,7 @@ fn preset_operation(
             if name(services, &preset).is_none() {
                 return Err(format!("Unknown preset '{}'", preset.id));
             }
-            let mut defaults = vec![0.0; PARAMETER_IDS.len()];
-            Parameters::default().write(&mut defaults);
-            for index in RESET_PARAMETERS {
-                services.parameters[*index] = defaults[*index];
-            }
-            for index in RESET_STATE {
-                services.state[*index] = STATE_DEFAULTS[*index].to_owned();
-            }
+            services.reset_for_preset();
             services.presets.push(preset.clone());
             services.loads.push_back(preset.clone());
             services.selected = Some(preset);
@@ -527,7 +710,10 @@ fn preset_operation(
                     let found = name(services, preset);
                     answer.push_str(&preset.to_json());
                     answer.push_str(",\"name\":");
-                    json::write_string(found.as_deref().unwrap_or_default(), &mut answer);
+                    json::write_string(
+                        found.as_deref().unwrap_or(&services.selected_name),
+                        &mut answer,
+                    );
                     answer.push_str(",\"modified\":false,\"missing\":");
                     answer.push_str(if found.is_some() { "false" } else { "true" });
                 }
@@ -540,6 +726,8 @@ fn preset_operation(
             let wanted = name_of(&request()?)?;
             let id = unique(services, &wanted, None);
             services.user.push((id.clone(), id.clone()));
+            let values = Json::Object(services.carried()?);
+            services.user_values.insert(id.clone(), values);
             let preset = PresetRef::user(id);
             services.selected = Some(preset.clone());
             Ok(preset.to_json())
@@ -547,6 +735,8 @@ fn preset_operation(
         4 => {
             let preset = preset()?;
             user_preset(services, &preset)?;
+            let values = Json::Object(services.carried()?);
+            services.user_values.insert(preset.id.clone(), values);
             services.selected = Some(preset.clone());
             Ok(preset.to_json())
         }
@@ -560,6 +750,9 @@ fn preset_operation(
                     *entry = (id.clone(), id.clone());
                 }
             }
+            if let Some(values) = services.user_values.remove(&preset.id) {
+                services.user_values.insert(id.clone(), values);
+            }
             let renamed = PresetRef::user(id);
             if services.selected.as_ref() == Some(&preset) {
                 services.selected = Some(renamed.clone());
@@ -570,6 +763,7 @@ fn preset_operation(
             let preset = preset()?;
             user_preset(services, &preset)?;
             services.user.retain(|(id, _)| *id != preset.id);
+            services.user_values.remove(&preset.id);
             Ok(String::new())
         }
         7 => {
@@ -591,6 +785,47 @@ fn preset_operation(
             let mut answer = String::new();
             json::write_string(&document, &mut answer);
             Ok(answer)
+        }
+        8 => {
+            let selected = services.selected.clone().map(|preset| {
+                let name =
+                    name(services, &preset).unwrap_or_else(|| services.selected_name.clone());
+                (preset, name)
+            });
+            preset_value(services.carried()?, selected)
+        }
+        9 => {
+            let preset = preset()?;
+            let found =
+                name(services, &preset).ok_or_else(|| format!("Unknown preset '{}'", preset.id))?;
+            let values = match preset.source {
+                PresetSource::Factory => PRESETS
+                    .iter()
+                    .position(|(id, _, _)| *id == preset.id)
+                    .map(|at| json::parse(PRESET_VALUES[at]).map_err(|error| error.0))
+                    .transpose()?,
+                PresetSource::User => services.user_values.get(&preset.id).cloned(),
+            };
+            let Some(Json::Object(values)) = values else {
+                return Err(format!("Unknown preset '{}'", preset.id));
+            };
+            preset_value(values, Some((preset, found)))
+        }
+        10 => {
+            let Json::Object(members) = request()? else {
+                return Err("expected a request object".to_owned());
+            };
+            let value = json::member(&members, "value")
+                .and_then(<PresetValue as json::StateValue>::read_json)
+                .map_err(|error| error.0)?;
+            let before = Box::new(services.settings());
+            services.apply_value(&value)?;
+            if json::member(&members, "history").is_ok() {
+                let after = Box::new(services.settings());
+                services.undo.push(Change::Applied { before, after });
+                services.redo.clear();
+            }
+            Ok(String::new())
         }
         _ => Err("Unknown presets operation".to_owned()),
     }

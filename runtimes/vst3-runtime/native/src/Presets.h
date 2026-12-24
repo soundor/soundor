@@ -77,6 +77,15 @@ namespace soundor::vst3
         [[nodiscard]] std::uint64_t listRevision() const noexcept { return revision; }
         // Throws std::invalid_argument for a preset that is not in the list.
         void load(const PresetRef& preset, const history::Options& options = {});
+        // What presets carry as it is now, and the selection, as a `preset`
+        // value (StateSchema::presetValue()).
+        [[nodiscard]] json::Value capture() const;
+        // A preset's values, as one, without loading it; throws as load().
+        [[nodiscard]] json::Value read(const PresetRef& preset) const;
+        // Sets a `preset` value as load() sets a preset, and the selection to
+        // the value's; onLoaded() is not told. Throws std::invalid_argument
+        // for what is not one.
+        void apply(const json::Value& value, const history::Options& options = {});
         [[nodiscard]] Selection snapshot() const;
         [[nodiscard]] std::string snapshotJson() const;
         // The selection as a document saves it: null, or {"source","id","name"}.
@@ -144,6 +153,15 @@ namespace soundor::vst3
         // changed) and puts it in the list.
         PresetRef store(const UserPreset* previous, std::string_view name, const std::string& metadata,
                         std::optional<std::string> text, bool select, const PresetDocument* values);
+        // Writes what presets carry, resets what a load resets, and selects.
+        void write(const std::vector<std::pair<std::size_t, double>>& values,
+                   const std::map<std::string, std::string>& fields, const std::string& selected,
+                   const std::string& label, bool recorded);
+        // A `preset` value of these.
+        [[nodiscard]] json::Value value(const std::vector<std::pair<std::size_t, double>>& values,
+                                        const std::map<std::string, std::string>& fields, json::Value selected) const;
+        [[nodiscard]] std::vector<std::pair<std::size_t, double>> currentParameters() const;
+        [[nodiscard]] std::map<std::string, std::string> currentState() const;
         void selectPreset(const PresetRef& preset, const std::string& name);
         void sortUser();
         [[nodiscard]] bool matches(const Preset& preset) const;

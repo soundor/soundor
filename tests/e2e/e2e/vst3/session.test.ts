@@ -4,6 +4,12 @@
 import { launchPlugin, noise } from '@soundor/vitest-e2e';
 import { expect, test } from 'vitest';
 
+import {
+  olderCompare,
+  olderProject,
+  olderReport,
+} from '../support/older-project';
+
 test('a saved session comes back in the UI of a new instance', async () => {
   const first = await launchPlugin();
   await first.parameter('Gain').set(0.25);
@@ -175,4 +181,54 @@ test('every preset load resets what is declared so, and automation goes on', asy
   const other = await launchPlugin();
   await other.host.setState(state);
   await expect(other.parameter('Trim')).toHaveNormalizedValue(0.25);
+});
+
+test('A/B switches the whole sound as one undo step, and is saved with the session', async () => {
+  const plugin = await launchPlugin();
+  const compare = plugin.getByDebugId('compare');
+  const gain = plugin.parameter('Gain');
+  const preset = plugin.getByDebugId('preset.current');
+  const toggle = plugin.getByRole('button', { name: 'A/B' });
+  await plugin.getByRole('button', { name: 'Quiet invert' }).click();
+  await toggle.click();
+  await expect(compare).toHaveText('B, other 0.50, slots none, versions none');
+  await gain.set(1);
+  await expect(preset).toHaveText('Quiet invert (modified)');
+
+  await toggle.click();
+  await expect(compare).toHaveText('A, other 2.00, slots none, versions none');
+  await expect(preset).toHaveText('Quiet invert');
+  await expect(gain).toHaveNormalizedValue(0.25);
+  await plugin.getByRole('button', { name: 'Undo' }).click();
+  await expect(compare).toHaveText('B, other 0.50, slots none, versions none');
+  await expect(gain).toHaveNormalizedValue(1);
+
+  await plugin.getByRole('button', { name: 'Keep', exact: true }).click();
+  const text = 'B, other 0.50, slots 2.00, versions V1 2.00';
+  await expect(compare).toHaveText(text);
+  const other = await launchPlugin();
+  await other.host.setState(await plugin.host.getState());
+  await expect(other.getByDebugId('compare')).toHaveText(text);
+  await other.getByRole('button', { name: 'A/B' }).click();
+  // The processor plays it: gain 0.5, level 0.5, inverted.
+  const input = noise({ seconds: 0.1, amplitude: 0.5, seed: 4 });
+  const { outputs } = await other.host.process({ inputs: [[input, input]] });
+  expect(outputs[0]![0]).toBeCloseToAudio(
+    input.map((sample) => -0.25 * sample),
+  );
+});
+
+test('an older project comes back migrated, with each preset value in it', async () => {
+  const plugin = await launchPlugin();
+  const { component, ...rest } = await plugin.host.getState();
+  const saved = JSON.parse(new TextDecoder().decode(component)) as object;
+  await plugin.host.setState({
+    ...rest,
+    component: new TextEncoder().encode(
+      JSON.stringify({ ...saved, ...olderProject }),
+    ),
+  });
+  await expect(plugin.getByDebugId('compare')).toHaveText(olderCompare);
+  await expect(plugin.getByDebugId('restore')).toHaveText(olderReport);
+  await expect(plugin.parameter('Gain')).toHaveNormalizedValue(0.75);
 });

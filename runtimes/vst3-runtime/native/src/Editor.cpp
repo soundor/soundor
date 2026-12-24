@@ -269,7 +269,7 @@ namespace soundor::vst3
                 midi::install(context, midiHost);
             history::install(context, target->historyManager());
             modules::installState(context, *target);
-            modules::installPresets(context, target->presetService());
+            modules::installPresets(context, target->presetService(), target->schema());
             modules::installNative(context, *target);
         };
         options.dispatchModules = [](js::Context& context)

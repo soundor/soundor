@@ -98,7 +98,33 @@ ${PRELUDE}
   /** Every parameter declared in soundor.config, by id. */
   export const parameters: ${map};
 }
+${renderPresetParametersDts(parameters)}`;
+}
+
+/** What `PresetValue.parameters` holds, by id. */
+function renderPresetParametersDts(
+  parameters: readonly CoreParameter[],
+): string {
+  const carried = parameters
+    .filter(presetCarries)
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
+  if (carried.length === 0) return '';
+  return `
+declare module 'soundor:presets' {
+  interface PresetParameters {
+${carried.map((p) => `    readonly ${propertyKey(p.id)}: ${valueType(p)};`).join('\n')}
+  }
+}
 `;
+}
+
+/** Whether presets carry a parameter, as `@soundor/config` decides it. */
+function presetCarries(p: CoreParameter): boolean {
+  return (
+    (p.preset ?? true) === true &&
+    p.role !== 'bypass' &&
+    p.access !== 'readOnly'
+  );
 }
 
 function valueType(parameter: CoreParameter): string {

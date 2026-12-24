@@ -23,6 +23,30 @@
 //! assert_eq!(doc.parameter("band3Solo"), None);
 //! ```
 //!
+//! `migrate` runs on the project, then on each `preset` value of an earlier
+//! schema in it (a compare side, a slot), from that value's own version, and
+//! on each preset file: leave the `preset` values in a document alone. What
+//! had another type before becomes one with [`Document::preset`]:
+//!
+//! ```
+//! # use soundor::Document;
+//! // Schema 2 keeps compare's other side as a `preset`, not a struct.
+//! fn migrate(from: u32, doc: &mut Document) {
+//!     if from < 2 {
+//!         if let Some(soundor::json::Json::Object(old)) = doc.remove_state("compareOther") {
+//!             let mut preset = Document::preset(2);
+//!             for (name, value) in old {
+//!                 preset.set_parameter(&name, value);
+//!             }
+//!             doc.set_state("compareOther", preset);
+//!         }
+//!     }
+//! }
+//! # let mut doc = Document::from_json(r#"{"version":1,"state":{"compareOther":{"gain":0.5}}}"#).unwrap();
+//! # migrate(1, &mut doc);
+//! # assert_eq!(doc.state_value::<Document>("compareOther").unwrap().parameter_f64("gain"), Some(0.5));
+//! ```
+//!
 //! The document is JSON, as the runtimes save it: a parameter's value is a
 //! number, a boolean or a choice's option value; a state field's is its
 //! [state JSON](crate::json). Nothing here checks values against the
@@ -40,6 +64,33 @@ pub struct Document {
 }
 
 impl Document {
+    /// An empty preset document, to set as the value of a state field of
+    /// type `preset`. `schema` is the schema version whose parameter ids and
+    /// state names the code gives it: the one `migrate` moves to here, never
+    /// the config's current one, or a later migration would skip it. What it
+    /// is not given takes its default.
+    pub fn preset(schema: u32) -> Self {
+        let mut document = Self::empty_preset();
+        document
+            .members
+            .push(("schema".into(), Json::Number(schema.to_string())));
+        document
+    }
+
+    /// A preset document that says no schema: the plugin's current one.
+    pub(crate) fn empty_preset() -> Self {
+        Self {
+            members: vec![
+                ("version".into(), Json::Number("1".into())),
+                ("kind".into(), Json::String("preset".into())),
+            ],
+        }
+    }
+
+    pub(crate) fn member(&self, name: &str) -> Option<&Json> {
+        get(&self.members, name)
+    }
+
     /// Reads a document's JSON.
     pub fn from_json(text: &str) -> Result<Self, JsonError> {
         match json::parse(text)? {
@@ -168,6 +219,22 @@ impl Document {
         match get_mut(&mut self.members, name) {
             Some(Json::Object(members)) => members,
             _ => unreachable!("the section was just made an object"),
+        }
+    }
+}
+
+/// A document held in a state field: a `preset` value.
+impl StateValue for Document {
+    fn write_json(&self, out: &mut String) -> Result<(), JsonError> {
+        out.push_str(&self.to_json());
+        Ok(())
+    }
+    fn read_json(value: &Json) -> Result<Self, JsonError> {
+        match value {
+            Json::Object(members) => Ok(Self {
+                members: members.clone(),
+            }),
+            _ => Err(JsonError("a Soundor document is an object".into())),
         }
     }
 }
@@ -317,6 +384,24 @@ mod tests {
         assert_eq!(
             doc.to_json(),
             r#"{"version":1,"written":"x","parameters":{"mode":"warm","on":true,"level":0.5,"mix":0.25},"state":{"bands":[{"gain":1},{"gain":2}],"soloBand":2,"compareOther":null}}"#
+        );
+    }
+
+    #[test]
+    fn makes_preset_values_for_state() {
+        let mut doc = Document::from_json(r#"{"version":1}"#).unwrap();
+        let mut preset = Document::preset(2);
+        preset.set_parameter("gain", 0.5);
+        doc.set_state("slots", vec![preset.clone()]);
+        doc.set_state("compareOther", Some(preset.clone()));
+        let json = r#"{"version":1,"kind":"preset","schema":2,"parameters":{"gain":0.5}}"#;
+        assert_eq!(
+            doc.to_json(),
+            format!(r#"{{"version":1,"state":{{"slots":[{json}],"compareOther":{json}}}}}"#)
+        );
+        assert_eq!(
+            doc.state_value::<Vec<Document>>("slots"),
+            Some(vec![preset])
         );
     }
 

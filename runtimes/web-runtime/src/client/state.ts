@@ -7,6 +7,7 @@ import {
   readSnapshot,
   savedPresetSelection,
   restoreSnapshot,
+  stalePresets,
   stateJson,
   type RestoreReport,
   type RestoreVersions,
@@ -21,9 +22,13 @@ import { report } from './report';
 
 /**
  * The plugin's Rust `migrate` function: a saved document written with schema
- * `from`, rewritten for the current one. Throws why it failed.
+ * `from`, rewritten for the current one. Throws (or rejects with) why it
+ * failed, and can be called again after.
  */
-export type Migrate = (from: number, document: string) => string;
+export type Migrate = (
+  from: number,
+  document: string,
+) => string | Promise<string>;
 
 /** One standalone application: hydrate before evaluating user modules. */
 export class ApplicationState {
@@ -170,19 +175,23 @@ export class ApplicationState {
   }
   /**
    * Restores the saved document: migrated first when it is older than the
-   * schema and the plugin has `migrate`, kept as it is for saving when it is
-   * newer.
+   * schema and the plugin has `migrate`, and so are the `preset` values in
+   * it, one by one; kept as it is for saving when it is newer.
    */
   async #hydrate(text: string): Promise<void> {
     const saved = readSnapshot(text);
     let snapshot = saved;
-    const versions: { migrated?: boolean; migrationError?: string } = {};
+    const versions: {
+      migrated?: boolean;
+      migrationError?: string;
+      unmigrated: string[];
+    } = { unmigrated: [] };
     if (saved.schema < this.schemaVersion) {
       const migrate = await this.migration?.();
       if (migrate !== undefined)
         try {
           snapshot = {
-            ...readSnapshot(migrate(saved.schema, text)),
+            ...readSnapshot(await migrate(saved.schema, text)),
             schema: saved.schema,
           };
           versions.migrated = true;
@@ -191,6 +200,18 @@ export class ApplicationState {
             error instanceof Error ? error.message : String(error);
         }
     }
+    const stale = stalePresets(snapshot, this.store.schema, this.schemaVersion);
+    const migrate = stale.length > 0 ? await this.migration?.() : undefined;
+    if (migrate !== undefined)
+      for (const { path, from, text: preset, replace } of stale)
+        try {
+          replace(await migrate(from, preset));
+        } catch (error) {
+          versions.unmigrated.push(path);
+          console.warn(
+            `[Soundor] ${path} was read without its migration: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
     const newer = saved.schema > this.schemaVersion;
     this.restore(snapshot, { ...versions, preserved: newer });
     if (newer) this.#preserved = text;

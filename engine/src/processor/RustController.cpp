@@ -71,7 +71,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
         bool readType(DescriptorReader& reader, ControllerContract& contract, std::uint32_t& node, int depth)
         {
             std::uint8_t tag = 0;
-            if (depth > 32 || ! reader.u8(tag) || tag > static_cast<std::uint8_t>(Tag::Nullable))
+            if (depth > 32 || ! reader.u8(tag) || tag > static_cast<std::uint8_t>(Tag::Preset))
                 return false;
             ControllerContract::Type type;
             type.tag = static_cast<Tag>(tag);

@@ -2251,6 +2251,439 @@
       }
      }
     }
+   },
+   {
+    "id": "trim",
+    "label": "trim",
+    "type": "float32",
+    "access": "automatable",
+    "min": 0,
+    "max": 1,
+    "default": 0,
+    "step": 0,
+    "unit": "",
+    "choices": [],
+    "group": "",
+    "role": "",
+    "vstId": 3568674,
+    "stepCount": 0,
+    "semantics": {
+     "valueType": "float32",
+     "toValue": {
+      "kind": "let",
+      "type": "float32",
+      "value": {
+       "kind": "binary",
+       "type": "float64",
+       "operator": "max",
+       "left": {
+        "kind": "literal",
+        "type": "float64",
+        "value": 0
+       },
+       "right": {
+        "kind": "binary",
+        "type": "float64",
+        "operator": "min",
+        "left": {
+         "kind": "literal",
+         "type": "float64",
+         "value": 1
+        },
+        "right": {
+         "kind": "input",
+         "type": "float64",
+         "name": "normalized"
+        }
+       }
+      },
+      "variable": "v0",
+      "body": {
+       "kind": "if",
+       "type": "float32",
+       "condition": {
+        "kind": "binary",
+        "type": "boolean",
+        "operator": "lte",
+        "left": {
+         "kind": "variable",
+         "type": "float64",
+         "name": "v0"
+        },
+        "right": {
+         "kind": "literal",
+         "type": "float64",
+         "value": 0
+        }
+       },
+       "then": {
+        "kind": "literal",
+        "type": "float32",
+        "value": 0
+       },
+       "else": {
+        "kind": "if",
+        "type": "float32",
+        "condition": {
+         "kind": "binary",
+         "type": "boolean",
+         "operator": "gte",
+         "left": {
+          "kind": "variable",
+          "type": "float64",
+          "name": "v0"
+         },
+         "right": {
+          "kind": "literal",
+          "type": "float64",
+          "value": 1
+         }
+        },
+        "then": {
+         "kind": "literal",
+         "type": "float32",
+         "value": 1
+        },
+        "else": {
+         "kind": "let",
+         "type": "float32",
+         "value": {
+          "kind": "binary",
+          "type": "float64",
+          "operator": "max",
+          "left": {
+           "kind": "literal",
+           "type": "float64",
+           "value": 0
+          },
+          "right": {
+           "kind": "binary",
+           "type": "float64",
+           "operator": "min",
+           "left": {
+            "kind": "literal",
+            "type": "float64",
+            "value": 1
+           },
+           "right": {
+            "kind": "binary",
+            "type": "float64",
+            "operator": "add",
+            "left": {
+             "kind": "literal",
+             "type": "float64",
+             "value": 0
+            },
+            "right": {
+             "kind": "binary",
+             "type": "float64",
+             "operator": "mul",
+             "left": {
+              "kind": "variable",
+              "type": "float64",
+              "name": "v0"
+             },
+             "right": {
+              "kind": "literal",
+              "type": "float64",
+              "value": 1
+             }
+            }
+           }
+          }
+         },
+         "variable": "v1",
+         "body": {
+          "kind": "convert",
+          "type": "float32",
+          "operand": {
+           "kind": "variable",
+           "type": "float64",
+           "name": "v1"
+          }
+         }
+        }
+       }
+      }
+     },
+     "toNormalized": {
+      "kind": "let",
+      "type": "float64",
+      "value": {
+       "kind": "binary",
+       "type": "float64",
+       "operator": "max",
+       "left": {
+        "kind": "literal",
+        "type": "float64",
+        "value": 0
+       },
+       "right": {
+        "kind": "binary",
+        "type": "float64",
+        "operator": "min",
+        "left": {
+         "kind": "literal",
+         "type": "float64",
+         "value": 1
+        },
+        "right": {
+         "kind": "convert",
+         "type": "float64",
+         "operand": {
+          "kind": "input",
+          "type": "float32",
+          "name": "value"
+         }
+        }
+       }
+      },
+      "variable": "v0",
+      "body": {
+       "kind": "if",
+       "type": "float64",
+       "condition": {
+        "kind": "binary",
+        "type": "boolean",
+        "operator": "lte",
+        "left": {
+         "kind": "variable",
+         "type": "float64",
+         "name": "v0"
+        },
+        "right": {
+         "kind": "literal",
+         "type": "float64",
+         "value": 0
+        }
+       },
+       "then": {
+        "kind": "literal",
+        "type": "float64",
+        "value": 0
+       },
+       "else": {
+        "kind": "if",
+        "type": "float64",
+        "condition": {
+         "kind": "binary",
+         "type": "boolean",
+         "operator": "gte",
+         "left": {
+          "kind": "variable",
+          "type": "float64",
+          "name": "v0"
+         },
+         "right": {
+          "kind": "literal",
+          "type": "float64",
+          "value": 1
+         }
+        },
+        "then": {
+         "kind": "literal",
+         "type": "float64",
+         "value": 1
+        },
+        "else": {
+         "kind": "binary",
+         "type": "float64",
+         "operator": "max",
+         "left": {
+          "kind": "literal",
+          "type": "float64",
+          "value": 0
+         },
+         "right": {
+          "kind": "binary",
+          "type": "float64",
+          "operator": "min",
+          "left": {
+           "kind": "literal",
+           "type": "float64",
+           "value": 1
+          },
+          "right": {
+           "kind": "binary",
+           "type": "float64",
+           "operator": "div",
+           "left": {
+            "kind": "binary",
+            "type": "float64",
+            "operator": "sub",
+            "left": {
+             "kind": "variable",
+             "type": "float64",
+             "name": "v0"
+            },
+            "right": {
+             "kind": "literal",
+             "type": "float64",
+             "value": 0
+            }
+           },
+           "right": {
+            "kind": "literal",
+            "type": "float64",
+            "value": 1
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "constrain": {
+      "kind": "let",
+      "type": "float32",
+      "value": {
+       "kind": "binary",
+       "type": "float64",
+       "operator": "max",
+       "left": {
+        "kind": "literal",
+        "type": "float64",
+        "value": 0
+       },
+       "right": {
+        "kind": "binary",
+        "type": "float64",
+        "operator": "min",
+        "left": {
+         "kind": "literal",
+         "type": "float64",
+         "value": 1
+        },
+        "right": {
+         "kind": "input",
+         "type": "float64",
+         "name": "value"
+        }
+       }
+      },
+      "variable": "v0",
+      "body": {
+       "kind": "convert",
+       "type": "float32",
+       "operand": {
+        "kind": "variable",
+        "type": "float64",
+        "name": "v0"
+       }
+      }
+     },
+     "format": {
+      "kind": "fixed",
+      "type": "string",
+      "operand": {
+       "kind": "input",
+       "type": "float32",
+       "name": "value"
+      },
+      "digits": 3
+     },
+     "parse": {
+      "kind": "map",
+      "type": "float32?",
+      "operand": {
+       "kind": "parse",
+       "type": "float32?",
+       "operand": {
+        "kind": "input",
+        "type": "string",
+        "name": "text"
+       }
+      },
+      "variable": "v0",
+      "body": {
+       "kind": "if",
+       "type": "float32?",
+       "condition": {
+        "kind": "binary",
+        "type": "boolean",
+        "operator": "and",
+        "left": {
+         "kind": "binary",
+         "type": "boolean",
+         "operator": "gte",
+         "left": {
+          "kind": "variable",
+          "type": "float32",
+          "name": "v0"
+         },
+         "right": {
+          "kind": "literal",
+          "type": "float32",
+          "value": 0
+         }
+        },
+        "right": {
+         "kind": "binary",
+         "type": "boolean",
+         "operator": "lte",
+         "left": {
+          "kind": "variable",
+          "type": "float32",
+          "name": "v0"
+         },
+         "right": {
+          "kind": "literal",
+          "type": "float32",
+          "value": 1
+         }
+        }
+       },
+       "then": {
+        "kind": "let",
+        "type": "float32",
+        "value": {
+         "kind": "binary",
+         "type": "float64",
+         "operator": "max",
+         "left": {
+          "kind": "literal",
+          "type": "float64",
+          "value": 0
+         },
+         "right": {
+          "kind": "binary",
+          "type": "float64",
+          "operator": "min",
+          "left": {
+           "kind": "literal",
+           "type": "float64",
+           "value": 1
+          },
+          "right": {
+           "kind": "convert",
+           "type": "float64",
+           "operand": {
+            "kind": "variable",
+            "type": "float32",
+            "name": "v0"
+           }
+          }
+         }
+        },
+        "variable": "v1",
+        "body": {
+         "kind": "convert",
+         "type": "float32",
+         "operand": {
+          "kind": "variable",
+          "type": "float64",
+          "name": "v1"
+         }
+        }
+       },
+       "else": {
+        "kind": "literal",
+        "type": "float32?",
+        "value": null
+       }
+      }
+     }
+    }
    }
   ],
   "groups": [],
@@ -2332,6 +2765,19 @@
      "lifetime": "persistent"
     },
     {
+     "name": "other",
+     "type": {
+      "kind": "nullable",
+      "inner": {
+       "kind": "preset"
+      }
+     },
+     "default": "null",
+     "maxLength": null,
+     "audio": false,
+     "lifetime": "persistent"
+    },
+    {
      "name": "pattern",
      "type": {
       "kind": "array",
@@ -2402,6 +2848,19 @@
      "lifetime": "persistent"
     },
     {
+     "name": "slots",
+     "type": {
+      "kind": "array",
+      "element": {
+       "kind": "preset"
+      }
+     },
+     "default": "[]",
+     "maxLength": 3,
+     "audio": false,
+     "lifetime": "persistent"
+    },
+    {
      "name": "solo",
      "type": {
       "kind": "nullable",
@@ -2422,6 +2881,21 @@
       "name": "string"
      },
      "default": "\"Init\"",
+     "maxLength": null,
+     "audio": false,
+     "lifetime": "persistent"
+    },
+    {
+     "name": "versions",
+     "type": {
+      "kind": "array",
+      "element": {
+       "kind": "declared",
+       "name": "Version",
+       "declaration": "struct"
+      }
+     },
+     "default": "[]",
      "maxLength": null,
      "audio": false,
      "lifetime": "persistent"
@@ -2502,6 +2976,25 @@
        }
       }
      ]
+    },
+    {
+     "kind": "struct",
+     "name": "Version",
+     "fields": [
+      {
+       "name": "name",
+       "type": {
+        "kind": "primitive",
+        "name": "string"
+       }
+      },
+      {
+       "name": "sound",
+       "type": {
+        "kind": "preset"
+       }
+      }
+     ]
     }
    ],
    "audio": {
@@ -2516,7 +3009,10 @@
    "mode",
    "on"
   ],
-  "presetState": [],
+  "presetState": [
+   "bands",
+   "seed"
+  ],
   "presetResetParameters": [],
   "presetResetState": [
    "audition",
@@ -2530,7 +3026,7 @@
   "streams": [],
   "events": [],
   "contract": {
-   "parameters": 5,
+   "parameters": 6,
    "published": 0,
    "streams": 0,
    "stateSize": 0
@@ -2539,13 +3035,14 @@
  "cases": [
   {
    "name": "a document that fits",
-   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"zoom\":4}}",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false,\"trim\":0.5},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"other\":null,\"slots\":[],\"versions\":[],\"zoom\":4}}",
    "parameters": [
     1.5,
     -0.75,
     1,
     1,
-    0
+    0,
+    0.5
    ],
    "state": {
     "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
@@ -2553,11 +3050,14 @@
     "count": "-3",
     "level": "0.5",
     "offset": "\"-9223372036854775808\"",
+    "other": "null",
     "pattern": "[4,5,6]",
     "precise": "0.1",
     "seed": "\"18446744073709551615\"",
     "shape": "\"square\"",
+    "slots": "[]",
     "title": "\"Mine\"",
+    "versions": "[]",
     "zoom": "4",
     "audition": "\"saw\"",
     "selected": "2"
@@ -2580,7 +3080,8 @@
     0,
     0,
     0,
-    1
+    1,
+    0
    ],
    "state": {
     "bands": "[{\"gain\":1,\"shape\":\"sine\",\"solo\":false}]",
@@ -2588,11 +3089,14 @@
     "count": "1",
     "level": "0.25",
     "offset": "\"0\"",
+    "other": "null",
     "pattern": "[1,2]",
     "precise": "0.5",
     "seed": "\"3\"",
     "shape": "\"saw\"",
+    "slots": "[]",
     "title": "\"Init\"",
+    "versions": "[]",
     "zoom": "1",
     "audition": "\"saw\"",
     "selected": "2"
@@ -2625,6 +3129,10 @@
       "reason": "missing"
      },
      {
+      "path": "parameters.trim",
+      "reason": "missing"
+     },
+     {
       "path": "state.bands",
       "reason": "missing"
      },
@@ -2645,6 +3153,10 @@
       "reason": "missing"
      },
      {
+      "path": "state.other",
+      "reason": "missing"
+     },
+     {
       "path": "state.pattern",
       "reason": "missing"
      },
@@ -2661,7 +3173,15 @@
       "reason": "missing"
      },
      {
+      "path": "state.slots",
+      "reason": "missing"
+     },
+     {
       "path": "state.title",
+      "reason": "missing"
+     },
+     {
+      "path": "state.versions",
       "reason": "missing"
      },
      {
@@ -2674,13 +3194,14 @@
   },
   {
    "name": "values of state that is no longer saved",
-   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"zoom\":4,\"scratch\":7,\"solo\":\"junk\",\"selected\":9}}",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false,\"trim\":0.5},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"other\":null,\"slots\":[],\"versions\":[],\"zoom\":4,\"scratch\":7,\"solo\":\"junk\",\"selected\":9}}",
    "parameters": [
     1.5,
     -0.75,
     1,
     1,
-    0
+    0,
+    0.5
    ],
    "state": {
     "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
@@ -2688,11 +3209,14 @@
     "count": "-3",
     "level": "0.5",
     "offset": "\"-9223372036854775808\"",
+    "other": "null",
     "pattern": "[4,5,6]",
     "precise": "0.1",
     "seed": "\"18446744073709551615\"",
     "shape": "\"square\"",
+    "slots": "[]",
     "title": "\"Mine\"",
+    "versions": "[]",
     "zoom": "4",
     "audition": "\"saw\"",
     "selected": "2"
@@ -2713,13 +3237,14 @@
   },
   {
    "name": "envelope keys and values a later version added",
-   "document": "{\"version\":1,\"written\":\"2027-01-01\",\"schema\":2,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false,\"width\":0.5},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"zoom\":4,\"history\":[]}}",
+   "document": "{\"version\":1,\"written\":\"2027-01-01\",\"schema\":2,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false,\"trim\":0.5,\"width\":0.5},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"other\":null,\"slots\":[],\"versions\":[],\"zoom\":4,\"history\":[]}}",
    "parameters": [
     1.5,
     -0.75,
     1,
     1,
-    0
+    0,
+    0.5
    ],
    "state": {
     "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
@@ -2727,11 +3252,14 @@
     "count": "-3",
     "level": "0.5",
     "offset": "\"-9223372036854775808\"",
+    "other": "null",
     "pattern": "[4,5,6]",
     "precise": "0.1",
     "seed": "\"18446744073709551615\"",
     "shape": "\"square\"",
+    "slots": "[]",
     "title": "\"Mine\"",
+    "versions": "[]",
     "zoom": "4",
     "audition": "\"saw\"",
     "selected": "2"
@@ -2751,13 +3279,14 @@
   },
   {
    "name": "parameters that no longer fit",
-   "document": "{\"version\":1,\"parameters\":{\"gain\":3,\"detune\":0.3,\"octave\":1.5,\"mode\":\"hot\",\"on\":\"yes\"},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"zoom\":4}}",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":3,\"detune\":0.3,\"octave\":1.5,\"mode\":\"hot\",\"on\":\"yes\"},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"other\":null,\"slots\":[],\"versions\":[],\"zoom\":4}}",
    "parameters": [
     2,
     0.25,
     2,
     0,
-    1
+    1,
+    0
    ],
    "state": {
     "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
@@ -2765,11 +3294,14 @@
     "count": "-3",
     "level": "0.5",
     "offset": "\"-9223372036854775808\"",
+    "other": "null",
     "pattern": "[4,5,6]",
     "precise": "0.1",
     "seed": "\"18446744073709551615\"",
     "shape": "\"square\"",
+    "slots": "[]",
     "title": "\"Mine\"",
+    "versions": "[]",
     "zoom": "4",
     "audition": "\"saw\"",
     "selected": "2"
@@ -2800,6 +3332,10 @@
      {
       "path": "parameters.on",
       "reason": "wrong type"
+     },
+     {
+      "path": "parameters.trim",
+      "reason": "missing"
      }
     ],
     "ignored": []
@@ -2807,13 +3343,14 @@
   },
   {
    "name": "parameters below their range and a float32 written with all its digits",
-   "document": "{\"version\":1,\"parameters\":{\"gain\":0.1,\"detune\":-2,\"octave\":-9,\"mode\":7,\"on\":true},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"zoom\":4}}",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":0.1,\"detune\":-2,\"octave\":-9,\"mode\":7,\"on\":true},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"other\":null,\"slots\":[],\"versions\":[],\"zoom\":4}}",
    "parameters": [
     0.10000000149011612,
     -1,
     -2,
     0,
-    1
+    1,
+    0
    ],
    "state": {
     "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
@@ -2821,11 +3358,14 @@
     "count": "-3",
     "level": "0.5",
     "offset": "\"-9223372036854775808\"",
+    "other": "null",
     "pattern": "[4,5,6]",
     "precise": "0.1",
     "seed": "\"18446744073709551615\"",
     "shape": "\"square\"",
+    "slots": "[]",
     "title": "\"Mine\"",
+    "versions": "[]",
     "zoom": "4",
     "audition": "\"saw\"",
     "selected": "2"
@@ -2848,6 +3388,10 @@
      {
       "path": "parameters.mode",
       "reason": "wrong type"
+     },
+     {
+      "path": "parameters.trim",
+      "reason": "missing"
      }
     ],
     "ignored": []
@@ -2855,13 +3399,14 @@
   },
   {
    "name": "struct members added and removed",
-   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true,\"width\":3},{\"gain\":1}],\"compare\":{\"bands\":[{\"shape\":\"sine\"}],\"label\":null,\"slot\":\"B\"},\"zoom\":4}}",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false,\"trim\":0.5},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true,\"width\":3},{\"gain\":1}],\"compare\":{\"bands\":[{\"shape\":\"sine\"}],\"label\":null,\"slot\":\"B\"},\"other\":null,\"slots\":[],\"versions\":[],\"zoom\":4}}",
    "parameters": [
     1.5,
     -0.75,
     1,
     1,
-    0
+    0,
+    0.5
    ],
    "state": {
     "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true},{\"gain\":1,\"shape\":\"sine\",\"solo\":false}]",
@@ -2869,11 +3414,14 @@
     "count": "-3",
     "level": "0.5",
     "offset": "\"-9223372036854775808\"",
+    "other": "null",
     "pattern": "[4,5,6]",
     "precise": "0.1",
     "seed": "\"18446744073709551615\"",
     "shape": "\"square\"",
+    "slots": "[]",
     "title": "\"Mine\"",
+    "versions": "[]",
     "zoom": "4",
     "audition": "\"saw\"",
     "selected": "2"
@@ -2910,13 +3458,14 @@
   },
   {
    "name": "nested values of the wrong type",
-   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":\"loud\",\"shape\":\"noise\",\"solo\":1},4,null],\"compare\":{\"bands\":\"none\",\"label\":5},\"zoom\":4}}",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false,\"trim\":0.5},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":\"loud\",\"shape\":\"noise\",\"solo\":1},4,null],\"compare\":{\"bands\":\"none\",\"label\":5},\"other\":null,\"slots\":[],\"versions\":[],\"zoom\":4}}",
    "parameters": [
     1.5,
     -0.75,
     1,
     1,
-    0
+    0,
+    0.5
    ],
    "state": {
     "bands": "[{\"gain\":0,\"shape\":\"sine\",\"solo\":false},{\"gain\":0,\"shape\":\"sine\",\"solo\":false},{\"gain\":0,\"shape\":\"sine\",\"solo\":false}]",
@@ -2924,11 +3473,14 @@
     "count": "-3",
     "level": "0.5",
     "offset": "\"-9223372036854775808\"",
+    "other": "null",
     "pattern": "[4,5,6]",
     "precise": "0.1",
     "seed": "\"18446744073709551615\"",
     "shape": "\"square\"",
+    "slots": "[]",
     "title": "\"Mine\"",
+    "versions": "[]",
     "zoom": "4",
     "audition": "\"saw\"",
     "selected": "2"
@@ -2974,13 +3526,14 @@
   },
   {
    "name": "numbers out of range and fractions",
-   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"Mine\",\"level\":1e+39,\"count\":2.5,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0,\"shape\":\"square\",\"pattern\":[1.5,-2.5,3000000000],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"zoom\":4}}",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false,\"trim\":0.5},\"state\":{\"title\":\"Mine\",\"level\":1e+39,\"count\":2.5,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0,\"shape\":\"square\",\"pattern\":[1.5,-2.5,3000000000],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"other\":null,\"slots\":[],\"versions\":[],\"zoom\":4}}",
    "parameters": [
     1.5,
     -0.75,
     1,
     1,
-    0
+    0,
+    0.5
    ],
    "state": {
     "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
@@ -2988,11 +3541,14 @@
     "count": "3",
     "level": "3.4028234663852886e+38",
     "offset": "\"-9223372036854775808\"",
+    "other": "null",
     "pattern": "[2,-2,2147483647]",
     "precise": "0",
     "seed": "\"18446744073709551615\"",
     "shape": "\"square\"",
+    "slots": "[]",
     "title": "\"Mine\"",
+    "versions": "[]",
     "zoom": "4",
     "audition": "\"saw\"",
     "selected": "2"
@@ -3030,13 +3586,14 @@
   },
   {
    "name": "negative fractions and the other float32 bound",
-   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"Mine\",\"level\":-1e+39,\"count\":-2.5,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"zoom\":4}}",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false,\"trim\":0.5},\"state\":{\"title\":\"Mine\",\"level\":-1e+39,\"count\":-2.5,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"other\":null,\"slots\":[],\"versions\":[],\"zoom\":4}}",
    "parameters": [
     1.5,
     -0.75,
     1,
     1,
-    0
+    0,
+    0.5
    ],
    "state": {
     "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
@@ -3044,11 +3601,14 @@
     "count": "-2",
     "level": "-3.4028234663852886e+38",
     "offset": "\"-9223372036854775808\"",
+    "other": "null",
     "pattern": "[4,5,6]",
     "precise": "0.1",
     "seed": "\"18446744073709551615\"",
     "shape": "\"square\"",
+    "slots": "[]",
     "title": "\"Mine\"",
+    "versions": "[]",
     "zoom": "4",
     "audition": "\"saw\"",
     "selected": "2"
@@ -3074,13 +3634,14 @@
   },
   {
    "name": "64-bit integers out of range and malformed",
-   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"-5\",\"offset\":\"99999999999999999999999\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"zoom\":4}}",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false,\"trim\":0.5},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"-5\",\"offset\":\"99999999999999999999999\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"other\":null,\"slots\":[],\"versions\":[],\"zoom\":4}}",
    "parameters": [
     1.5,
     -0.75,
     1,
     1,
-    0
+    0,
+    0.5
    ],
    "state": {
     "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
@@ -3088,11 +3649,14 @@
     "count": "-3",
     "level": "0.5",
     "offset": "\"9223372036854775807\"",
+    "other": "null",
     "pattern": "[4,5,6]",
     "precise": "0.1",
     "seed": "\"0\"",
     "shape": "\"square\"",
+    "slots": "[]",
     "title": "\"Mine\"",
+    "versions": "[]",
     "zoom": "4",
     "audition": "\"saw\"",
     "selected": "2"
@@ -3118,13 +3682,14 @@
   },
   {
    "name": "malformed 64-bit integers",
-   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"007\",\"offset\":\"-0\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"zoom\":4}}",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false,\"trim\":0.5},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"007\",\"offset\":\"-0\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"other\":null,\"slots\":[],\"versions\":[],\"zoom\":4}}",
    "parameters": [
     1.5,
     -0.75,
     1,
     1,
-    0
+    0,
+    0.5
    ],
    "state": {
     "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
@@ -3132,11 +3697,14 @@
     "count": "-3",
     "level": "0.5",
     "offset": "\"0\"",
+    "other": "null",
     "pattern": "[4,5,6]",
     "precise": "0.1",
     "seed": "\"3\"",
     "shape": "\"square\"",
+    "slots": "[]",
     "title": "\"Mine\"",
+    "versions": "[]",
     "zoom": "4",
     "audition": "\"saw\"",
     "selected": "2"
@@ -3162,13 +3730,14 @@
   },
   {
    "name": "64-bit integers as numbers",
-   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":7,\"offset\":\"9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"zoom\":4}}",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false,\"trim\":0.5},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":7,\"offset\":\"9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"other\":null,\"slots\":[],\"versions\":[],\"zoom\":4}}",
    "parameters": [
     1.5,
     -0.75,
     1,
     1,
-    0
+    0,
+    0.5
    ],
    "state": {
     "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
@@ -3176,11 +3745,14 @@
     "count": "-3",
     "level": "0.5",
     "offset": "\"9223372036854775807\"",
+    "other": "null",
     "pattern": "[4,5,6]",
     "precise": "0.1",
     "seed": "\"3\"",
     "shape": "\"square\"",
+    "slots": "[]",
     "title": "\"Mine\"",
+    "versions": "[]",
     "zoom": "4",
     "audition": "\"saw\"",
     "selected": "2"
@@ -3206,13 +3778,14 @@
   },
   {
    "name": "an array longer than its maxLength",
-   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[1,2,3,4,5],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"zoom\":4}}",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false,\"trim\":0.5},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[1,2,3,4,5],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"other\":null,\"slots\":[],\"versions\":[],\"zoom\":4}}",
    "parameters": [
     1.5,
     -0.75,
     1,
     1,
-    0
+    0,
+    0.5
    ],
    "state": {
     "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
@@ -3220,11 +3793,14 @@
     "count": "-3",
     "level": "0.5",
     "offset": "\"-9223372036854775808\"",
+    "other": "null",
     "pattern": "[1,2,3]",
     "precise": "0.1",
     "seed": "\"18446744073709551615\"",
     "shape": "\"square\"",
+    "slots": "[]",
     "title": "\"Mine\"",
+    "versions": "[]",
     "zoom": "4",
     "audition": "\"saw\"",
     "selected": "2"
@@ -3246,13 +3822,14 @@
   },
   {
    "name": "fields of the wrong type",
-   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":7,\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"triangle\",\"pattern\":{\"0\":1},\"bands\":\"all\",\"compare\":[],\"zoom\":4}}",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false,\"trim\":0.5},\"state\":{\"title\":7,\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"triangle\",\"pattern\":{\"0\":1},\"bands\":\"all\",\"compare\":[],\"other\":null,\"slots\":[],\"versions\":[],\"zoom\":4}}",
    "parameters": [
     1.5,
     -0.75,
     1,
     1,
-    0
+    0,
+    0.5
    ],
    "state": {
     "bands": "[{\"gain\":1,\"shape\":\"sine\",\"solo\":false}]",
@@ -3260,11 +3837,14 @@
     "count": "-3",
     "level": "0.5",
     "offset": "\"-9223372036854775808\"",
+    "other": "null",
     "pattern": "[1,2]",
     "precise": "0.1",
     "seed": "\"18446744073709551615\"",
     "shape": "\"saw\"",
+    "slots": "[]",
     "title": "\"Init\"",
+    "versions": "[]",
     "zoom": "4",
     "audition": "\"saw\"",
     "selected": "2"
@@ -3302,13 +3882,14 @@
   },
   {
    "name": "a string with a NUL character",
-   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"a\\u0000b\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"zoom\":4}}",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false,\"trim\":0.5},\"state\":{\"title\":\"a\\u0000b\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"other\":null,\"slots\":[],\"versions\":[],\"zoom\":4}}",
    "parameters": [
     1.5,
     -0.75,
     1,
     1,
-    0
+    0,
+    0.5
    ],
    "state": {
     "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
@@ -3316,11 +3897,14 @@
     "count": "-3",
     "level": "0.5",
     "offset": "\"-9223372036854775808\"",
+    "other": "null",
     "pattern": "[4,5,6]",
     "precise": "0.1",
     "seed": "\"18446744073709551615\"",
     "shape": "\"square\"",
+    "slots": "[]",
     "title": "\"Init\"",
+    "versions": "[]",
     "zoom": "4",
     "audition": "\"saw\"",
     "selected": "2"
@@ -3342,13 +3926,14 @@
   },
   {
    "name": "a document a newer schema wrote",
-   "document": "{\"version\":1,\"schema\":2,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"zoom\":4,\"added\":1}}",
+   "document": "{\"version\":1,\"schema\":2,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false,\"trim\":0.5},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"other\":null,\"slots\":[],\"versions\":[],\"zoom\":4,\"added\":1}}",
    "parameters": [
     1.5,
     -0.75,
     1,
     1,
-    0
+    0,
+    0.5
    ],
    "state": {
     "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
@@ -3356,11 +3941,14 @@
     "count": "-3",
     "level": "0.5",
     "offset": "\"-9223372036854775808\"",
+    "other": "null",
     "pattern": "[4,5,6]",
     "precise": "0.1",
     "seed": "\"18446744073709551615\"",
     "shape": "\"square\"",
+    "slots": "[]",
     "title": "\"Mine\"",
+    "versions": "[]",
     "zoom": "4",
     "audition": "\"saw\"",
     "selected": "2"
@@ -3379,13 +3967,14 @@
   },
   {
    "name": "a document stamped with this schema",
-   "document": "{\"version\":1,\"schema\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"zoom\":4}}",
+   "document": "{\"version\":1,\"schema\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false,\"trim\":0.5},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"other\":null,\"slots\":[],\"versions\":[],\"zoom\":4}}",
    "parameters": [
     1.5,
     -0.75,
     1,
     1,
-    0
+    0,
+    0.5
    ],
    "state": {
     "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
@@ -3393,11 +3982,14 @@
     "count": "-3",
     "level": "0.5",
     "offset": "\"-9223372036854775808\"",
+    "other": "null",
     "pattern": "[4,5,6]",
     "precise": "0.1",
     "seed": "\"18446744073709551615\"",
     "shape": "\"square\"",
+    "slots": "[]",
     "title": "\"Mine\"",
+    "versions": "[]",
     "zoom": "4",
     "audition": "\"saw\"",
     "selected": "2"
@@ -3409,6 +4001,225 @@
     "migrated": false,
     "preserved": false,
     "replaced": [],
+    "ignored": []
+   }
+  },
+  {
+   "name": "preset values that fit",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false,\"trim\":0.5},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"other\":{\"version\":1,\"kind\":\"preset\",\"schema\":1,\"preset\":{\"source\":\"user\",\"id\":\"Mine\",\"name\":\"Mine\"},\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"seed\":\"18446744073709551615\"}},\"slots\":[{\"version\":1,\"kind\":\"preset\",\"schema\":1,\"preset\":{\"source\":\"user\",\"id\":\"Mine\",\"name\":\"Mine\"},\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"seed\":\"18446744073709551615\"}},{\"version\":1,\"kind\":\"preset\",\"schema\":1,\"preset\":null,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"seed\":\"18446744073709551615\"}}],\"versions\":[{\"name\":\"First\",\"sound\":{\"version\":1,\"kind\":\"preset\",\"schema\":1,\"preset\":{\"source\":\"user\",\"id\":\"Mine\",\"name\":\"Mine\"},\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"seed\":\"18446744073709551615\"}}}],\"zoom\":4}}",
+   "parameters": [
+    1.5,
+    -0.75,
+    1,
+    1,
+    0,
+    0.5
+   ],
+   "state": {
+    "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
+    "compare": "{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}",
+    "count": "-3",
+    "level": "0.5",
+    "offset": "\"-9223372036854775808\"",
+    "other": "{\"version\":1,\"kind\":\"preset\",\"schema\":1,\"preset\":{\"source\":\"user\",\"id\":\"Mine\",\"name\":\"Mine\"},\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"seed\":\"18446744073709551615\"}}",
+    "pattern": "[4,5,6]",
+    "precise": "0.1",
+    "seed": "\"18446744073709551615\"",
+    "shape": "\"square\"",
+    "slots": "[{\"version\":1,\"kind\":\"preset\",\"schema\":1,\"preset\":{\"source\":\"user\",\"id\":\"Mine\",\"name\":\"Mine\"},\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"seed\":\"18446744073709551615\"}},{\"version\":1,\"kind\":\"preset\",\"schema\":1,\"preset\":null,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"seed\":\"18446744073709551615\"}}]",
+    "title": "\"Mine\"",
+    "versions": "[{\"name\":\"First\",\"sound\":{\"version\":1,\"kind\":\"preset\",\"schema\":1,\"preset\":{\"source\":\"user\",\"id\":\"Mine\",\"name\":\"Mine\"},\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"seed\":\"18446744073709551615\"}}}]",
+    "zoom": "4",
+    "audition": "\"saw\"",
+    "selected": "2"
+   },
+   "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
+    "replaced": [],
+    "ignored": []
+   }
+  },
+  {
+   "name": "preset values that no longer fit",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false,\"trim\":0.5},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"other\":{\"version\":1,\"kind\":\"preset\",\"preset\":\"Mine\",\"name\":\"Mine\"},\"slots\":[{\"version\":1,\"kind\":\"preset\",\"schema\":1,\"preset\":{\"source\":\"user\"},\"parameters\":{\"gain\":3,\"detune\":0.3,\"octave\":1.5,\"mode\":\"hot\",\"trim\":1},\"state\":{\"bands\":[{\"gain\":\"loud\",\"shape\":\"noise\",\"q\":1}],\"seed\":\"-5\",\"title\":\"Not carried\"}},{\"version\":1,\"kind\":\"preset\",\"schema\":1,\"preset\":{\"source\":\"user\",\"id\":\"Mine\",\"name\":\"Mine\"},\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"seed\":\"18446744073709551615\"}},{\"version\":1,\"kind\":\"preset\",\"schema\":1,\"preset\":{\"source\":\"user\",\"id\":\"Mine\",\"name\":\"Mine\"},\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"seed\":\"18446744073709551615\"}},{\"version\":1,\"kind\":\"preset\",\"schema\":1,\"preset\":{\"source\":\"user\",\"id\":\"Mine\",\"name\":\"Mine\"},\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"seed\":\"18446744073709551615\"}}],\"versions\":[{\"name\":\"Empty\"},{\"name\":\"Broken\",\"sound\":7}],\"zoom\":4}}",
+   "parameters": [
+    1.5,
+    -0.75,
+    1,
+    1,
+    0,
+    0.5
+   ],
+   "state": {
+    "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
+    "compare": "{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}",
+    "count": "-3",
+    "level": "0.5",
+    "offset": "\"-9223372036854775808\"",
+    "other": "{\"version\":1,\"kind\":\"preset\",\"schema\":1,\"preset\":null,\"parameters\":{\"gain\":1,\"detune\":0,\"octave\":0,\"mode\":\"clean\",\"on\":true},\"state\":{\"bands\":[{\"gain\":1,\"shape\":\"sine\",\"solo\":false}],\"seed\":\"3\"}}",
+    "pattern": "[4,5,6]",
+    "precise": "0.1",
+    "seed": "\"18446744073709551615\"",
+    "shape": "\"square\"",
+    "slots": "[{\"version\":1,\"kind\":\"preset\",\"schema\":1,\"preset\":null,\"parameters\":{\"gain\":2,\"detune\":0.25,\"octave\":2,\"mode\":\"clean\",\"on\":true},\"state\":{\"bands\":[{\"gain\":0,\"shape\":\"sine\",\"solo\":false}],\"seed\":\"0\"}},{\"version\":1,\"kind\":\"preset\",\"schema\":1,\"preset\":{\"source\":\"user\",\"id\":\"Mine\",\"name\":\"Mine\"},\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"seed\":\"18446744073709551615\"}},{\"version\":1,\"kind\":\"preset\",\"schema\":1,\"preset\":{\"source\":\"user\",\"id\":\"Mine\",\"name\":\"Mine\"},\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"seed\":\"18446744073709551615\"}}]",
+    "title": "\"Mine\"",
+    "versions": "[{\"name\":\"Empty\",\"sound\":{\"version\":1,\"kind\":\"preset\",\"schema\":1,\"preset\":null,\"parameters\":{\"gain\":1,\"detune\":0,\"octave\":0,\"mode\":\"clean\",\"on\":true},\"state\":{\"bands\":[{\"gain\":1,\"shape\":\"sine\",\"solo\":false}],\"seed\":\"3\"}}},{\"name\":\"Broken\",\"sound\":{\"version\":1,\"kind\":\"preset\",\"schema\":1,\"preset\":null,\"parameters\":{\"gain\":1,\"detune\":0,\"octave\":0,\"mode\":\"clean\",\"on\":true},\"state\":{\"bands\":[{\"gain\":1,\"shape\":\"sine\",\"solo\":false}],\"seed\":\"3\"}}}]",
+    "zoom": "4",
+    "audition": "\"saw\"",
+    "selected": "2"
+   },
+   "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
+    "replaced": [
+     {
+      "path": "state.other.parameters.gain",
+      "reason": "missing"
+     },
+     {
+      "path": "state.other.parameters.detune",
+      "reason": "missing"
+     },
+     {
+      "path": "state.other.parameters.octave",
+      "reason": "missing"
+     },
+     {
+      "path": "state.other.parameters.mode",
+      "reason": "missing"
+     },
+     {
+      "path": "state.other.parameters.on",
+      "reason": "missing"
+     },
+     {
+      "path": "state.other.state.bands",
+      "reason": "missing"
+     },
+     {
+      "path": "state.other.state.seed",
+      "reason": "missing"
+     },
+     {
+      "path": "state.slots[0].parameters.gain",
+      "reason": "out of range"
+     },
+     {
+      "path": "state.slots[0].parameters.detune",
+      "reason": "off the step grid"
+     },
+     {
+      "path": "state.slots[0].parameters.octave",
+      "reason": "off the step grid"
+     },
+     {
+      "path": "state.slots[0].parameters.mode",
+      "reason": "unknown value"
+     },
+     {
+      "path": "state.slots[0].parameters.on",
+      "reason": "missing"
+     },
+     {
+      "path": "state.slots[0].state.bands[0].gain",
+      "reason": "wrong type"
+     },
+     {
+      "path": "state.slots[0].state.bands[0].shape",
+      "reason": "unknown value"
+     },
+     {
+      "path": "state.slots[0].state.bands[0].solo",
+      "reason": "missing"
+     },
+     {
+      "path": "state.slots[0].state.seed",
+      "reason": "out of range"
+     },
+     {
+      "path": "state.slots",
+      "reason": "too long"
+     },
+     {
+      "path": "state.versions[0].sound",
+      "reason": "missing"
+     },
+     {
+      "path": "state.versions[1].sound",
+      "reason": "wrong type"
+     }
+    ],
+    "ignored": [
+     "state.slots[0].parameters.trim",
+     "state.slots[0].state.title",
+     "state.slots[0].state.bands[0].q"
+    ]
+   }
+  },
+  {
+   "name": "values that are no preset",
+   "document": "{\"version\":1,\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false,\"trim\":0.5},\"state\":{\"title\":\"Mine\",\"level\":0.5,\"count\":-3,\"seed\":\"18446744073709551615\",\"offset\":\"-9223372036854775808\",\"precise\":0.1,\"shape\":\"square\",\"pattern\":[4,5,6],\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"compare\":{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"},\"other\":{\"version\":1,\"kind\":\"project\",\"schema\":1,\"preset\":{\"source\":\"user\",\"id\":\"Mine\",\"name\":\"Mine\"},\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"seed\":\"18446744073709551615\"}},\"slots\":[{\"version\":2,\"kind\":\"preset\",\"schema\":1,\"preset\":{\"source\":\"user\",\"id\":\"Mine\",\"name\":\"Mine\"},\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"seed\":\"18446744073709551615\"}},{\"version\":1,\"kind\":\"preset\",\"schema\":1,\"preset\":{\"source\":\"user\",\"id\":\"Mine\",\"name\":\"Mine\"},\"parameters\":[],\"state\":{\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"seed\":\"18446744073709551615\"}},{\"version\":1,\"kind\":\"preset\",\"schema\":0,\"preset\":{\"source\":\"user\",\"id\":\"Mine\",\"name\":\"Mine\"},\"parameters\":{\"gain\":1.5,\"detune\":-0.75,\"octave\":1,\"mode\":\"warm\",\"on\":false},\"state\":{\"bands\":[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}],\"seed\":\"18446744073709551615\"}}],\"versions\":[{\"name\":\"A\",\"sound\":null}],\"zoom\":4}}",
+   "parameters": [
+    1.5,
+    -0.75,
+    1,
+    1,
+    0,
+    0.5
+   ],
+   "state": {
+    "bands": "[{\"gain\":2,\"shape\":\"saw\",\"solo\":true}]",
+    "compare": "{\"bands\":[{\"gain\":0.5,\"shape\":\"square\",\"solo\":false}],\"label\":\"A\"}",
+    "count": "-3",
+    "level": "0.5",
+    "offset": "\"-9223372036854775808\"",
+    "other": "null",
+    "pattern": "[4,5,6]",
+    "precise": "0.1",
+    "seed": "\"18446744073709551615\"",
+    "shape": "\"square\"",
+    "slots": "[{\"version\":1,\"kind\":\"preset\",\"schema\":1,\"preset\":null,\"parameters\":{\"gain\":1,\"detune\":0,\"octave\":0,\"mode\":\"clean\",\"on\":true},\"state\":{\"bands\":[{\"gain\":1,\"shape\":\"sine\",\"solo\":false}],\"seed\":\"3\"}},{\"version\":1,\"kind\":\"preset\",\"schema\":1,\"preset\":null,\"parameters\":{\"gain\":1,\"detune\":0,\"octave\":0,\"mode\":\"clean\",\"on\":true},\"state\":{\"bands\":[{\"gain\":1,\"shape\":\"sine\",\"solo\":false}],\"seed\":\"3\"}},{\"version\":1,\"kind\":\"preset\",\"schema\":1,\"preset\":null,\"parameters\":{\"gain\":1,\"detune\":0,\"octave\":0,\"mode\":\"clean\",\"on\":true},\"state\":{\"bands\":[{\"gain\":1,\"shape\":\"sine\",\"solo\":false}],\"seed\":\"3\"}}]",
+    "title": "\"Mine\"",
+    "versions": "[{\"name\":\"A\",\"sound\":{\"version\":1,\"kind\":\"preset\",\"schema\":1,\"preset\":null,\"parameters\":{\"gain\":1,\"detune\":0,\"octave\":0,\"mode\":\"clean\",\"on\":true},\"state\":{\"bands\":[{\"gain\":1,\"shape\":\"sine\",\"solo\":false}],\"seed\":\"3\"}}}]",
+    "zoom": "4",
+    "audition": "\"saw\"",
+    "selected": "2"
+   },
+   "report": {
+    "savedVersion": 1,
+    "currentVersion": 1,
+    "newer": false,
+    "migrated": false,
+    "preserved": false,
+    "replaced": [
+     {
+      "path": "state.other",
+      "reason": "wrong type"
+     },
+     {
+      "path": "state.slots[0]",
+      "reason": "wrong type"
+     },
+     {
+      "path": "state.slots[1]",
+      "reason": "wrong type"
+     },
+     {
+      "path": "state.slots[2]",
+      "reason": "wrong type"
+     },
+     {
+      "path": "state.versions[0].sound",
+      "reason": "wrong type"
+     }
+    ],
     "ignored": []
    }
   },

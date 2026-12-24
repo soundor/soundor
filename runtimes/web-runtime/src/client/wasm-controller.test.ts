@@ -122,16 +122,21 @@ it("hands each restore's report to the controller's restored()", () => {
 it("runs the plugin's migrate function from its own instance of the module", async () => {
   const migrate = await loadMigration(Buffer.from(bytes).toString('base64'));
   expect(migrate).toBeDefined();
-  expect(
-    JSON.parse(
-      migrate!(1, '{"version":1,"state":{"legacyTags":["a"],"seed":"7"}}'),
-    ),
-  ).toEqual({ version: 1, state: { seed: '7', tags: ['a'] } });
-  expect(() => migrate!(1, '[]')).toThrow('a Soundor document is an object');
-  // A panic aborts the instance, which is used for one hydration only.
-  expect(() => migrate!(1, '{"version":1,"state":{"panic":true}}')).toThrow(
-    'migrate panicked',
+  const older = '{"version":1,"state":{"legacyTags":["a"],"seed":"7"}}';
+  const newer = {
+    version: 1,
+    state: { seed: '7', tags: ['a'] },
+    parameters: {},
+  };
+  expect(JSON.parse(await migrate!(1, older))).toEqual(newer);
+  await expect(migrate!(1, '[]')).rejects.toThrow(
+    'a Soundor document is an object',
   );
+  await expect(
+    migrate!(1, '{"version":1,"state":{"panic":true}}'),
+  ).rejects.toThrow('migrate panicked');
+  // A panic aborts the instance: the next document has another.
+  expect(JSON.parse(await migrate!(1, older))).toEqual(newer);
   expect(await loadMigration(undefined)).toBeUndefined();
 });
 it('encodes enums, nullable values, structs, arrays and binary buffers', () => {
@@ -443,6 +448,25 @@ it('asks the page for a size, and tells the controller when it cannot', async ()
     'geometry 1 800x600 view 150x300@2',
     'opened 2 of 2 Err(NotResizable)',
   ]);
+});
+it('gives the controller preset values, which switch A and B from Rust', () => {
+  const a = instance();
+  const { presets, store } = a.context.state;
+  const gain = a.context.parameters.list.find((p) => p.id === 'gain')!;
+  const compare = () => a.call('describe', 0, 1n, ['compare']);
+  presets.load({ source: 'factory', id: 'warm' });
+  store.fields['note']!.set('A');
+  expect(compare()).toBe('Warm');
+  expect(store.fields['compareOther']!.get()).toEqual(presets.capture());
+  gain.set(0.25 as never);
+  presets.apply({ ...presets.capture(), preset: null });
+  expect(compare()).toBe('none');
+  expect(gain.get()).toBe(1.5);
+  expect(presets.getSnapshot().name).toBe('Warm');
+  expect(compare()).toBe('Warm');
+  expect(gain.get()).toBe(0.25);
+  expect(store.fields['note']!.get()).toBe('A');
+  expect(store.history.undoLabel()).not.toBeNull();
 });
 it('tells the controller of preset loads, after its own call when it made them', async () => {
   const a = instance();

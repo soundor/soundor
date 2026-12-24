@@ -11,16 +11,18 @@ built from the workspace like any project. It is not an example: it has one
 of each thing the infrastructure does, each with an effect a test can see,
 read or hear.
 
-| Module (`src/`) | What it exercises                                                                                 |
-| --------------- | ------------------------------------------------------------------------------------------------- |
-| `rendering/`    | One opaque color drawn by a view's style, a 2D canvas, WebGL 2 and an SVG image; text             |
-| `controls/`     | Parameters as a slider, a radio group and a toggle; presets and resets; state of each lifetime    |
-| `native/`       | The Rust controller's sync and async methods and its event; the processor's streams               |
-| `web-apis/`     | The JavaScript language and Web globals, checked inside the runtime; `fetch()`; `soundor:storage` |
-| `scrolling/`    | A list clipped to its box, scrolled by the wheel                                                  |
+| Module (`src/`) | What it exercises                                                                                                                         |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `rendering/`    | One opaque color drawn by a view's style, a 2D canvas, WebGL 2 and an SVG image; text                                                     |
+| `controls/`     | Parameters as a slider, a radio group and a toggle; presets and resets; A/B, slots and versions as `preset` state; state of each lifetime |
+| `native/`       | The Rust controller's sync and async methods and its event; the processor's streams                                                       |
+| `web-apis/`     | The JavaScript language and Web globals, checked inside the runtime; `fetch()`; `soundor:storage`                                         |
+| `scrolling/`    | A list clipped to its box, scrolled by the wheel                                                                                          |
 
 `lib/` is its Rust: a processor whose output a test can predict exactly
-(input × gain × level, inverted or bypassed) and a controller.
+(input × gain × level, inverted or bypassed), a controller, and a `migrate`,
+which a project of schema 1 (`e2e/support/older-project.ts`) goes through with
+the presets it holds.
 `web/inputs.ts` gives the web runtime a custom audio input.
 
 ## The suites

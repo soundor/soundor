@@ -161,17 +161,17 @@ the store types work as usual.
 A synchronous method, and every callback scheduled onto the control thread,
 gets a `&mut TaskContext`, made for that one call:
 
-| Field          | What it reaches                                                                                                                                                                                           |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `store.local`  | `&mut LocalStore`                                                                                                                                                                                         |
-| `store.shared` | `&SharedStore`                                                                                                                                                                                            |
-| `params`       | every parameter, typed as declared: `get()`, and `set()` for writable ones, as the UI edits them (constrained, recorded in History, told to the host)                                                     |
-| `state`        | every state field, typed as declared: `get()`, `set()` and `try_set()`, through the state store the UI uses                                                                                               |
-| `events`       | typed [native event](/docs/api/native#events) publishers                                                                                                                                                  |
-| `history`      | `undo()`, `redo()`, `can_undo()`, `can_redo()`: the plugin's one History                                                                                                                                  |
-| `presets`      | `list()`, `load(&PresetRef)`, `load_recorded()`, `selection()`, and the user presets' `save()`, `overwrite()`, `rename()`, `delete()` and `export()`: the plugin's presets, as `soundor:presets` has them |
-| `processor`    | `resources()`: the processor's audio resources, to publish                                                                                                                                                |
-| `plugin`       | `id` and `name`                                                                                                                                                                                           |
+| Field          | What it reaches                                                                                                                                                                                                                                                                          |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `store.local`  | `&mut LocalStore`                                                                                                                                                                                                                                                                        |
+| `store.shared` | `&SharedStore`                                                                                                                                                                                                                                                                           |
+| `params`       | every parameter, typed as declared: `get()`, and `set()` for writable ones, as the UI edits them (constrained, recorded in History, told to the host)                                                                                                                                    |
+| `state`        | every state field, typed as declared: `get()`, `set()` and `try_set()`, through the state store the UI uses                                                                                                                                                                              |
+| `events`       | typed [native event](/docs/api/native#events) publishers                                                                                                                                                                                                                                 |
+| `history`      | `undo()`, `redo()`, `can_undo()`, `can_redo()`: the plugin's one History                                                                                                                                                                                                                 |
+| `presets`      | `list()`, `load(&PresetRef)`, `load_recorded()`, `selection()`, [`capture()`, `read()`, `apply()` and `apply_recorded()`](#presets-as-values), and the user presets' `save()`, `overwrite()`, `rename()`, `delete()` and `export()`: the plugin's presets, as `soundor:presets` has them |
+| `processor`    | `resources()`: the processor's audio resources, to publish                                                                                                                                                                                                                               |
+| `plugin`       | `id` and `name`                                                                                                                                                                                                                                                                          |
 
 Its methods `editors()`, `editor(id)`, `editor_count()`,
 `is_editor_visible()` and `is_editor_focused()` say which
@@ -183,6 +183,27 @@ reaches the UI, History, the saved session and (for `audio: true` fields) the
 processor's next block, and History undoes it like any other. `state.x.set()`
 panics with the reason when the store refuses a value (an array beyond its
 `maxLength`); `try_set()` returns it.
+
+### Presets as values
+
+`ctx.presets.capture()` returns the current sound as a `PresetValue`, and
+`read(&PresetRef)` a preset's; `apply(&value)` sets one as a load does. State of
+type [`preset`](/docs/api/state#presets-as-state) holds them:
+
+```rust
+let sound = ctx.presets.capture()?;
+if let Some(other) = ctx.state.compare_other.get() {
+    ctx.presets.apply(&other)?;
+}
+ctx.state.compare_other.set(Some(sound));
+```
+
+A `PresetValue` is owned and `Send`. `parameter_f64("gain")`,
+`parameter_bool()`, `parameter_str()` and `state_value::<T>("pattern")` read
+what it holds; `selected()` and `name()` say which preset it was. To
+switch sides as one undo step, do it from the UI in a
+[transaction](/docs/api/presets#ab-compare): the controller's calls are edits of
+their own.
 
 `TaskContext` is neither `Send` nor `Sync`, and borrowed for its call only:
 it cannot be kept, moved to a thread, or held across an `.await` (async

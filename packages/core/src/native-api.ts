@@ -42,6 +42,8 @@
  * - a type declared under `native.types` (`'Preset'`);
  * - `'T[]'`, an array (a list of values) of a primitive or declared type;
  * - `'buffer<T>'`, contiguous binary numbers of one sized numeric type;
+ * - `'preset'`, a copy of what presets carry: only in state, and in the
+ *   structs it uses;
  * - any of these followed by `?`, which also accepts `null`.
  *
  * `'void'` is only valid as a return type.
@@ -152,6 +154,8 @@ export type NativeType =
   | { readonly kind: 'array'; readonly element: NativeType }
   /** `buffer<T>`: contiguous binary numbers. */
   | { readonly kind: 'buffer'; readonly element: NumericTypeName }
+  /** `preset`: a copy of what presets carry. State only, never in a method or an event. */
+  | { readonly kind: 'preset' }
   /** `T?`: `T` or `null`. Never nested, never void. */
   | { readonly kind: 'nullable'; readonly inner: NativeType };
 
@@ -369,10 +373,15 @@ const BUILTIN_TYPE_NAMES = new Set<string>([
 
 type DeclarationKind = 'struct' | 'enum' | 'invalid';
 
-/** Validates a `native` declaration and resolves it into a model. */
+/**
+ * Validates a `native` declaration and resolves it into a model. `presets`
+ * lets methods hold `preset` values: for state, whose fields are resolved as
+ * a method's arguments.
+ */
 export function describeNativeApi(
   declaration: NativeApiDeclaration | undefined,
   basePath = 'native',
+  { presets = false }: { readonly presets?: boolean } = {},
 ): NativeApiResult {
   const issues: NativeApiIssue[] = [];
   const typeDecls = declaration?.types ?? {};
@@ -431,6 +440,14 @@ export function describeNativeApi(
     }
   }
   checkStructCycles(types, basePath, issues);
+  const refusePreset = (type: NativeType, path: string) => {
+    if (!presets && holdsPreset(types, type))
+      issues.push({
+        path,
+        message:
+          'a preset value does not cross soundor:native; the Rust controller has it in ctx.state, and makes one with ctx.presets',
+      });
+  };
 
   const methods: NativeMethodModel[] = [];
   for (const [name, decl] of sortedEntries(methodDecls)) {
@@ -454,7 +471,9 @@ export function describeNativeApi(
       name: argName,
       type: resolve(ref, `${path}.args.${argName}`, false),
     }));
+    for (const arg of args) refusePreset(arg.type, `${path}.args.${arg.name}`);
     const returns = resolve(decl.returns ?? 'void', `${path}.returns`, true);
+    refusePreset(returns, `${path}.returns`);
     const isAsync = decl.async ?? false;
     if (typeof isAsync !== 'boolean') {
       issues.push({ path: `${path}.async`, message: 'expected a boolean' });
@@ -480,6 +499,8 @@ export function describeNativeApi(
         type: resolve(ref, `${path}.${fieldName}`, false),
       }),
     );
+    for (const field of fields)
+      refusePreset(field.type, `${path}.${field.name}`);
     events.push({ name, fields });
   }
 
@@ -619,6 +640,37 @@ function resolveStream(
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
+/** Whether a value of `type` is, or can contain, a `preset`. */
+export function holdsPreset(
+  types: readonly NativeTypeModel[],
+  type: NativeType,
+): boolean {
+  const seen = new Set<string>();
+  const holds = (value: NativeType): boolean => {
+    switch (value.kind) {
+      case 'preset':
+        return true;
+      case 'array':
+        return holds(value.element);
+      case 'nullable':
+        return holds(value.inner);
+      case 'declared': {
+        // A struct that contains itself is an error of its own.
+        if (seen.has(value.name)) return false;
+        seen.add(value.name);
+        const declared = types.find((t) => t.name === value.name);
+        return (
+          declared?.kind === 'struct' &&
+          declared.fields.some((field) => holds(field.type))
+        );
+      }
+      default:
+        return false;
+    }
+  };
+  return holds(type);
+}
+
 function declarationKind(decl: unknown): DeclarationKind {
   if (isRecord(decl) && 'struct' in decl) return 'struct';
   if (isRecord(decl) && 'enum' in decl) return 'enum';
@@ -725,6 +777,7 @@ function resolveNamedRef(
   if ((PRIMITIVE_TYPES as readonly string[]).includes(ref)) {
     return { kind: 'primitive', name: ref as PrimitiveTypeName };
   }
+  if (ref === 'preset') return { kind: 'preset' };
   const declaration = declared.get(ref);
   if (declaration === 'struct' || declaration === 'enum') {
     return { kind: 'declared', name: ref, declaration };

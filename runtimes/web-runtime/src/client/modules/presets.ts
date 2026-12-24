@@ -3,6 +3,9 @@ const service = hostContext().state.presets;
 export const presets = Object.freeze({
   list: service.list,
   load: service.load,
+  capture: service.capture,
+  read: service.read,
+  apply: service.apply,
   getSnapshot: service.getSnapshot,
   subscribe: service.subscribe,
   save: service.save,

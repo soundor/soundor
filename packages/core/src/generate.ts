@@ -27,6 +27,8 @@ export interface CoreBaseParameter {
   readonly id: string;
   readonly label: string;
   readonly access: CoreParameterAccess;
+  /** Whether presets carry it (the default) or reset it. */
+  readonly preset?: boolean | 'reset';
 }
 
 /** A numeric parameter: an integer type of up to 32 bits, or `float32`. */
