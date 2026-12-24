@@ -18,7 +18,8 @@ pub const SCOPE: usize = 64;
 
 /// output = input × gain × level × trim × the pads, inverted in `invert` mode, untouched
 /// when bypassed; with `delta`, what that takes away from the input. Publishes the block's peak (`peak`) and its first samples of
-/// the left channel (`scope`). Memoryless, so any block size plays the same.
+/// the left channel (`scope`). With `watch`, it plays what it sees of the editors
+/// instead, which only a test wants: no output may depend on them. Memoryless, so any block size plays the same.
 #[derive(Default)]
 pub struct PluginProcessor;
 
@@ -38,10 +39,15 @@ impl Processor for PluginProcessor {
             factor = 1.0 - factor;
         }
         let bypass = ctx.params.bypass;
+        let watched = ctx.params.watch.then(|| {
+            0.25 * f32::from(u8::from(ctx.editors.open()) + 2 * u8::from(ctx.editors.visible()))
+        });
         let mut peak = 0.0f32;
         for channel in ctx.audio.channels() {
             for sample in channel {
-                if !bypass {
+                if let Some(level) = watched {
+                    *sample = level;
+                } else if !bypass {
                     *sample *= factor;
                 }
                 peak = peak.max(sample.abs());

@@ -2,7 +2,8 @@
 //! sidechain doubled into a second output bus when there is one, `peak`
 //! published, both streams filled (`history`: the gain, the tempo,
 //! `processingMode` and the length of `pattern` as the state has them, then
-//! the length of the `wavetable` resource `prepare` published), and a panic
+//! the length of the `wavetable` resource `prepare` published, and the editors:
+//! 0 none, 1 open, 3 open and visible), and a panic
 //! at `gain` 2.
 
 use soundor::prelude::*;
@@ -64,6 +65,7 @@ impl Processor for PluginProcessor {
                 .wavetable
                 .get()
                 .map_or(-1.0, |table| table.len() as f32),
+            f32::from(u8::from(ctx.editors.open()) + 2 * u8::from(ctx.editors.visible())),
         ]);
     }
 }

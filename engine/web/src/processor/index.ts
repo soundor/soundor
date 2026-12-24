@@ -8,6 +8,8 @@
 // only shows a UI loads none of it.
 
 export {
+  EDITORS_OPEN,
+  EDITORS_VISIBLE,
   WASM_ABI_VERSION,
   WASM_STATUS,
   WasmProcessor,

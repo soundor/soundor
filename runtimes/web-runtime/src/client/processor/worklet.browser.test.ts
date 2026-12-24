@@ -36,11 +36,14 @@ interface Render {
     readonly tempo?: number;
     /** processingMode and pattern's length, as fixtureState() writes them. */
     readonly state?: readonly [number, number];
+    readonly editors?: number;
   };
   /** The host's tempo, posted before the processor exists. */
   readonly early?: number;
   /** The state to start with: processingMode and pattern's length. */
   readonly state?: readonly [number, number];
+  /** The editors to start with (EDITORS_OPEN, EDITORS_VISIBLE). */
+  readonly editors?: number;
 }
 
 /** What it gives back. */
@@ -73,6 +76,7 @@ const PAGE = `<!doctype html>
       streams: options.streams,
       parameters: options.parameters,
       ...(options.state ? { state: new Uint8Array(options.state) } : {}),
+      ...(options.editors === undefined ? {} : { editors: options.editors }),
       maxFrames: 128,
       onPublished: (values) => result.published.push([...values]),
       onStreams: (changes) =>
@@ -108,6 +112,8 @@ const PAGE = `<!doctype html>
           processor.setTransport([options.change.tempo, 0, Number.NaN, 1, 0]);
         if (options.change.snapshot !== undefined)
           processor.setState(new Uint8Array(options.change.snapshot));
+        if (options.change.editors !== undefined)
+          processor.setEditors(options.change.editors);
         // The message reaches the rendering thread before rendering goes on.
         await new Promise((resolve) => setTimeout(resolve, 50));
         await context.resume();
@@ -505,7 +511,7 @@ describe('the Rust processor in an AudioWorklet', () => {
     // wavetable prepare published (maxFrames long); level: the peak.
     for (const changes of result.streams) {
       expect(changes.map(([index]) => index)).toEqual([0, 1]);
-      expect(changes[0]![1]).toEqual([0.75, 96, 1, 3, 128]);
+      expect(changes[0]![1]).toEqual([0.75, 96, 1, 3, 128, 0]);
     }
     const last = result.streams.at(-1)![1]![1] as number;
     expect(last).toBeGreaterThan(0);
@@ -524,7 +530,7 @@ describe('the Rust processor in an AudioWorklet', () => {
     });
     expect(result.streams.length).toBeGreaterThan(0);
     for (const changes of result.streams)
-      expect(changes[0]![1]).toEqual([0.5, 140, 1, 3, 128]);
+      expect(changes[0]![1]).toEqual([0.5, 140, 1, 3, 128, 0]);
   });
 
   it('reads the state it starts with, then the state posted, from the next block', async () => {
@@ -546,6 +552,22 @@ describe('the Rust processor in an AudioWorklet', () => {
       expect([JSON.stringify([6, 2]), JSON.stringify([3, 7])]).toContain(
         JSON.stringify(state),
       );
+  });
+
+  it('has the editors it starts with, then those posted, from the next block', async () => {
+    const result = await render({
+      gain: 0.5,
+      inputs: [1, 0],
+      outputs: [1],
+      frames: 9600,
+      editors: 3,
+      change: { at: 4800 / 48_000, editors: 1 },
+    });
+    const seen = result.streams.map(
+      (changes) => (changes[0]![1] as number[])[5],
+    );
+    expect(seen[0]).toBe(3);
+    expect(seen.at(-1)).toBe(1);
   });
 
   it('is silent after a panic, and says so once', async () => {

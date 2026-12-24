@@ -200,6 +200,13 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
         virtual void editorSessionStarted() noexcept {}
         virtual void editorSessionEnded() noexcept {}
 
+        // The instance's open editors changed, all of them together
+        // (SoundorEditorsFlags): what its processor is told, for
+        // RustProcessor::setEditors(). Only when they differ from the last
+        // told (none, to start with), and before the controller hears of the
+        // editor. With or without a controller.
+        virtual void editorsChanged(std::uint32_t flags) noexcept { (void)flags; }
+
         // One of the controller's hooks failed (it panicked): nobody called
         // it, so this is where to say so.
         virtual void hookFailed(std::string_view message) noexcept { (void)message; }
@@ -297,6 +304,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
 
     private:
         void told(std::int32_t status, const std::vector<std::uint8_t>& error);
+        void updateEditorFlags() noexcept;
         void tellEditor(std::uint32_t event, std::uint64_t id, const SoundorEditorState* state);
 
         RustControllerFunctions abi;
@@ -315,7 +323,14 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
         std::uint64_t nextOperation = 0;
         std::map<std::uint64_t, Completion> completions;
         std::uint64_t nextEditor = 0;
+        struct OpenEditor
+        {
+            RequestEditorSize request;
+            bool visible = false;
+        };
         // The open editors.
-        std::map<std::uint64_t, RequestEditorSize> editors;
+        std::map<std::uint64_t, OpenEditor> editors;
+        // What editorsChanged() was last told.
+        std::uint32_t editorFlags = 0;
     };
 } // namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor

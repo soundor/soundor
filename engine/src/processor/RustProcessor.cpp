@@ -169,6 +169,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
             silence(channels, 0, frames);
             return SOUNDOR_STATUS_INVALID_ARGUMENT;
         }
+        const auto openEditors = editors.load(std::memory_order_relaxed);
         // Hosts may pass more frames than they prepared for: in blocks of at
         // most maxFrames, which is what `scratch` holds.
         for (int start = 0; start < frames || (frames == 0 && start == 0); start += maxFrames)
@@ -202,6 +203,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
                 .streams = sink,
                 .stateSize = state != nullptr ? contract.stateSize : 0,
                 .state = state,
+                .editors = openEditors,
             };
             if (midiFunctions.input != nullptr)
             {

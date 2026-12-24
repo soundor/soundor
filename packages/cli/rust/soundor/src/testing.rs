@@ -44,6 +44,7 @@ use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::context::EditorPresence;
 pub use crate::controller_testing::{TestController, TestEditor, TestHost};
 use crate::ffi::{
     Exports, SoundorBlock, SoundorPrepare, SoundorProcessorInfo, SoundorStreamSink,
@@ -339,6 +340,7 @@ impl<P: Processor> TestProcessorBuilder<P> {
             transport: Transport::default(),
             streams: RecordedStreams::new(),
             state: StateSnapshot::boxed_defaults(),
+            editors: EditorPresence::default(),
             allocations: 0,
         };
         let status = processor.prepare_with(
@@ -362,6 +364,7 @@ pub struct TestProcessor<P: Processor> {
     transport: Transport,
     streams: RecordedStreams,
     state: Box<StateSnapshot>,
+    editors: EditorPresence,
     allocations: usize,
 }
 
@@ -621,6 +624,7 @@ impl<P: Processor> TestProcessor<P> {
             transport: self.transport,
             streams: &self.streams,
             state: Some(&self.state),
+            editors: self.editors,
         };
         let (status, allocations) = counted(|| self.instance.process(block));
         self.allocations += allocations;
@@ -672,6 +676,33 @@ impl<P: Processor> TestProcessor<P> {
         &self.state
     }
 
+    /// Opens an editor, or shows the hidden one: from the next block on,
+    /// `ctx.editors` is open and visible. A processor starts without one, as
+    /// in an offline render.
+    pub fn open_editor(&mut self) {
+        self.editors = EditorPresence::SHOWN;
+    }
+
+    /// Hides the editor, which stays open: from the next block on,
+    /// `ctx.editors` is open and not visible.
+    ///
+    /// # Panics
+    ///
+    /// When no editor is open.
+    pub fn hide_editor(&mut self) {
+        assert!(
+            self.editors.open(),
+            "no editor is open to hide: call open_editor() first"
+        );
+        self.editors = EditorPresence::HIDDEN;
+    }
+
+    /// Closes the editor: from the next block on, `ctx.editors` is neither
+    /// open nor visible.
+    pub fn close_editor(&mut self) {
+        self.editors = EditorPresence::default();
+    }
+
     /// The latest value published to stream `name`, a number stream.
     pub fn stream(&self, name: &str) -> Option<f64> {
         let index = STREAMS.iter().position(|(id, _)| *id == name)?;
@@ -715,6 +746,9 @@ pub struct NativeProcessor {
     pub transport: SoundorTransport,
     /// The state passed to `prepare` and with each block.
     pub state: Box<StateSnapshot>,
+    /// The editors passed with each block: bit 0 when one is open, bit 1 when
+    /// an open one is visible.
+    pub editors: u32,
     allocations: usize,
 }
 
@@ -753,6 +787,7 @@ impl NativeProcessor {
                 time_signature_denominator: 0,
             },
             state: StateSnapshot::boxed_defaults(),
+            editors: 0,
             allocations: 0,
         }
     }
@@ -844,6 +879,7 @@ impl NativeProcessor {
             streams: streams.map_or(std::ptr::null(), |sink| sink as *const SoundorStreamSink),
             state_size: STATE_SIZE as u32,
             state: std::ptr::from_ref::<StateSnapshot>(&self.state).cast(),
+            editors: self.editors,
         };
         let (process, handle) = (self.exports.process, self.handle);
         // SAFETY: a handle from `create`, and a block whose arrays live for

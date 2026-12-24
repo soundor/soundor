@@ -61,6 +61,7 @@ namespace soundor::vst3
         // IPluginBase, IConnectionPoint
         tresult PLUGIN_API initialize(Steinberg::FUnknown* context) override;
         tresult PLUGIN_API terminate() override;
+        tresult PLUGIN_API connect(Vst::IConnectionPoint* other) override;
         tresult PLUGIN_API notify(Vst::IMessage* message) override;
 
         // IEditController
@@ -97,6 +98,7 @@ namespace soundor::vst3
         std::string presets(std::uint32_t operation, std::string_view input) override;
         void editorSessionStarted() noexcept override;
         void editorSessionEnded() noexcept override;
+        void editorsChanged(std::uint32_t flags) noexcept override;
         void hookFailed(std::string_view message) noexcept override;
 
         // For the editor.
@@ -135,6 +137,8 @@ namespace soundor::vst3
         // `saved`: whether what changed is part of the project.
         void sendState(bool saved);
         void sendPreset();
+        // The open editors, for the processing.
+        void sendEditors();
         void ensureRustController();
         // Hands the last restore's report to the Rust controller.
         void tellRestored();
@@ -158,6 +162,9 @@ namespace soundor::vst3
         // macOS and Windows: a timer of the UI thread's run loop instead.
         std::unique_ptr<Timer> timer;
         std::atomic<bool> woken { false };
+        // What the Rust controller last told of the open editors
+        // (SoundorEditorsFlags).
+        std::uint32_t editorFlags = 0;
         bool restoring = false;
         bool shutDown = false;
     };

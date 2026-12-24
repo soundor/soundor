@@ -11,6 +11,7 @@
 #include <soundor/js/Context.h>
 #include <soundor/native/SoundorNative.h>
 #include <soundor/processor/RustController.h>
+#include <soundor/processor/RustProcessorAbi.h>
 
 #include <doctest/doctest.h>
 
@@ -377,6 +378,11 @@ namespace
 
         void editorSessionStarted() noexcept override { sessions.push_back("started " + seen()); }
         void editorSessionEnded() noexcept override { sessions.push_back("ended " + seen()); }
+        void editorsChanged(std::uint32_t flags) noexcept override
+        {
+            editors.push_back(flags);
+            sessions.push_back("editors " + std::to_string(flags) + " " + seen());
+        }
         // The last hook the controller ran.
         static std::string seen() { return last == nullptr || last->hooks.empty() ? "" : last->hooks.back(); }
 
@@ -385,6 +391,7 @@ namespace
         int wakes = 0;
         std::vector<std::string> failures;
         std::vector<std::string> sessions;
+        std::vector<std::uint32_t> editors;
         std::vector<double> parameters { 0, 0 };
     };
 
@@ -616,16 +623,58 @@ TEST_SUITE("Rust controller")
         const auto second = controller.editorOpened(state, {});
         controller.editorChanged(second, { .width = 640 });
         controller.editorClosed(first);
-        CHECK(services.sessions == std::vector<std::string> { "started initialized" });
+        CHECK(services.sessions == std::vector<std::string> { "started initialized", "editors 1 initialized" });
         controller.editorClosed(second);
         controller.editorClosed(second);
-        CHECK(services.sessions == std::vector<std::string> { "started initialized", "ended closed 1" });
+        CHECK(services.sessions
+              == std::vector<std::string> { "started initialized", "editors 1 initialized", "ended closed 1",
+                                            "editors 0 closed 1" });
         CHECK(last->hooks.back() == "closed 2");
         // It is the editors', not the controller's.
         const auto third = controller.editorOpened(state, {});
         controller.shutdown();
         controller.editorClosed(third);
-        CHECK(services.sessions.size() == 4);
+        CHECK(services.sessions.size() == 8);
+    }
+
+    TEST_CASE("the processing is told of the open editors together, and only of changes")
+    {
+        exported() = {};
+        Services services;
+        RustController controller(descriptor(), functions(), services, nullptr);
+        constexpr std::uint32_t open = SOUNDOR_EDITORS_OPEN;
+        constexpr std::uint32_t shown = SOUNDOR_EDITORS_OPEN | SOUNDOR_EDITORS_VISIBLE;
+        const SoundorEditorState hidden { .width = 300, .height = 200 };
+        const SoundorEditorState visible { .width = 300, .height = 200, .visible = 1 };
+        std::vector<std::uint32_t> expected;
+        const auto told = [&](std::uint32_t flags)
+        {
+            expected.push_back(flags);
+            CHECK(services.editors == expected);
+        };
+        const auto first = controller.editorOpened(hidden, {});
+        told(open);
+        controller.editorChanged(first, visible);
+        told(shown);
+        // Its focus, and a second editor beside the visible one, change nothing.
+        controller.editorChanged(first, { .width = 640, .height = 200, .visible = 1, .focused = 1 });
+        const auto second = controller.editorOpened(visible, {});
+        controller.editorChanged(first, hidden);
+        CHECK(services.editors == expected);
+        // The visible one goes: a hidden one is left, then none.
+        controller.editorClosed(second);
+        told(open);
+        controller.editorClosed(first);
+        told(0);
+        controller.editorChanged(first, visible);
+        controller.editorClosed(first);
+        CHECK(services.editors == expected);
+        // The editors', not the controller's.
+        controller.shutdown();
+        const auto third = controller.editorOpened(visible, {});
+        told(shown);
+        controller.editorClosed(third);
+        told(0);
     }
 
     TEST_CASE("a waiting hook that fails is reported, and the queue goes on")

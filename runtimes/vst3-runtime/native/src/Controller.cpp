@@ -342,6 +342,15 @@ namespace soundor::vst3
         return out;
     }
 
+    tresult PLUGIN_API Controller::connect(Vst::IConnectionPoint* other)
+    {
+        const auto result = EditControllerEx1::connect(other);
+        // An editor that opened before there was a processor to tell.
+        if (result == kResultOk && editorFlags != 0)
+            sendEditors();
+        return result;
+    }
+
     tresult PLUGIN_API Controller::notify(Vst::IMessage* message)
     {
         if (message == nullptr)
@@ -404,6 +413,12 @@ namespace soundor::vst3
         {
             hookFailed(error.what());
         }
+    }
+
+    void Controller::editorsChanged(std::uint32_t flags) noexcept
+    {
+        editorFlags = flags;
+        sendEditors();
     }
 
     void Controller::hookFailed(std::string_view message) noexcept
@@ -633,6 +648,20 @@ namespace soundor::vst3
         sendMessage(message);
         // A selection that changes no value still changes the project.
         setDirty(true);
+        message->release();
+    }
+
+    void Controller::sendEditors()
+    {
+        if (shutDown)
+            return;
+        auto* message = allocateMessage();
+        if (message == nullptr)
+            return;
+        // A message, as the processor may be in another process.
+        message->setMessageID("soundor.editors");
+        message->getAttributes()->setInt("flags", static_cast<int64>(editorFlags));
+        sendMessage(message);
         message->release();
     }
 

@@ -130,6 +130,7 @@ function fakeProcessor(ready: Promise<void> = Promise.resolve()) {
     setTransport: vi.fn<(values: readonly number[]) => void>(),
     publishResource: vi.fn<(index: number, bytes: Uint8Array) => void>(),
     setState: vi.fn<(snapshot: Uint8Array) => void>(),
+    setEditors: vi.fn<(flags: number) => void>(),
     reset: vi.fn<() => void>(),
     dispose: vi.fn<() => void>(),
   } satisfies ProcessorNode;
@@ -317,6 +318,42 @@ describe('WebAudioHost', () => {
     audio.dispose();
     byId['gain']!.set(0.75);
     expect(fake.processor.setParameters).toHaveBeenCalledTimes(2);
+  });
+
+  it('tells the processing of the open editors, from its start to the end', async () => {
+    const listeners = new Set<(flags: number) => void>();
+    const editors = {
+      editorFlags: 3,
+      subscribeEditorFlags: (listener: (flags: number) => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    };
+    let prepared = () => {};
+    const fake = fakeProcessor(
+      new Promise<void>((resolve) => (prepared = resolve)),
+    );
+    const { audio } = setup(
+      async () => ({
+        wasm: new Uint8Array(),
+        parameters: [],
+        streams: [],
+        publishStream: () => {},
+        editors,
+      }),
+      { createProcessorNode: fake.create },
+    );
+    const started = audio.start();
+    await vi.waitFor(() => expect(fake.created.options?.editors).toBe(3));
+    // Hidden while the processor was being prepared.
+    editors.editorFlags = 1;
+    prepared();
+    await started;
+    expect(fake.processor.setEditors.mock.calls).toEqual([[1]]);
+    for (const listener of listeners) listener(0);
+    expect(fake.processor.setEditors.mock.lastCall).toEqual([0]);
+    audio.dispose();
+    expect(listeners.size).toBe(0);
   });
 
   it('sends the processing the state it reads, once per batch of changes', async () => {

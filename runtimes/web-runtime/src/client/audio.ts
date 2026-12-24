@@ -37,6 +37,11 @@ export interface WebProcessorSource {
     ): () => void;
   };
   readonly state?: WebProcessorState;
+  /** The instance's open editors, as the processing sees them; none by default. */
+  readonly editors?: {
+    readonly editorFlags: number;
+    subscribeEditorFlags(listener: (flags: number) => void): () => void;
+  };
 }
 
 /** A parameter's value as the processor has it: a boolean's 0 or 1, a choice's index. */
@@ -418,6 +423,9 @@ export class WebAudioHost {
           ...(source.state !== undefined && source.state.size > 0
             ? { state: source.state.snapshot() }
             : {}),
+          ...(source.editors !== undefined
+            ? { editors: source.editors.editorFlags }
+            : {}),
           onPublished: (values) =>
             readOnly.forEach((parameter, slot) => {
               const value = values[slot];
@@ -472,6 +480,15 @@ export class WebAudioHost {
             state.subscribe(() => processor.setState(state.snapshot())),
           );
           processor.setState(state.snapshot());
+        }
+        const editors = source.editors;
+        if (editors !== undefined) {
+          unsubscribe.push(
+            editors.subscribeEditorFlags((flags) =>
+              processor.setEditors(flags),
+            ),
+          );
+          processor.setEditors(editors.editorFlags);
         }
         let transport = transportValues(this.#host.snapshot());
         processor.setTransport(transport);

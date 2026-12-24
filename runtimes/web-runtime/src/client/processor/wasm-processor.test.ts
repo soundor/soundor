@@ -5,6 +5,8 @@
 import { runInNewContext } from 'node:vm';
 
 import {
+  EDITORS_OPEN,
+  EDITORS_VISIBLE,
   WASM_STATUS,
   WasmProcessor,
   type WasmStream,
@@ -166,9 +168,10 @@ describe('the Rust processor in WebAssembly', () => {
     expect(gain.published(1)[0]).toBeCloseTo(20 * Math.log10(0.75), 5);
     const changes = gain.streamChanges();
     // Without a state set, the config's defaults: processingMode 1, pattern
-    // [60, 64, 67]; then the wavetable prepare published, maxFrames long.
+    // [60, 64, 67]; then the wavetable prepare published, maxFrames long,
+    // and no editor.
     expect(changes).toEqual([
-      [0, Float32Array.from([0.75, 96, 1, 3, 128])],
+      [0, Float32Array.from([0.75, 96, 1, 3, 128, 0])],
       [1, Math.fround(0.75)],
     ]);
     expect(gain.streamChanges()).toEqual([]);
@@ -193,6 +196,28 @@ describe('the Rust processor in WebAssembly', () => {
       (other.streamChanges().find(([i]) => i === 0)![1] as Float32Array)[4],
     ).toBe(16);
     expect(length()).toBe(128);
+  });
+
+  it('has the editors as they are when a block starts, in all its parts', () => {
+    const gain = processor(0.5, [1, 0], [1], 16);
+    const seen = (frames = 16) => {
+      gain.process(
+        [new Float32Array(frames)],
+        [new Float32Array(frames)],
+        frames,
+      );
+      const change = gain.streamChanges().find(([index]) => index === 0);
+      return (change![1] as Float32Array)[5];
+    };
+    expect(seen()).toBe(0);
+    gain.editors = EDITORS_OPEN | EDITORS_VISIBLE;
+    expect(seen(40)).toBe(3);
+    expect(gain.prepare(44_100, 16)).toBe(WASM_STATUS.ok);
+    expect(seen()).toBe(3);
+    gain.editors = EDITORS_OPEN;
+    expect(seen()).toBe(1);
+    gain.editors = 0;
+    expect(seen()).toBe(0);
   });
 
   it('reads the state set before each block, whole', () => {
@@ -433,6 +458,29 @@ describe('the worklet', () => {
       data: { type: 'state', snapshot: fixtureState(3, 1) },
     });
     expect(history()).toEqual([3, 1]);
+  });
+
+  it('takes the editors it is given, and posted, between render quanta', () => {
+    const { instance, posted } = worklet({ editors: EDITORS_OPEN });
+    const seen = () => {
+      posted.length = 0;
+      for (let block = 0; block < 7; block++)
+        instance.process(
+          [[]],
+          [[new Float32Array(128), new Float32Array(128)]],
+        );
+      const message = posted.find(
+        (m) => (m as { type: string }).type === 'streams',
+      ) as { changes: [number, Float32Array][] };
+      return message.changes.find(([index]) => index === 0)![1][5];
+    };
+    expect(seen()).toBe(1);
+    instance.port.onmessage!({
+      data: { type: 'editors', flags: EDITORS_OPEN | EDITORS_VISIBLE },
+    });
+    expect(seen()).toBe(3);
+    instance.port.onmessage!({ data: { type: 'editors', flags: 0 } });
+    expect(seen()).toBe(0);
   });
 
   it('posts what the processing publishes', () => {

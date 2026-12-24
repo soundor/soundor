@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::audio::Audio;
-use crate::context::{ActiveLayout, PrepareContext, ProcessContext};
+use crate::context::{ActiveLayout, EditorPresence, PrepareContext, ProcessContext};
 use crate::plugin::{
     PUBLISHED, Parameters, Publish, ResourcePublishers, ResourceSlots, Resources, StateSnapshot,
     Streams,
@@ -64,6 +64,7 @@ pub(crate) struct Block<'a> {
     pub streams: &'a dyn StreamSink,
     /// The state for this block; `None` is the config's defaults.
     pub state: Option<&'a StateSnapshot>,
+    pub editors: EditorPresence,
 }
 
 pub(crate) struct Instance<P: Processor> {
@@ -339,6 +340,7 @@ impl<P: Processor> Instance<P> {
                 streams: Streams::new(block.streams),
                 // SAFETY: acquired at this block's start; `ctx` ends with it.
                 resources: unsafe { Resources::new(&self.resources) },
+                editors: block.editors,
                 sample_rate: self.sample_rate,
                 tail_seconds: &self.tail_seconds,
             };

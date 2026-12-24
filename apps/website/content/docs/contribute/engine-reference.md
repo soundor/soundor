@@ -1976,6 +1976,17 @@ checks tearing and order with concurrent writers). In the browser the page encod
 `WasmProcessor.setState()` copies it, and writes it into the module before
 the next block.
 
+**Editors** (`SoundorBlock::editors`, `SoundorEditorsFlags`). Whether an editor
+is open, and whether an open one is visible, for work only a display needs
+(`ctx.editors`). `RustController`'s registry of editors is the source: it calls
+`ControllerServices::editorsChanged()` when the flags of all of them together
+change, with or without a controller, and the runtime passes them to
+`RustProcessor::setEditors()`, an atomic that `process()` reads once, so every
+part of a block has the same. The web runtime's registry
+(`client/wasm-controller.ts`) does as much, and posts them to the worklet
+(`WasmProcessor.editors`). Preparing does not pass them: they may change before
+the first block. Whether an editor has the focus is left to the controller.
+
 **Resources** (`native.resources`) live in the Rust SDK alone
 (`src/resources.rs`): neither the engine, the runtimes nor the ABI know of
 them, so they work the same natively and in WebAssembly. Each is a

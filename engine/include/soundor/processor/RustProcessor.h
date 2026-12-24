@@ -107,6 +107,12 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
                              std::span<const SoundorMidiEvent> midiInput = {},
                              std::span<SoundorMidiEvent> midiOutput = {}, std::uint32_t* midiCount = nullptr) noexcept;
 
+        // Any thread: the plugin instance's editors (SoundorEditorsFlags), as
+        // RustController tells ControllerServices::editorsChanged(). The
+        // next process() passes them on, the same to its whole block. None
+        // until told.
+        void setEditors(std::uint32_t flags) noexcept { editors.store(flags, std::memory_order_relaxed); }
+
         // Audio thread, between blocks.
         std::int32_t reset() noexcept;
 
@@ -137,6 +143,7 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor
         std::vector<const float*> inputs;
         std::vector<float*> outputs;
         std::vector<double> chunkPublished;
+        std::atomic<std::uint32_t> editors { 0 };
         std::atomic<std::int32_t> status { SOUNDOR_STATUS_NOT_PREPARED };
     };
 } // namespace soundor::inline SOUNDOR_ABI_NAMESPACE::processor

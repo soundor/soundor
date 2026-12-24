@@ -406,6 +406,8 @@ source → input bus → the processor (AudioWorklet) → output bus → master 
   worklet as one snapshot when any of them changes, once per batch of changes
   (a transaction's or a restore's fields together), and the processor reads
   the latest from the start of its next block, as `ctx.state`.
+- The processor knows whether the page's editor is visible (its tab is), as
+  [`ctx.editors`](/docs/rust-processor#work-only-an-editor-shows).
 - **Buses.** The host feeds the main input bus and plays the main output.
   A sidechain or an auxiliary bus is present but silent.
 - **Failure.** If the module cannot run (it was built from another
