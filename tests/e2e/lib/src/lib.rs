@@ -3,11 +3,20 @@
 
 use soundor::choices::Mode;
 use soundor::prelude::*;
+use soundor::types::Pad;
+
+fn pad(pad: Pad) -> f32 {
+    match pad {
+        Pad::None => 1.0,
+        Pad::Half => 0.5,
+        Pad::Tenth => 0.1,
+    }
+}
 
 /// How many samples of each block the `scope` stream carries.
 pub const SCOPE: usize = 64;
 
-/// output = input × gain × level × trim, inverted in `invert` mode, untouched
+/// output = input × gain × level × trim × the pads, inverted in `invert` mode, untouched
 /// when bypassed; with `delta`, what that takes away from the input. Publishes the block's peak (`peak`) and its first samples of
 /// the left channel (`scope`). Memoryless, so any block size plays the same.
 #[derive(Default)]
@@ -18,6 +27,10 @@ impl Processor for PluginProcessor {
 
     fn process(&mut self, ctx: &mut ProcessContext) {
         let mut factor = ctx.params.gain * ctx.state.level * ctx.params.trim;
+        factor *= pad(ctx.state.pad);
+        for &each in ctx.state.pads.iter() {
+            factor *= pad(each);
+        }
         if ctx.params.mode == Mode::Invert {
             factor = -factor;
         }

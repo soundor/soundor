@@ -64,6 +64,9 @@ beforeAll(() => {
   );
 }, 300_000);
 
+/** The audio state's defaults (soundor.config.ts). */
+const audio = { level: 1, delta: false, pad: 'none', pads: [] };
+
 const input = [
   noise({ seconds: 0.5, amplitude: 0.5, seed: 1 }),
   noise({ seconds: 0.5, amplitude: 0.5, seed: 2 }),
@@ -136,7 +139,7 @@ test.each(cases)(
   'the VST3 and the WebAssembly build play the same: $name',
   async ({ settings }) => {
     const vst3 = await throughVst3(settings);
-    const wasm = throughWasm(vst3.plain, { level: 1, delta: false });
+    const wasm = throughWasm(vst3.plain, { ...audio, level: 1 });
 
     for (const channel of [0, 1])
       expect(wasm[channel]).toBeCloseToAudio(vst3.output[channel]!, {
@@ -152,7 +155,7 @@ test('the WebAssembly build reads the audio state', () => {
     behaviors[index]!.toValue(normalized),
   );
 
-  const output = throughWasm(plain, { level: 0.5, delta: false });
+  const output = throughWasm(plain, { ...audio, level: 0.5 });
 
   expect(output[0]).toBeCloseToAudio(
     input[0]!.map((sample) => -0.25 * sample),
@@ -160,4 +163,26 @@ test('the WebAssembly build reads the audio state', () => {
       tolerance: 1e-7,
     },
   );
+});
+
+test('an enum of the audio state reaches both builds as its value', async () => {
+  const state = { pad: 'half', pads: ['tenth', 'half'] };
+  const host = await launchHost({ sampleRate, blockSize });
+  const saved = await host.getState();
+  const document = JSON.parse(new TextDecoder().decode(saved.component));
+  const component = new TextEncoder().encode(
+    JSON.stringify({ ...document, state: { ...document.state, ...state } }),
+  );
+  await host.setState({ ...saved, component });
+  const { outputs } = await host.process({ inputs: [input] });
+
+  const plain = [0.5, 0, 0, 1].map((normalized, index) =>
+    behaviors[index]!.toValue(normalized),
+  );
+  const wasm = throughWasm(plain, { ...audio, ...state });
+
+  // Gain 1, padded by a half, a tenth and a half.
+  const expected = input[0]!.map((sample) => 0.025 * sample);
+  expect(outputs[0]![0]).toBeCloseToAudio(expected, { tolerance: 1e-7 });
+  expect(wasm[0]).toBeCloseToAudio(expected, { tolerance: 1e-7 });
 });

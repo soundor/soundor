@@ -200,7 +200,7 @@ const PAGE = `<!doctype html>
     let processor;
     try {
       processor = await createProcessorNode(context, {
-        wasm, contract: { parameters: 5, published: 1, streams: 2, state: 80 },
+        wasm, contract: { parameters: 5, published: 1, streams: 2, state: 104 },
         inputs: [1, 0], outputs: [1],
         streams: [{ kind: 'buffer', element: 'float32' }, { kind: 'number', element: 'float32' }],
         parameters: [0.5, 0, 1, 0, -96], maxFrames: 128,
@@ -232,7 +232,7 @@ const PAGE = `<!doctype html>
       const batches = [];
       const errors = [];
       const processor = await createProcessorNode(context, {
-        wasm, contract: { parameters: 5, published: 1, streams: 2, state: 80, midi: true },
+        wasm, contract: { parameters: 5, published: 1, streams: 2, state: 104, midi: true },
         inputs: [1, 0], outputs: [1], streams: [],
         parameters: [0.5, 0, 1, 0, -96], maxFrames: 128,
         onMidi: (batch) => batches.push(batch),

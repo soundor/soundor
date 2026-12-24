@@ -272,11 +272,17 @@ namespace soundor::vst3
         const auto& audioState = state.at("audio");
         out->audioStateSize = static_cast<std::size_t>(audioState.at("size").asUint64().value_or(0));
         for (const auto& field : audioState.at("fields").asArray())
+        {
+            std::vector<std::string> values;
+            if (const auto* names = field.find("values"))
+                for (const auto& name : names->asArray())
+                    values.push_back(name.asString());
             out->audioState.push_back({ field.at("name").asString(), field.at("kind").asString() == "array",
                                         field.at("element").asString(),
                                         static_cast<std::size_t>(field.at("offset").asUint64().value_or(0)),
                                         static_cast<std::size_t>(field.numberOr("dataOffset")),
-                                        static_cast<std::size_t>(field.numberOr("maxLength")) });
+                                        static_cast<std::size_t>(field.numberOr("maxLength")), std::move(values) });
+        }
 
         if (const auto* scope = root.find("presetParameters"))
             for (const auto& id : scope->asArray())

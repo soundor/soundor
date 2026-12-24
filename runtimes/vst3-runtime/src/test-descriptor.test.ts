@@ -44,6 +44,8 @@ const config = resolveConfig({
       seed: { type: 'uint64', default: 3n },
       band: { type: 'Band', default: { gain: 1, shape: 'sine' } },
       steps: { type: 'int32[]', default: [1], audio: true, maxLength: 4 },
+      wave: { type: 'Shape', default: 'saw', audio: true },
+      waves: { type: 'Shape[]', default: [], audio: true, maxLength: 3 },
       mode: { type: 'int32', default: 2, preset: 'reset' },
       scratch: { type: 'int32', default: 3, lifetime: 'instance' },
       solo: {

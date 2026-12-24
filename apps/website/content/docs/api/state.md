@@ -173,9 +173,11 @@ the processor as any other change does.
 
 ```ts
 schema: {
+  types: { FftSize: { enum: ['fft2048', 'fft4096', 'fft8192'] } },
   state: {
     selectedTab: { type: 'int32', default: 0 }, // the UI's own
     processingMode: { type: 'int32', default: 0, audio: true },
+    fftSize: { type: 'FftSize', default: 'fft4096', audio: true },
     pattern: { type: 'int32[]', default: [60, 64, 67], audio: true, maxLength: 128 },
   },
 },
@@ -184,15 +186,24 @@ schema: {
 ```rust
 fn process(&mut self, ctx: &mut ProcessContext) {
     let mode = ctx.state.processing_mode; // i32
+    let size = match ctx.state.fft_size { // soundor::types::FftSize
+        FftSize::Fft2048 => 2048,
+        FftSize::Fft4096 => 4096,
+        FftSize::Fft8192 => 8192,
+    };
     let pattern: &[i32] = &ctx.state.pattern; // up to 128 steps
     // ...
 }
 ```
 
-- **Types.** A number (`int8` … `uint64`, `float32`, `float64`) or a `boolean`,
-  or an array of them with a `maxLength`. Strings, structs, enums, nullable
-  values and arrays without `maxLength` cannot be audio state: their size is
-  not fixed.
+- **Types.** A number (`int8` … `uint64`, `float32`, `float64`), a `boolean` or
+  an enum, or an array of them with a `maxLength`. Strings, structs, nullable
+  values (a nullable enum too) and arrays without `maxLength` cannot be audio
+  state.
+- **Enums** arrive as the type the controller has, from `soundor::types`. The
+  processor gets a value as its index in the config's list, but only within one
+  build: projects and presets save its name, so adding or reordering values
+  does not break them.
 - **`maxLength`** is an array's capacity, from 1 to 1048576, not its length.
   Every value of the field is checked against it, from any path (a set, a
   restored project, a factory preset, History), and a longer one is refused

@@ -116,6 +116,9 @@ namespace soundor::vst3
         std::size_t offset = 0;
         std::size_t dataOffset = 0;
         std::size_t maxLength = 0;
+        // An enum's values in the config's order, whose index the snapshot
+        // holds (a uint32); empty for every other element.
+        std::vector<std::string> values;
     };
 
     struct Stream

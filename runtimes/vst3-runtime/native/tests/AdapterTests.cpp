@@ -238,10 +238,12 @@ TEST_CASE("state: canonical values by type, the audio snapshot, documents")
     CHECK_THROWS_AS(static_cast<void>(schema.canonical(steps, std::string_view("[1,2,3,4,5]"))), std::invalid_argument);
     CHECK_THROWS_AS(static_cast<void>(schema.canonical(steps, std::string_view("[1.5]"))), std::invalid_argument);
 
-    // The audio snapshot: level (float32) at 0, steps (int32[4]) after.
+    // The audio snapshot: level (float32) at 0, steps (int32[4]) after, then
+    // the enums wave and waves (3), by their values' indices.
     auto values = schema.defaults();
     values["level"] = "0.5";
     values["steps"] = "[7,8]";
+    values["waves"] = R"(["saw","sine","saw"])";
     std::array<std::byte, 64> snapshot {};
     REQUIRE(schema.audioSize() <= snapshot.size());
     schema.writeAudio(values, snapshot);
@@ -254,6 +256,13 @@ TEST_CASE("state: canonical values by type, the audio snapshot, documents")
     std::int32_t second = 0;
     std::memcpy(&second, snapshot.data() + 12, sizeof second);
     CHECK(second == 8);
+    std::array<std::uint32_t, 5> waves {};
+    std::memcpy(waves.data(), snapshot.data() + 24, sizeof waves);
+    CHECK(waves == std::array<std::uint32_t, 5> { 1, 3, 1, 0, 1 });
+    // Never an index that is no value.
+    auto unknown = values;
+    unknown["wave"] = "\"noise\"";
+    CHECK_THROWS_AS(schema.writeAudio(unknown, snapshot), std::invalid_argument);
 
     // A saved document, and back.
     const std::vector<double> parameters { 1.5, 1, 3 };

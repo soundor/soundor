@@ -58,7 +58,7 @@ ID. `transport_mut` supplies transport snapshots. `state_mut` is the
 `ctx.state` the processor reads (`audio: true` fields), the config's defaults
 to start with: change it as the plugin's state would, and the next block sees
 it (`processor.state_mut().pattern.set(&[60, 67])`, false when longer than its
-`maxLength`). `process_buses` and `try_process_buses` exercise sidechains and
+`maxLength`; `processor.state_mut().fft_size = FftSize::Fft8192` for an enum). `process_buses` and `try_process_buses` exercise sidechains and
 multiple outputs.
 
 Test unity and zero gain, negative samples, silence, mono and stereo, irregular

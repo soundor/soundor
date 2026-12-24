@@ -10,9 +10,9 @@ const FIXTURE = fileURLToPath(new URL('./', import.meta.url));
  * gain, bypass, mode, steps, peak (read-only); streams history (the gain,
  * the tempo, processingMode and the length of pattern as the state has
  * them, then the length of the wavetable resource prepare published: its
- * maxFrames), level; a state of 80 bytes.
+ * maxFrames), level; a state of 104 bytes.
  */
-export const contract = { parameters: 5, published: 1, streams: 2, state: 80 };
+export const contract = { parameters: 5, published: 1, streams: 2, state: 104 };
 /** The fixture's state snapshot: processingMode and pattern's length set. */
 export function fixtureState(mode: number, patternLength: number): Uint8Array {
   const bytes = new Uint8Array(contract.state);

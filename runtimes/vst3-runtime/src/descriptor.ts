@@ -357,6 +357,8 @@ export function describePlugin(
           name: field.name,
           kind: field.kind,
           element: field.element,
+          // An enum's values, in order: its element is a value's index.
+          ...(field.enum !== undefined ? { values: field.enum.values } : {}),
           offset: field.offset,
           ...(field.kind === 'array'
             ? { dataOffset: field.dataOffset, maxLength: field.maxLength }

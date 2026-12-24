@@ -35,6 +35,7 @@ export default defineSoundorConfig({
   },
   runtimes: [vst3Runtime(), webRuntime({ inputs: './web/inputs.ts' })],
   schema: {
+    types: { Pad: { enum: ['none', 'half', 'tenth'] } },
     parameters: {
       gain: { type: 'float32', label: 'Gain', min: 0, max: 2, default: 1 },
       mode: {
@@ -68,6 +69,9 @@ export default defineSoundorConfig({
     // it changes, as long as an editor is open.
     state: {
       note: { type: 'string', default: '', preset: true },
+      // Enums the processor reads: `pad` scales the output, `pads` too, each.
+      pad: { type: 'Pad', default: 'none', audio: true },
+      pads: { type: 'Pad[]', default: [], audio: true, maxLength: 4 },
       level: { type: 'float32', default: 1, audio: true, preset: true },
       takes: { type: 'int32', default: 0, lifetime: 'instance' },
       delta: {

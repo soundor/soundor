@@ -30,6 +30,7 @@ export default defineSoundorConfig({
   schema: {
     types: {
       Curve: { enum: ['linear', 'ease-in'] },
+      Quality: { enum: ['draft', 'high', 'best'] },
     },
     parameters: {
       gain: { type: 'float32', label: 'Gain', min: 0, max: 2, default: 1 },
@@ -75,6 +76,13 @@ export default defineSoundorConfig({
         maxLength: 8,
       },
       weights: { type: 'float32[]', default: [], audio: true, maxLength: 3 },
+      quality: { type: 'Quality', default: 'high', audio: true },
+      stages: {
+        type: 'Quality[]',
+        default: ['draft', 'best'],
+        audio: true,
+        maxLength: 4,
+      },
       selectedPreset: { type: 'string?', default: null },
       curve: { type: 'Curve', default: 'linear' },
       tags: { type: 'string[]', default: [], maxLength: 4 },
