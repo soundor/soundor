@@ -32,7 +32,15 @@ namespace soundor::vst3
 {
     namespace history = soundor::history;
 
+    // What saved state and presets are limited to (@soundor/core's state.ts has
+    // the same): their size, 64 levels, and an array's elements. Their values
+    // are not counted together: whatever can be saved must load again.
     inline constexpr std::size_t maxSnapshotBytes = std::size_t { 8 } * 1024 * 1024;
+    inline constexpr std::size_t maxCollectionLength = 100000;
+
+    // Parses JSON of state or presets, saved or passed between the plugin's
+    // parts, within those limits. Throws json::Error.
+    [[nodiscard]] json::Value parseStateJson(std::string_view text);
 
     // What restoring a saved document did, as @soundor/core's RestoreReport:
     // the values it replaced (clamped, snapped, rounded, truncated or

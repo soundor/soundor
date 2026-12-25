@@ -156,6 +156,8 @@ export type CheckedState<
   } & StatePolicy;
 };
 export const MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024;
+/** The most elements an array in state may hold. */
+const MAX_COLLECTION_LENGTH = 100_000;
 /** The most elements a state array's `maxLength` may declare. */
 export const MAX_STATE_ARRAY_LENGTH = 1 << 20;
 /**
@@ -717,7 +719,8 @@ export function stateValue(
   path: string,
   wire = false,
   depth = 0,
-  budget = { left: 100000 },
+  // Every value takes a byte or more of the snapshot it is saved in.
+  budget = { left: MAX_SNAPSHOT_BYTES },
 ): unknown {
   if (depth > 64 || --budget.left < 0)
     throw new RangeError(`${path}: state value exceeds resource limits`);
@@ -734,7 +737,8 @@ export function stateValue(
     case 'nullable':
       return value === null ? null : child(type.inner, value, path);
     case 'array':
-      if (!Array.isArray(value) || value.length > budget.left) return fail();
+      if (!Array.isArray(value) || value.length > MAX_COLLECTION_LENGTH)
+        return fail();
       return Object.freeze(
         Array.from(value, (v, i) => child(type.element, v, `${path}[${i}]`)),
       );
@@ -1068,7 +1072,6 @@ export function readSnapshot(text: string): SoundorSnapshot {
   if (new TextEncoder().encode(text).length > MAX_SNAPSHOT_BYTES)
     throw new RangeError('Soundor snapshot exceeds 8 MiB');
   let depth = 0,
-    nodes = 0,
     quoted = false,
     escaped = false;
   for (const c of text) {
@@ -1082,8 +1085,6 @@ export function readSnapshot(text: string): SoundorSnapshot {
     else if (c === '{' || c === '[') {
       if (++depth > 64) throw new RangeError('Soundor snapshot nesting limit');
     } else if (c === '}' || c === ']') depth--;
-    else if (c === ',' && ++nodes > 100000)
-      throw new RangeError('Soundor snapshot element limit');
   }
   const v: unknown = JSON.parse(text);
   // Keys this version does not know are ignored, so later versions can add
@@ -1326,7 +1327,7 @@ export function restoreState(
   const known = new Set(fields.map((f) => f.name));
   for (const key of Object.keys(saved))
     if (!known.has(key)) log.ignored.push(`${prefix}state.${key}`);
-  const budget = { left: 100000 };
+  const budget = { left: MAX_SNAPSHOT_BYTES };
   return Object.fromEntries(
     fields.map((field) => {
       const path = `${prefix}state.${field.name}`;
@@ -1396,7 +1397,7 @@ function repairValue(
         : repairValue(schema, type.inner, value, path, log, depth, budget);
     case 'array':
       if (!Array.isArray(value)) return new Rejected('wrong type');
-      if (value.length > budget.left)
+      if (value.length > MAX_COLLECTION_LENGTH)
         throw new RangeError(`${path}: state value exceeds resource limits`);
       return Object.freeze(
         Array.from(value, (v, i) => child(type.element, v, `${path}[${i}]`)),

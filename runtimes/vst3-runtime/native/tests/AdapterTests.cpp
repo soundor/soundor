@@ -603,7 +603,7 @@ TEST_CASE("presets: loads, the saved selection, restores and the Rust controller
     // The defaults match no preset: none is selected.
     CHECK(presets.snapshot() == Presets::Selection {});
     CHECK(presets.savedJson() == "null");
-    CHECK(presets.listJson()
+    CHECK(json::write(presets.list())
           == R"([{"ref":{"source":"factory","id":"up"},"name":"Up","metadata":{"author":"Soundor"}}])");
 
     // A recorded load: the values, and the selection, as one entry.
@@ -688,7 +688,7 @@ TEST_CASE("presets: loads, the saved selection, restores and the Rust controller
     CHECK(changes == 3);
 
     // The Rust controller's operations.
-    CHECK(presets.operation(SOUNDOR_PRESETS_LIST, "") == presets.listJson());
+    CHECK(presets.operation(SOUNDOR_PRESETS_LIST, "") == json::write(presets.list()));
     CHECK(presets.operation(SOUNDOR_PRESETS_SELECTION, "")
           == R"({"selected":{"source":"factory","id":"up"},"name":"Up","modified":false,"missing":false})");
     values.plains[0] = 1;
@@ -855,6 +855,47 @@ TEST_CASE("presets: values captured, read, applied and switched as one undo step
             .empty());
     CHECK(history.status().undoLabel == std::optional<std::string>("Recall"));
     CHECK_THROWS_AS(static_cast<void>(presets.operation(SOUNDOR_PRESETS_APPLY, "{}")), std::invalid_argument);
+}
+
+TEST_CASE("state: whatever can be saved loads, however many values it holds")
+{
+    auto root = json::parse(descriptor());
+    auto state = root.at("state");
+    auto fields = state.at("fields").asArray();
+    for (const char* name : { "curveA", "curveB" })
+    {
+        auto field = json::parse(
+            R"({"type":{"kind":"array","element":{"kind":"primitive","name":"int32"}},"default":"[]","maxLength":null,"audio":false,"lifetime":"persistent"})");
+        field.set("name", json::Value::string(name));
+        fields.push_back(std::move(field));
+    }
+    state.set("fields", json::Value::array(std::move(fields)));
+    root.set("state", std::move(state));
+    const auto plugin = parseDescriptor(json::write(root));
+    const StateSchema schema(*plugin);
+
+    // Each within an array's limit; together, more than json::parse() takes by default.
+    const auto curve = json::write(json::Value::array(std::vector<json::Value>(60000, json::Value::integer(7))));
+    auto values = schema.defaults();
+    values["curveA"] = schema.canonical(present(schema.indexOf("curveA")), std::string_view(curve));
+    values["curveB"] = schema.canonical(present(schema.indexOf("curveB")), std::string_view(curve));
+    const std::vector<double> parameters { 1.5, 1, 3 };
+    const auto text = writeStateDocument(*plugin, schema, parameters, values);
+    const auto read = readStateDocument(*plugin, schema, text);
+    CHECK(read.parameters == parameters);
+    CHECK(read.state.at("curveA") == curve);
+    CHECK(read.state.at("curveB") == curve);
+
+    // As the controller tells the processor.
+    RestoreReport report;
+    const auto message = parseStateJson(json::write(schema.write(values, StateSchema::Scope::All)));
+    CHECK(schema.read(&message, report, StateSchema::Scope::All) == values);
+    CHECK(report.replaced.empty());
+
+    // An array has a limit of its own.
+    const auto tooLong = json::write(json::Value::array(std::vector<json::Value>(100001, json::Value::integer(7))));
+    CHECK_THROWS_AS(static_cast<void>(schema.canonical(present(schema.indexOf("curveA")), std::string_view(tooLong))),
+                    std::invalid_argument);
 }
 
 TEST_CASE("presets: an audition replaces what a load would set, and ends by itself")
@@ -1059,7 +1100,8 @@ TEST_CASE("user presets: files in a folder, saved, renamed, deleted, imported an
     CHECK(saved.at("metadata").at("author").asString() == "Me");
     CHECK(saved.at("parameters").at("gain").asNumber() == 1.5);
     CHECK(presets.snapshot().selected == std::optional<PresetRef>(warm));
-    CHECK(presets.listJson().find(R"({"ref":{"source":"user","id":"Warm"},"name":"Warm","metadata":{"author":"Me"}})")
+    CHECK(json::write(presets.list())
+              .find(R"({"ref":{"source":"user","id":"Warm"},"name":"Warm","metadata":{"author":"Me"}})")
           != std::string::npos);
     CHECK(presets.save("warm", std::nullopt) == PresetRef { "user", "warm 2" });
     CHECK(presets.snapshot().name == "warm 2");
@@ -1106,7 +1148,7 @@ TEST_CASE("user presets: files in a folder, saved, renamed, deleted, imported an
         out << "{";
     }
     presets.refresh();
-    const auto list = json::parse(presets.listJson());
+    const auto list = presets.list();
     std::vector<std::string> names;
     for (const auto& item : list.asArray())
         names.push_back(item.at("name").asString());

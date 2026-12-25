@@ -103,8 +103,8 @@ namespace soundor::vst3
         Presets(Presets&&) = delete;
         Presets& operator=(Presets&&) = delete;
 
-        // Every preset, as JSON: [{"ref":{"source","id"},"name","metadata"}].
-        [[nodiscard]] std::string listJson() const;
+        // Every preset: [{"ref":{"source","id"},"name","metadata"}].
+        [[nodiscard]] json::Value list() const;
         // Changes whenever the list does.
         [[nodiscard]] std::uint64_t listRevision() const noexcept { return revision; }
         // Throws std::invalid_argument for a preset that is not in the list.

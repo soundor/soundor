@@ -103,8 +103,8 @@ namespace soundor::vst3
             if (! value.isArray())
                 invalid(path, "expected an array");
             const auto& items = value.asArray();
-            if (items.size() > 100000)
-                invalid(path, "array exceeds 100000 elements");
+            if (items.size() > maxCollectionLength)
+                invalid(path, "array exceeds " + std::to_string(maxCollectionLength) + " elements");
             std::vector<json::Value> out;
             out.reserve(items.size());
             for (std::size_t i = 0; i < items.size(); ++i)
@@ -227,12 +227,18 @@ namespace soundor::vst3
         return text;
     }
 
+    json::Value parseStateJson(std::string_view text)
+    {
+        // A value takes at least one byte, so the size bounds their number.
+        return json::parse(text, { .values = maxSnapshotBytes, .bytes = maxSnapshotBytes });
+    }
+
     std::string StateSchema::canonical(std::size_t index, std::string_view text) const
     {
         json::Value parsed;
         try
         {
-            parsed = json::parse(text);
+            parsed = parseStateJson(text);
         }
         catch (const json::Error& error)
         {
@@ -350,7 +356,7 @@ namespace soundor::vst3
             if (! value.isArray())
                 return reject("wrong type");
             const auto& items = value.asArray();
-            if (items.size() > 100000)
+            if (items.size() > maxCollectionLength)
                 throw std::invalid_argument(path + ": state value exceeds resource limits");
             std::vector<json::Value> out;
             out.reserve(items.size());
@@ -510,7 +516,7 @@ namespace soundor::vst3
             if (! value)
             {
                 report.replace(path, reason);
-                out.emplace_back(&field, json::parse(field.defaultJson));
+                out.emplace_back(&field, parseStateJson(field.defaultJson));
                 continue;
             }
             if (field.maxLength && value->isArray() && value->asArray().size() > *field.maxLength)
@@ -546,7 +552,7 @@ namespace soundor::vst3
             if (! within(scope, field))
                 continue;
             const auto found = values.find(field.name);
-            out.set(field.name, json::parse(found == values.end() ? field.defaultJson : found->second));
+            out.set(field.name, parseStateJson(found == values.end() ? field.defaultJson : found->second));
         }
         return out;
     }
@@ -606,7 +612,7 @@ namespace soundor::vst3
             const auto found = values.find(field.name);
             if (found == values.end())
                 continue;
-            const auto value = json::parse(found->second);
+            const auto value = parseStateJson(found->second);
             if (! field.array)
             {
                 element(field, value, out.data() + field.offset);

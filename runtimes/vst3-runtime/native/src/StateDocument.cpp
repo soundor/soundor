@@ -174,7 +174,7 @@ namespace soundor::vst3
             json::Value document;
             try
             {
-                document = json::parse(text);
+                document = parseStateJson(text);
             }
             catch (const json::Error& error)
             {
@@ -335,7 +335,7 @@ namespace soundor::vst3
         document.set("parameters", std::move(values));
         auto fields = json::Value::object();
         for (const auto& [field, value] : state)
-            fields.set(field, json::parse(value));
+            fields.set(field, parseStateJson(value));
         document.set("state", std::move(fields));
         auto text = json::write(document);
         if (text.size() > maxSnapshotBytes)
