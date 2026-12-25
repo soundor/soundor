@@ -1,5 +1,12 @@
 # @soundor/web-runtime
 
+## 0.23.2
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @soundor/runtime-sdk@0.26.1
+
 ## 0.23.1
 
 ### Patch Changes

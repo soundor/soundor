@@ -1,5 +1,14 @@
 # @soundor/config
 
+## 0.26.1
+
+### Patch Changes
+
+- [#541](https://github.com/soundor/soundor/pull/541) [`8499180`](https://github.com/soundor/soundor/commit/849918018e1f362fc418d5c6bab6ef66d5097b35) Thanks [@dm-balakin](https://github.com/dm-balakin)! - A `choice` parameter can have hundreds of options. Its expressions nested a level per option, so a VST3 plugin with a choice of about 60 options did not load, and one of about 130 did not work in the browser.
+- Updated dependencies [[`ce5616f`](https://github.com/soundor/soundor/commit/ce5616f260db21a56c14118a6df7ff6b0ae6c983)]:
+  - @soundor/core@0.26.1
+  - @soundor/expression@0.26.1
+
 ## 0.26.0
 
 ### Patch Changes
