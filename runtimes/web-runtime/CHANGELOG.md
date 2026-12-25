@@ -1,5 +1,13 @@
 # @soundor/web-runtime
 
+## 0.23.1
+
+### Patch Changes
+
+- [#537](https://github.com/soundor/soundor/pull/537) [`148d891`](https://github.com/soundor/soundor/commit/148d89198bce296f732dc82183cbd080252f4976) Thanks [@fredimachado](https://github.com/fredimachado)! - In the browser, large `buffer<T>` arguments, results and events cross `soundor:native` much faster: their numbers are no longer converted one at a time.
+
+- [#538](https://github.com/soundor/soundor/pull/538) [`523a17c`](https://github.com/soundor/soundor/commit/523a17cf0aaaee7f24044dfd1684ddb2638494eb) Thanks [@dm-balakin](https://github.com/dm-balakin)! - In the browser, `soundor:native` arguments are written straight into bytes: a large `buffer<T>` is only copied, and one of 128 MiB no longer fails with `Invalid array length`.
+
 ## 0.23.0
 
 ### Minor Changes
