@@ -1,5 +1,13 @@
 # @soundor/testing-library
 
+## 0.26.0
+
+### Patch Changes
+
+- Updated dependencies [[`9317a0b`](https://github.com/soundor/soundor/commit/9317a0bd788352779eb2c5050a1f91aa2d8886a3), [`918302a`](https://github.com/soundor/soundor/commit/918302a4dce7b4a83084c7121c93b019574ad5bb)]:
+  - @soundor/react@0.26.0
+  - @soundor/test-runtime@0.26.0
+
 ## 0.25.0
 
 ### Patch Changes

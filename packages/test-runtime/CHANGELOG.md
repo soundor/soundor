@@ -1,5 +1,17 @@
 # @soundor/test-runtime
 
+## 0.26.0
+
+### Minor Changes
+
+- [#526](https://github.com/soundor/soundor/pull/526) [`918302a`](https://github.com/soundor/soundor/commit/918302a4dce7b4a83084c7121c93b019574ad5bb) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Restoring a project now sets instance and editor state declared `preset: 'reset'` back to its default, as loading one of the plugin's presets does. A band solo, for example, ends when the user loads a preset from the DAW's own menu, or when a DAW undo restores the plugin's state. The reset is in place before `onRestored` listeners and the controller's `restored` run, and in Rust tests `TestController::restored()` does it too. Persistent state still comes from the project, and other instance and editor state keeps its value.
+
+### Patch Changes
+
+- Updated dependencies [[`e2b4817`](https://github.com/soundor/soundor/commit/e2b48178e3b99a852bcfeee3967a54775c5bc0ea), [`9317a0b`](https://github.com/soundor/soundor/commit/9317a0bd788352779eb2c5050a1f91aa2d8886a3), [`28e376c`](https://github.com/soundor/soundor/commit/28e376c3448714f1f661dd30c593ff7593dd19cd), [`918302a`](https://github.com/soundor/soundor/commit/918302a4dce7b4a83084c7121c93b019574ad5bb)]:
+  - @soundor/core@0.26.0
+  - @soundor/expression@0.26.0
+
 ## 0.25.0
 
 ### Minor Changes
