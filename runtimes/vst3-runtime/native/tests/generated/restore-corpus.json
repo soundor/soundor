@@ -1846,7 +1846,7 @@
       "condition": {
        "kind": "binary",
        "type": "boolean",
-       "operator": "eq",
+       "operator": "lte",
        "left": {
         "kind": "input",
         "type": "uint32",
@@ -1889,29 +1889,73 @@
       },
       "variable": "v0",
       "body": {
-       "kind": "if",
+       "kind": "let",
        "type": "uint32?",
-       "condition": {
+       "value": {
         "kind": "binary",
-        "type": "boolean",
-        "operator": "eq",
+        "type": "uint32",
+        "operator": "max",
         "left": {
-         "kind": "variable",
-         "type": "string",
-         "name": "v0"
+         "kind": "if",
+         "type": "uint32",
+         "condition": {
+          "kind": "binary",
+          "type": "boolean",
+          "operator": "eq",
+          "left": {
+           "kind": "variable",
+           "type": "string",
+           "name": "v0"
+          },
+          "right": {
+           "kind": "literal",
+           "type": "string",
+           "value": "clean"
+          }
+         },
+         "then": {
+          "kind": "literal",
+          "type": "uint32",
+          "value": 1
+         },
+         "else": {
+          "kind": "literal",
+          "type": "uint32",
+          "value": 0
+         }
         },
         "right": {
-         "kind": "literal",
-         "type": "string",
-         "value": "clean"
+         "kind": "if",
+         "type": "uint32",
+         "condition": {
+          "kind": "binary",
+          "type": "boolean",
+          "operator": "eq",
+          "left": {
+           "kind": "variable",
+           "type": "string",
+           "name": "v0"
+          },
+          "right": {
+           "kind": "literal",
+           "type": "string",
+           "value": "warm"
+          }
+         },
+         "then": {
+          "kind": "literal",
+          "type": "uint32",
+          "value": 2
+         },
+         "else": {
+          "kind": "literal",
+          "type": "uint32",
+          "value": 0
+         }
         }
        },
-       "then": {
-        "kind": "literal",
-        "type": "uint32",
-        "value": 0
-       },
-       "else": {
+       "variable": "v1",
+       "body": {
         "kind": "if",
         "type": "uint32?",
         "condition": {
@@ -1920,24 +1964,34 @@
          "operator": "eq",
          "left": {
           "kind": "variable",
-          "type": "string",
-          "name": "v0"
+          "type": "uint32",
+          "name": "v1"
          },
          "right": {
           "kind": "literal",
-          "type": "string",
-          "value": "warm"
+          "type": "uint32",
+          "value": 0
          }
         },
         "then": {
          "kind": "literal",
-         "type": "uint32",
-         "value": 1
-        },
-        "else": {
-         "kind": "literal",
          "type": "uint32?",
          "value": null
+        },
+        "else": {
+         "kind": "binary",
+         "type": "uint32",
+         "operator": "sub",
+         "left": {
+          "kind": "variable",
+          "type": "uint32",
+          "name": "v1"
+         },
+         "right": {
+          "kind": "literal",
+          "type": "uint32",
+          "value": 1
+         }
         }
        }
       }

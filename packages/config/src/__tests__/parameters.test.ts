@@ -551,6 +551,19 @@ describe('choices and booleans', () => {
     expect(p.parse('notch')).toBeNull();
   });
 
+  it('hold hundreds of options', () => {
+    const options = Array.from({ length: 500 }, (_, i) => ({
+      value: `o${i}`,
+      label: `Option ${i}`,
+    }));
+    const p = behavior({ type: 'choice', options, default: 'o0' });
+    const indices = options.map((_, i) => i);
+    expect(indices.map(p.format)).toEqual(options.map((o) => o.label));
+    expect(options.map((o) => p.parse(o.value))).toEqual(indices);
+    expect(options.map((o) => p.parse(o.label))).toEqual(indices);
+    expect(p.parse('o500')).toBeNull();
+  });
+
   it('reject options that could not be told apart', () => {
     const options = (list: unknown[]) =>
       issues({ type: 'choice', options: list, default: 'a' });

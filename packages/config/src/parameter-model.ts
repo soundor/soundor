@@ -415,13 +415,25 @@ function choiceSemantics(options: readonly ChoiceOption[]): ParameterSemantics {
   const c = createContext(semanticsInputs('uint32').constrain);
   const t = createContext(semanticsInputs('uint32').parse);
   const index = (x: Expression<'float64'>) => e.convert(e.round(x), 'uint32');
-  let format: Expression<'string'> = e.string(options[last]!.label);
-  for (let i = last - 1; i >= 0; i--)
-    format = e.if(e.eq(v.value, i), options[i]!.label, format);
+  // Balanced trees, not chains: a chain nests a level per option, and trees
+  // have a depth limit.
+  const label = (from: number, to: number): Expression<'string'> => {
+    if (from === to) return e.string(options[from]!.label);
+    const middle = Math.floor((from + to) / 2);
+    return e.if(
+      e.lte(v.value, middle),
+      label(from, middle),
+      label(middle + 1, to),
+    );
+  };
   const parse = e.let(e.lower(e.trim(t.text)), (s) => {
-    let result: Expression<'uint32?'> = e.null('uint32');
-    for (let i = last; i >= 0; i--) {
-      const option = options[i]!;
+    // The matching option's index + 1, or 0; at most one option matches.
+    const match = (from: number, to: number): Expression<'uint32'> => {
+      if (from < to) {
+        const middle = Math.floor((from + to) / 2);
+        return e.max(match(from, middle), match(middle + 1, to));
+      }
+      const option = options[from]!;
       const names = [
         ...new Set([asciiLower(option.value), asciiLower(option.label)]),
       ];
@@ -431,9 +443,11 @@ function choiceSemantics(options: readonly ChoiceOption[]): ParameterSemantics {
           ...Expression<'boolean'>[],
         ]),
       );
-      result = e.if(matches, e.uint32(i), result);
-    }
-    return result;
+      return e.if(matches, e.uint32(from + 1), e.uint32(0));
+    };
+    return e.let(match(0, last), (found) =>
+      e.if(e.eq(found, 0), e.null('uint32'), e.sub(found, 1)),
+    );
   });
   return {
     valueType: 'uint32',
@@ -441,7 +455,7 @@ function choiceSemantics(options: readonly ChoiceOption[]): ParameterSemantics {
     toNormalized:
       last === 0 ? e.float64(0) : e.div(e.convert(v.value, 'float64'), last),
     constrain: index(e.max(e.float64(0), e.min(e.float64(last), c.value))),
-    format,
+    format: label(0, last),
     parse,
   };
 }
