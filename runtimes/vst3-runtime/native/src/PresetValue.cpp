@@ -122,7 +122,7 @@ namespace soundor::vst3
             if (! carried(field))
                 continue;
             const auto* given = savedState == nullptr ? nullptr : savedState->find(field.name);
-            state.set(field.name, given == nullptr ? json::parse(field.defaultJson)
+            state.set(field.name, given == nullptr ? parseStateJson(field.defaultJson)
                                                    : fieldValue(field, *given, base + ".state." + field.name));
         }
         return envelope(definition, json::parse(*selection), std::move(parameters), std::move(state));

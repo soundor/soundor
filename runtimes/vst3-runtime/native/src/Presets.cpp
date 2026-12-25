@@ -36,7 +36,7 @@ namespace soundor::vst3
             json::Value request;
             try
             {
-                request = json::parse(input);
+                request = parseStateJson(input);
             }
             catch (const json::Error& error)
             {
@@ -215,7 +215,7 @@ namespace soundor::vst3
         return { source->asString(), id->asString() };
     }
 
-    std::string Presets::listJson() const
+    json::Value Presets::list() const
     {
         std::vector<json::Value> items;
         items.reserve(definition.presets.size() + user.size());
@@ -231,7 +231,7 @@ namespace soundor::vst3
             add("factory", preset);
         for (const auto& entry : user)
             add("user", entry.preset);
-        return json::write(json::Value::array(std::move(items)));
+        return json::Value::array(std::move(items));
     }
 
     const Preset* Presets::find(const PresetRef& preset) const
@@ -360,7 +360,7 @@ namespace soundor::vst3
         }
         if (text)
         {
-            auto document = json::parse(*text);
+            auto document = parseStateJson(*text);
             document.set("name", json::Value::string(shown));
             text = json::write(document);
         }
@@ -522,7 +522,7 @@ namespace soundor::vst3
         }
         auto carried = json::Value::object();
         for (const auto& [field, json] : fields)
-            carried.set(field, json::parse(json));
+            carried.set(field, parseStateJson(json));
         return StateSchema(definition)
             .presetValue(json::Value::object({ { "preset", std::move(selected) },
                                                { "parameters", std::move(plain) },
@@ -691,7 +691,7 @@ namespace soundor::vst3
                 json::Value::array({ json::Value::number(static_cast<double>(index)), json::Value::number(number) }));
         auto fields = json::Value::object();
         for (const auto& [field, json] : playedSettings.state)
-            fields.set(field, json::parse(json));
+            fields.set(field, parseStateJson(json));
         auto out = json::Value::object();
         out.set("parameters", json::Value::array(std::move(plain)));
         out.set("state", std::move(fields));
@@ -776,7 +776,7 @@ namespace soundor::vst3
         switch (which)
         {
             case SOUNDOR_PRESETS_LIST:
-                return listJson();
+                return json::write(list());
             case SOUNDOR_PRESETS_LOAD:
             {
                 const auto request = parseRequest(input);

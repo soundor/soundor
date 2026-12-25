@@ -540,8 +540,8 @@ matters.
 Test restoring snapshots earlier releases saved with Testing Library's
 `testState.restore(document)`, which returns the report.
 
-Snapshots are limited to 8 MiB, nesting to 64 levels and collection sizes to
-100,000 elements. Keep application state modest; use file APIs for large assets.
+Snapshots are limited to 8 MiB, nesting to 64 levels and each array to 100,000
+elements, however many values a snapshot holds in all. Keep application state modest; use file APIs for large assets.
 Saving does not invoke restoration callbacks.
 
 All mutations go through the store's setter/replacement path. History,

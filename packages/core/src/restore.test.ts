@@ -8,6 +8,7 @@ import {
   restoreParameters,
   restoreSnapshot,
   restoreState,
+  stateJson,
   StateStore,
   type RestorableParameter,
   type RestoreReport,
@@ -138,6 +139,31 @@ describe('restoring state', () => {
     expect(() =>
       restore({ ...current, bands: Array.from({ length: 100001 }, () => 0) }),
     ).toThrow(RangeError);
+  });
+
+  it('loads whatever can be saved, however many values it holds', () => {
+    const curves = describeState(
+      {
+        a: { type: 'int32[]', default: [] },
+        b: { type: 'int32[]', default: [] },
+      },
+      {},
+    );
+    const store = new StateStore(curves);
+    const curve = Array.from({ length: 60_000 }, (_, i) => i);
+    store.fields.a!.set(curve);
+    store.fields.b!.set(curve);
+    const text = stateJson({
+      version: 1,
+      parameters: {},
+      state: store.snapshot(),
+    });
+    const log = restoreLog();
+    expect(restoreState(curves, readSnapshot(text).state!, log)).toEqual({
+      a: curve,
+      b: curve,
+    });
+    expect(log.replaced).toEqual([]);
   });
 });
 

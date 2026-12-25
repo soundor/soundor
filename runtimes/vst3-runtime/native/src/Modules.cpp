@@ -69,7 +69,8 @@ namespace soundor::vst3::modules
         }
 
         // Strings without NUL or lone surrogates, and resource limits, as the
-        // generated bindings check them before converting.
+        // generated bindings check them before converting. `budget` counts the
+        // values: each takes a byte or more of what can be saved.
         void validateInput(ContextState& ctx, const jsi::Value& value, std::size_t depth, std::size_t& budget)
         {
             if (depth > 64 || budget == 0)
@@ -94,10 +95,10 @@ namespace soundor::vst3::modules
             else if (value.isObject())
             {
                 const auto object = value.getObject(ctx.rt);
-                if (object.isArray(ctx.rt) && object.getArray(ctx.rt).size(ctx.rt) > budget)
+                if (object.isArray(ctx.rt) && object.getArray(ctx.rt).size(ctx.rt) > maxCollectionLength)
                     bind::throwRangeError(ctx, "state array exceeds resource limits");
                 const auto names = object.getPropertyNames(ctx.rt);
-                if (names.size(ctx.rt) > budget)
+                if (names.size(ctx.rt) > maxCollectionLength)
                     bind::throwRangeError(ctx, "state object exceeds resource limits");
                 for (std::size_t i = 0; i < names.size(ctx.rt); ++i)
                     validateInput(ctx, object.getProperty(ctx.rt, names.getValueAtIndex(ctx.rt, i).getString(ctx.rt)),
@@ -381,7 +382,7 @@ namespace soundor::vst3::modules
             const auto cached = view.cached.find(name);
             if (cached == view.cached.end() || cached->second != json || bind::retainedValue(ctx, &key) == nullptr)
             {
-                auto value = fromJson(ctx, schema, schema.field(field).type, json::parse(json));
+                auto value = fromJson(ctx, schema, schema.field(field).type, parseStateJson(json));
                 bind::retainValue(ctx, &key, freeze(ctx, std::move(value)));
                 view.cached[name] = json;
             }
@@ -395,7 +396,7 @@ namespace soundor::vst3::modules
             auto& view = stateBinding(ctx);
             if (view.report != restore || bind::retainedValue(ctx, &view.reportKey) == nullptr)
             {
-                bind::retainValue(ctx, &view.reportKey, frozenJson(ctx, json::parse(text)));
+                bind::retainValue(ctx, &view.reportKey, frozenJson(ctx, parseStateJson(text)));
                 view.report = restore;
             }
             return { ctx.rt, *bind::retainedValue(ctx, &view.reportKey) };
@@ -464,7 +465,7 @@ namespace soundor::vst3::modules
                                             && bind::isFunction(c, resolved.getObject(c.rt).getProperty(c.rt, "then")))
                                             bind::throwTypeError(
                                                 c, "Setters require synchronous values, not promises or thenables");
-                                        std::size_t budget = 100000;
+                                        std::size_t budget = maxSnapshotBytes;
                                         validateInput(c, resolved, 0, budget);
                                         const std::string where = "state." + n;
                                         const bind::Path path { where.c_str() };
@@ -599,7 +600,7 @@ namespace soundor::vst3::modules
             const auto revision = view.service.listRevision();
             if (bind::retainedValue(ctx, &view.listKey) == nullptr || revision != view.cachedList)
             {
-                bind::retainValue(ctx, &view.listKey, frozenJson(ctx, json::parse(view.service.listJson())));
+                bind::retainValue(ctx, &view.listKey, frozenJson(ctx, view.service.list()));
                 view.cachedList = revision;
             }
             return { ctx.rt, *bind::retainedValue(ctx, &view.listKey) };
@@ -779,7 +780,7 @@ namespace soundor::vst3::modules
                     return;
                 }
                 auto name = auditionName(ctx, args, count);
-                std::size_t budget = 100000;
+                std::size_t budget = maxSnapshotBytes;
                 validateInput(ctx, args[0], 0, budget);
                 const auto value = presetToJson(ctx, view.schema, args[0], bind::Path { "preset" });
                 view.service.startAudition(value, std::move(name), &view);
@@ -1063,7 +1064,7 @@ namespace soundor::vst3::modules
                                                             bind::throwTypeError(c, "apply expects a preset value and "
                                                                                     "optional History options");
                                                         const auto options = hist::readOptions(c, args, count, 1);
-                                                        std::size_t budget = 100000;
+                                                        std::size_t budget = maxSnapshotBytes;
                                                         validateInput(c, args[0], 0, budget);
                                                         const auto value = presetToJson(c, view.schema, args[0],
                                                                                         bind::Path { "preset" });

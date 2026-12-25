@@ -252,7 +252,7 @@ namespace soundor::vst3
                 return kInvalidArgument;
             try
             {
-                readAudition(json::parse(std::string_view(static_cast<const char*>(data), size)));
+                readAudition(parseStateJson(std::string_view(static_cast<const char*>(data), size)));
             }
             catch (const std::exception& error)
             {
@@ -281,7 +281,7 @@ namespace soundor::vst3
             return kInvalidArgument;
         try
         {
-            const auto received = json::parse(std::string_view(static_cast<const char*>(data), size));
+            const auto received = parseStateJson(std::string_view(static_cast<const char*>(data), size));
             // The controller sends every field, canonical: anything to
             // repair means the message is not the controller's.
             RestoreReport report;
