@@ -51,14 +51,18 @@ export function encodeNative(
         out.push(value === null ? 0 : 1);
         if (value !== null) write(type.inner, value);
         return;
-      case 'array':
-      case 'buffer': {
+      case 'array': {
         const items = value as ArrayLike<unknown>;
         number('uint32', items.length);
-        for (let i = 0; i < items.length; i++) {
-          if (type.kind === 'array') write(type.element, items[i]);
-          else number(type.element, items[i]);
-        }
+        for (let i = 0; i < items.length; i++) write(type.element, items[i]);
+        return;
+      }
+      case 'buffer': {
+        // As it is in memory: every platform a browser runs WebAssembly on is
+        // little-endian, as the format is.
+        const items = value as ArrayBufferView & ArrayLike<unknown>;
+        number('uint32', items.length);
+        put(new Uint8Array(items.buffer, items.byteOffset, items.byteLength));
         return;
       }
       case 'declared': {
@@ -160,12 +164,9 @@ function decode<T>(
           float64: Float64Array,
         };
         const Type = constructors[type.element];
-        const result = new Type(length);
-        for (let i = 0; i < length; i++)
-          (result as unknown as Record<number, number | bigint>)[i] = number(
-            type.element,
-          );
-        return result;
+        const start = take(length * Type.BYTES_PER_ELEMENT);
+        // A copy: aligned for its elements, and the caller's to keep.
+        return new Type(bytes.slice(start, offset).buffer);
       }
       case 'declared': {
         const declaration = declarations.find((d) => d.name === type.name)!;
