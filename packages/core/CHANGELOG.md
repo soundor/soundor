@@ -1,5 +1,60 @@
 # @soundor/core
 
+## 0.26.0
+
+### Minor Changes
+
+- [#528](https://github.com/soundor/soundor/pull/528) [`e2b4817`](https://github.com/soundor/soundor/commit/e2b48178e3b99a852bcfeee3967a54775c5bc0ea) Thanks [@dm-balakin](https://github.com/dm-balakin)! - The audio processor can read enum state. A state field whose type is an enum, or an array of one with a `maxLength`, may be declared `audio: true`, and `ctx.state` has it as the enum in `soundor::types` that the controller already uses:
+
+  ```ts
+  types: { FftSize: { enum: ['fft2048', 'fft4096', 'fft8192'] } },
+  state: { fftSize: { type: 'FftSize', default: 'fft4096', audio: true } },
+  ```
+
+  ```rust
+  let size = match ctx.state.fft_size {
+      FftSize::Fft2048 => 2048,
+      FftSize::Fft4096 => 4096,
+      FftSize::Fft8192 => 8192,
+  };
+  ```
+
+  Saved projects and presets are unchanged: they keep the value's name. Nullable enums, structs and strings still cannot be audio state.
+
+- [#535](https://github.com/soundor/soundor/pull/535) [`9317a0b`](https://github.com/soundor/soundor/commit/9317a0bd788352779eb2c5050a1f91aa2d8886a3) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Audition a preset: the user hears it, and the plugin's settings stay as they are.
+
+  ```ts
+  presets.audition.start({ source: 'factory', id: 'warm' });
+  presets.audition.start(state.compareOther.get()!, { name: 'B' }); // or a `preset` value
+  presets.audition.stop();
+  ```
+
+  The processor gets the preset's parameters and state in `ctx.params` and `ctx.state`, with no code of its own. The controls, the host, automation, saved projects, History, the selection and `modified` keep the plugin's settings. An audition ends with `stop()`, a load, an edit of a value it replaces, a restored project, or when the editor that started it closes. Offline renders ignore it.
+
+  In React, `useAudition(presets)` returns what plays. The Rust controller has the same in `ctx.presets` (`start_audition()`, `start_audition_value()`, `stop_audition()`, `audition()`), and a hook, `audition_changed`, to load what the processor cannot get from its state, such as a file. DevTools shows an active audition.
+
+- [#534](https://github.com/soundor/soundor/pull/534) [`28e376c`](https://github.com/soundor/soundor/commit/28e376c3448714f1f661dd30c593ff7593dd19cd) Thanks [@dm-balakin](https://github.com/dm-balakin)! - State can hold presets, for A/B compare, slots and saved versions. A field of the new type `preset` (also `preset?`, `preset[]`, and in a struct) keeps a copy of what presets carry, saved with the project:
+
+  ```ts
+  state: {
+    compareOther: { type: 'preset?', default: null },
+    slots: { type: 'preset[]', maxLength: 8, default: [] },
+  },
+  ```
+
+  `soundor:presets` makes and sets the values: `capture()` returns the current sound, `read(ref)` a preset's, and `apply(value, options?)` sets one as `load()` does, so switching sides in a `history.transaction()` is one undo step. The Rust controller has the same in `ctx.presets`, with `soundor::PresetValue`.
+
+  Each value is stamped with its schema version, and the plugin's `migrate` runs on every older one after it ran on the project. **A `migrate` step on a project must leave the presets inside it alone.** `Document::preset(schema)` makes one from state an earlier release kept another way. One that fails to migrate is read as far as it fits, and reported with the new reason `'not migrated'`.
+
+  In the VST3 runtime, `state.onRestored()` and `state.lastRestore()` now have the whole report, as documented (`savedVersion`, `currentVersion`, `newer`, `migrated`, `migrationError` and `preserved` were missing), and a preset's `metadata` can no longer come with another preset's member names.
+
+- [#526](https://github.com/soundor/soundor/pull/526) [`918302a`](https://github.com/soundor/soundor/commit/918302a4dce7b4a83084c7121c93b019574ad5bb) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Restoring a project now sets instance and editor state declared `preset: 'reset'` back to its default, as loading one of the plugin's presets does. A band solo, for example, ends when the user loads a preset from the DAW's own menu, or when a DAW undo restores the plugin's state. The reset is in place before `onRestored` listeners and the controller's `restored` run, and in Rust tests `TestController::restored()` does it too. Persistent state still comes from the project, and other instance and editor state keeps its value.
+
+### Patch Changes
+
+- Updated dependencies [[`9317a0b`](https://github.com/soundor/soundor/commit/9317a0bd788352779eb2c5050a1f91aa2d8886a3), [`28e376c`](https://github.com/soundor/soundor/commit/28e376c3448714f1f661dd30c593ff7593dd19cd)]:
+  - @soundor/environment@0.26.0
+
 ## 0.25.0
 
 ### Minor Changes

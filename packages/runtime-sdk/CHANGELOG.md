@@ -1,5 +1,14 @@
 # @soundor/runtime-sdk
 
+## 0.26.0
+
+### Patch Changes
+
+- Updated dependencies [[`7ecf2bf`](https://github.com/soundor/soundor/commit/7ecf2bf124936f0ecfc2478cf135d1a7cf955b3a), [`e2b4817`](https://github.com/soundor/soundor/commit/e2b48178e3b99a852bcfeee3967a54775c5bc0ea), [`9317a0b`](https://github.com/soundor/soundor/commit/9317a0bd788352779eb2c5050a1f91aa2d8886a3), [`28e376c`](https://github.com/soundor/soundor/commit/28e376c3448714f1f661dd30c593ff7593dd19cd), [`918302a`](https://github.com/soundor/soundor/commit/918302a4dce7b4a83084c7121c93b019574ad5bb)]:
+  - @soundor/config@0.26.0
+  - @soundor/core@0.26.0
+  - @soundor/expression@0.26.0
+
 ## 0.25.0
 
 ### Patch Changes

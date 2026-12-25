@@ -1,5 +1,12 @@
 # @soundor/vitest-e2e
 
+## 0.26.0
+
+### Patch Changes
+
+- Updated dependencies [[`7ecf2bf`](https://github.com/soundor/soundor/commit/7ecf2bf124936f0ecfc2478cf135d1a7cf955b3a)]:
+  - @soundor/driver@0.26.0
+
 ## 0.25.0
 
 ### Patch Changes

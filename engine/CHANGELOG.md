@@ -1,5 +1,54 @@
 # @soundor/engine
 
+## 0.17.0
+
+### Minor Changes
+
+- [#535](https://github.com/soundor/soundor/pull/535) [`9317a0b`](https://github.com/soundor/soundor/commit/9317a0bd788352779eb2c5050a1f91aa2d8886a3) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Audition a preset: the user hears it, and the plugin's settings stay as they are.
+
+  ```ts
+  presets.audition.start({ source: 'factory', id: 'warm' });
+  presets.audition.start(state.compareOther.get()!, { name: 'B' }); // or a `preset` value
+  presets.audition.stop();
+  ```
+
+  The processor gets the preset's parameters and state in `ctx.params` and `ctx.state`, with no code of its own. The controls, the host, automation, saved projects, History, the selection and `modified` keep the plugin's settings. An audition ends with `stop()`, a load, an edit of a value it replaces, a restored project, or when the editor that started it closes. Offline renders ignore it.
+
+  In React, `useAudition(presets)` returns what plays. The Rust controller has the same in `ctx.presets` (`start_audition()`, `start_audition_value()`, `stop_audition()`, `audition()`), and a hook, `audition_changed`, to load what the processor cannot get from its state, such as a file. DevTools shows an active audition.
+
+- [#534](https://github.com/soundor/soundor/pull/534) [`28e376c`](https://github.com/soundor/soundor/commit/28e376c3448714f1f661dd30c593ff7593dd19cd) Thanks [@dm-balakin](https://github.com/dm-balakin)! - State can hold presets, for A/B compare, slots and saved versions. A field of the new type `preset` (also `preset?`, `preset[]`, and in a struct) keeps a copy of what presets carry, saved with the project:
+
+  ```ts
+  state: {
+    compareOther: { type: 'preset?', default: null },
+    slots: { type: 'preset[]', maxLength: 8, default: [] },
+  },
+  ```
+
+  `soundor:presets` makes and sets the values: `capture()` returns the current sound, `read(ref)` a preset's, and `apply(value, options?)` sets one as `load()` does, so switching sides in a `history.transaction()` is one undo step. The Rust controller has the same in `ctx.presets`, with `soundor::PresetValue`.
+
+  Each value is stamped with its schema version, and the plugin's `migrate` runs on every older one after it ran on the project. **A `migrate` step on a project must leave the presets inside it alone.** `Document::preset(schema)` makes one from state an earlier release kept another way. One that fails to migrate is read as far as it fits, and reported with the new reason `'not migrated'`.
+
+  In the VST3 runtime, `state.onRestored()` and `state.lastRestore()` now have the whole report, as documented (`savedVersion`, `currentVersion`, `newer`, `migrated`, `migrationError` and `preserved` were missing), and a preset's `metadata` can no longer come with another preset's member names.
+
+- [#529](https://github.com/soundor/soundor/pull/529) [`4b0d8c5`](https://github.com/soundor/soundor/commit/4b0d8c56d206bdc281e1c47226dfaf094f8ede8b) Thanks [@dm-balakin](https://github.com/dm-balakin)! - The audio processor knows whether an editor is open, and visible, so that it can skip work only a display needs (an analyzer's FFT, a scope's points):
+
+  ```rust
+  if ctx.editors.visible() {
+      self.analyze(ctx);
+  }
+  ```
+
+  `ctx.editors.open()` and `ctx.editors.visible()` are plain values for all the instance's editors together, the same throughout a block. An offline render may have no editor, so the output must not depend on them. In tests, `TestProcessor` has `open_editor()`, `hide_editor()` and `close_editor()`.
+
+  The processor's ABI is now version 3: rebuild the plugin's Rust library. A runtime of its own passes the flags with `RustProcessor::setEditors()`, from `ControllerServices::editorsChanged()`, or with `setEditors()` of the web engine's processor node.
+
+### Patch Changes
+
+- [#533](https://github.com/soundor/soundor/pull/533) [`7ecf2bf`](https://github.com/soundor/soundor/commit/7ecf2bf124936f0ecfc2478cf135d1a7cf955b3a) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Update dependencies: Babel 8.1.9, Fastify 5.12.10, `@fastify/cookie` 11.1.6, rolldown 1.5.1, tsdown 0.23.11, Vite 8.4.5 and ws 8.23.4.
+
+- [#527](https://github.com/soundor/soundor/pull/527) [`f9b446c`](https://github.com/soundor/soundor/commit/f9b446c703a41d033aad44c2d2941e1d7b01e7b3) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Fixed a crash of the host process as it exits on Linux, after it unloaded a plugin whose UI had called an async native method (pluginval reported success, then ended with exit code 139). The engine no longer closes the system libraries it loads (libX11, libXi, libxkbcommon, libxcb): closing one while the process exits could unmap the plugin that was doing so. They stay loaded until the host exits.
+
 ## 0.16.0
 
 ### Minor Changes

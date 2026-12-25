@@ -1,5 +1,13 @@
 # @soundor/vst3-host
 
+## 0.3.6
+
+### Patch Changes
+
+- [#520](https://github.com/soundor/soundor/pull/520) [`95cae02`](https://github.com/soundor/soundor/commit/95cae02026ad06daea9ad0cf4835c1c2978d2998) Thanks [@dm-balakin](https://github.com/dm-balakin)! - The macOS executable is built on macOS 26, with the Xcode installed there. It still runs on macOS 12 and later.
+- Updated dependencies [[`e2b4817`](https://github.com/soundor/soundor/commit/e2b48178e3b99a852bcfeee3967a54775c5bc0ea), [`9317a0b`](https://github.com/soundor/soundor/commit/9317a0bd788352779eb2c5050a1f91aa2d8886a3), [`28e376c`](https://github.com/soundor/soundor/commit/28e376c3448714f1f661dd30c593ff7593dd19cd), [`918302a`](https://github.com/soundor/soundor/commit/918302a4dce7b4a83084c7121c93b019574ad5bb)]:
+  - @soundor/core@0.26.0
+
 ## 0.3.5
 
 ### Patch Changes
