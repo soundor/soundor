@@ -190,9 +190,25 @@ namespace soundor::vst3
         return out;
     }
 
+    namespace
+    {
+        // The deepest expression the config accepts (MAX_DEPTH of
+        // @soundor/expression's check.ts, whose root is at depth 0).
+        constexpr std::size_t expressionDepth = 128;
+        // The levels a descriptor of such expressions nests: the objects and
+        // the array around one (root, parameters, parameter, semantics), at most
+        // two per node (a concat's operands are in an array), and the last
+        // node with its members.
+        constexpr std::size_t descriptorDepth = 4 + (2 * expressionDepth) + 2;
+    } // namespace
+
     std::unique_ptr<Plugin> parseDescriptor(std::string_view text)
     {
-        const auto root = json::parse(text);
+        // The build wrote the descriptor into the plugin, so it is trusted, and
+        // it grows with the plugin's parameters (hundreds of values each):
+        // only its own size bounds it (a value takes at least one byte).
+        const json::Limits limits { .depth = descriptorDepth, .values = text.size(), .bytes = text.size() };
+        const auto root = json::parse(text, limits);
         const auto format = root.at("format").asInt64();
         if (! format || *format != descriptorFormat)
             throw json::Error("descriptor format " + root.at("format").numberText() + " (this adapter reads "

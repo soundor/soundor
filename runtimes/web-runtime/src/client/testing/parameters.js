@@ -117,8 +117,8 @@ export const behaviors = [
     toValue: (normalized) => $x.toInt($x.round((Math.max(0, Math.min(1, normalized)) * 2)), 0, 4294967295),
     toNormalized: (value) => (value / 2),
     constrain: (value) => $x.toInt($x.round(Math.max(0, Math.min(2, value))), 0, 4294967295),
-    format: (value) => ((value === 0) ? "Clean" : ((value === 1) ? "Warm" : "Hot")),
-    parse: (text) => (($mv0) => (($mv0 === "clean") ? 0 : (($mv0 === "warm") ? 1 : (($mv0 === "hot") ? 2 : null))))($x.lower($x.trim(text))),
+    format: (value) => ((value <= 1) ? ((value <= 0) ? "Clean" : "Warm") : "Hot"),
+    parse: (text) => (($mv0) => (($mv1) => (($mv1 === 0) ? null : $x.wu32($mv1 - 1)))(Math.max(Math.max((($mv0 === "clean") ? 1 : 0), (($mv0 === "warm") ? 2 : 0)), (($mv0 === "hot") ? 3 : 0))))($x.lower($x.trim(text))),
   },
   // "frequency"
   {

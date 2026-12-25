@@ -139,6 +139,25 @@ namespace
     {
         return readFile(SOUNDOR_VST3_TEST_DESCRIPTOR);
     }
+
+    // The same descriptor with copies of its first parameter, `count` in all.
+    std::string descriptorWithParameters(std::size_t count)
+    {
+        auto root = json::parse(descriptor());
+        auto parameters = root.at("parameters").asArray();
+        const auto original = parameters.front();
+        parameters.reserve(count);
+        while (parameters.size() < count)
+        {
+            const auto index = parameters.size();
+            auto parameter = original;
+            parameter.set("id", json::Value::string("many" + std::to_string(index)));
+            parameter.set("vstId", json::Value::unsignedInteger(1000000000 + index));
+            parameters.push_back(std::move(parameter));
+        }
+        root.set("parameters", json::Value::array(std::move(parameters)));
+        return json::write(root);
+    }
 } // namespace
 
 TEST_CASE("expressions: the interpreter computes @soundor/expression's corpus bit for bit")
@@ -214,6 +233,41 @@ TEST_CASE("descriptor: parameters' behaviour, ids, buses, state and presets")
     CHECK(lifetime("scratch") == Lifetime::Instance);
     CHECK(lifetime("solo") == Lifetime::Editor);
     CHECK_THROWS_AS(static_cast<void>(parseDescriptor(R"({"format":2})")), json::Error);
+}
+
+TEST_CASE("descriptor: a plugin with many parameters")
+{
+    // Past what json::parse() takes by default, in values and in bytes.
+    const json::Limits defaults;
+    constexpr std::size_t count = 3000;
+    const auto text = descriptorWithParameters(count);
+    CHECK(text.size() > defaults.bytes);
+    CHECK_THROWS_AS(static_cast<void>(json::parse(text, { .bytes = text.size() })), json::Error);
+
+    const auto plugin = parseDescriptor(text);
+    REQUIRE(plugin->parameters.size() == count);
+    CHECK(plugin->toValue(count - 1, 0.5) == doctest::Approx(1.0));
+}
+
+TEST_CASE("descriptor: the deepest expression the config accepts")
+{
+    // 128 levels, each a concat, the kind that nests the most JSON.
+    auto format = json::parse(R"({"kind":"literal","type":"string","value":"deep"})");
+    for (int level = 0; level < 128; ++level)
+    {
+        auto outer = json::parse(R"({"kind":"concat","type":"string"})");
+        outer.set("operands", json::Value::array({ std::move(format) }));
+        format = std::move(outer);
+    }
+    auto root = json::parse(descriptor());
+    auto parameters = root.at("parameters").asArray();
+    auto semantics = parameters.front().at("semantics");
+    semantics.set("format", std::move(format));
+    parameters.front().set("semantics", std::move(semantics));
+    root.set("parameters", json::Value::array(std::move(parameters)));
+
+    const auto plugin = parseDescriptor(json::write(root));
+    CHECK(plugin->format(0, 1) == "deep");
 }
 
 TEST_CASE("state: canonical values by type, the audio snapshot, documents")
