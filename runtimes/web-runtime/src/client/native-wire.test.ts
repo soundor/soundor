@@ -81,6 +81,48 @@ describe('soundor:native buffers', () => {
     expect(decodeNativeEvent(bytes, fields, [])).toStrictEqual(value);
   });
 
+  it('keeps what it wrote before when a value needs more room', () => {
+    const text: WebNativeType = { kind: 'primitive', name: 'string' };
+    const large = new Uint8Array(100_000).map((_, i) => i);
+    const bytes = encodeNative(
+      ['a', large, 'b'.repeat(300_000), 7],
+      [text, buffer('uint8'), text, uint8],
+      [],
+    );
+    expect(bytes.length).toBe(5 + 4 + 100_000 + 4 + 300_000 + 1);
+    const fields = [
+      { name: 'first', type: text },
+      { name: 'large', type: buffer('uint8') },
+      { name: 'second', type: text },
+      { name: 'last', type: uint8 },
+    ];
+    expect(decodeNativeEvent(bytes, fields, [])).toStrictEqual({
+      first: 'a',
+      large,
+      second: 'b'.repeat(300_000),
+      last: 7,
+    });
+  });
+
+  it('grows for many small values', () => {
+    const type: WebNativeType = {
+      kind: 'array',
+      element: { kind: 'primitive', name: 'float64' },
+    };
+    const values = Array.from({ length: 1000 }, (_, i) => i / 3);
+    const bytes = encodeNative([values], [type], []);
+    expect(bytes.length).toBe(4 + 8 * 1000);
+    expect(decodeNative(bytes, type, [])).toStrictEqual(values);
+  });
+
+  it('refuses a detached buffer', () => {
+    const detached = new Uint8Array(2);
+    structuredClone(detached.buffer, { transfer: [detached.buffer] });
+    expect(() => encodeNative([detached], [buffer('uint8')], [])).toThrow(
+      TypeError,
+    );
+  });
+
   it('gives a result memory of its own', () => {
     // As the controller's bytes are: a part of the module's memory.
     const memory = new Uint8Array([99, 2, 0, 0, 0, 1, 2, 99]);

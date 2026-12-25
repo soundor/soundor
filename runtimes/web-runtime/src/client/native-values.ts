@@ -227,7 +227,8 @@ function convertBuffer(
   if (typedArrayName.call(value) !== constructor.name)
     mismatch(path, constructor.name, value);
   const array = value as InstanceType<typeof constructor>;
-  // `detached` is ES2024; where it is missing a detached buffer reads empty.
+  // `detached` is ES2024; where it is missing, copying a detached buffer's
+  // elements throws the browser's own TypeError.
   if ((array.buffer as { detached?: boolean }).detached === true) {
     throw new TypeError('ArrayBuffer is detached');
   }

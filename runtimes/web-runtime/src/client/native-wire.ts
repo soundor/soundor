@@ -13,22 +13,30 @@ export function encodeNative(
   types: readonly WebNativeType[],
   declarations: Types,
 ): Uint8Array {
-  const out: number[] = [];
-  const put = (bytes: Uint8Array) => {
-    for (const byte of bytes) out.push(byte);
+  let out = new Uint8Array(256);
+  let view = new DataView(out.buffer);
+  let length = 0;
+  /** Makes room for `size` more bytes, and returns where they start. */
+  const reserve = (size: number): number => {
+    const start = length;
+    length += size;
+    if (length > out.length) {
+      const grown = new Uint8Array(Math.max(length, out.length * 2));
+      grown.set(out.subarray(0, start));
+      out = grown;
+      view = new DataView(out.buffer);
+    }
+    return start;
+  };
+  const put = (bytes: Uint8Array): void => {
+    const start = reserve(bytes.length);
+    out.set(bytes, start);
   };
   const number = (kind: string, value: unknown): void => {
     const [size, suffix] = numeric(kind);
-    const bytes = new Uint8Array(size);
-    const view = new DataView(bytes.buffer);
-    if (suffix === 'BigInt64') view.setBigInt64(0, value as bigint, true);
-    else if (suffix === 'BigUint64')
-      view.setBigUint64(0, value as bigint, true);
-    else {
-      const set = view[`set${suffix}` as 'setFloat64'];
-      set.call(view, 0, value as number, true);
-    }
-    put(bytes);
+    const start = reserve(size);
+    const set = view[`set${suffix}` as 'setFloat64'];
+    set.call(view, start, value as number, true);
   };
   const write = (type: WebNativeType, value: unknown): void => {
     switch (type.kind) {
@@ -36,7 +44,7 @@ export function encodeNative(
         return;
       case 'primitive':
         if (type.name === 'boolean') {
-          out.push(value ? 1 : 0);
+          number('uint8', value ? 1 : 0);
           return;
         }
         if (type.name === 'string') {
@@ -48,7 +56,7 @@ export function encodeNative(
         number(type.name, value);
         return;
       case 'nullable':
-        out.push(value === null ? 0 : 1);
+        number('uint8', value === null ? 0 : 1);
         if (value !== null) write(type.inner, value);
         return;
       case 'array': {
@@ -76,7 +84,7 @@ export function encodeNative(
     }
   };
   types.forEach((type, i) => write(type, values[i]));
-  return Uint8Array.from(out);
+  return out.subarray(0, length);
 }
 
 export function decodeNative(
