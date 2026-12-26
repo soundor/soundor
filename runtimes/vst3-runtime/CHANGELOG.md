@@ -1,5 +1,13 @@
 # @soundor/vst3-runtime
 
+## 0.7.2
+
+### Patch Changes
+
+- Updated dependencies [[`1d26958`](https://github.com/soundor/soundor/commit/1d26958bef83f92e9283fceed44b95fec8802e98)]:
+  - @soundor/vst3-host@0.4.0
+  - @soundor/runtime-sdk@0.26.2
+
 ## 0.7.1
 
 ### Patch Changes
