@@ -86,7 +86,7 @@ const projects = [
   },
   {
     name: 'Soundor Prism',
-    what: 'A 24-band parametric equalizer plugin',
+    what: 'A 24-band dynamic equalizer plugin',
     site: 'https://prism.soundor.dev/',
     repo: 'https://github.com/soundor/prism',
     license: 'GNU AGPL v3',

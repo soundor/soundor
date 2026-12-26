@@ -22,9 +22,9 @@ export interface OfficialPlugin {
 export const officialPlugins: readonly OfficialPlugin[] = [
   {
     name: 'Prism',
-    kind: 'Parametric equalizer',
+    kind: 'Dynamic equalizer',
     description:
-      'Shape your sound with up to 24 bands across stereo, left, right, mid or side channels. Edit bands directly on the response graph, compare two settings, and inspect the signal with a spectrum analyzer, spectrogram or phase view.',
+      'Shape your sound with up to 24 bands, directly on the response graph over a live spectrum. Let bands react to the level of the sound, hear only what the EQ changes with delta listening, and start from 25 factory presets or save your own.',
     formats: ['VST3', 'Web'],
     image: {
       src: '/plugins/prism-1600.webp',
@@ -42,7 +42,7 @@ export const officialPlugins: readonly OfficialPlugin[] = [
     name: 'Orbit',
     kind: 'Stereo delay',
     description:
-      'A three-voice stereo delay with a WebGL echo map. Drag each echo to set its timing and level, shape feedback, tone, motion and stereo spread, and hold the echoes as repeating loops.',
+      'Play three echoes on a map: drag each one to set its time and level, in sync with your project or free. Shape the repeats with feedback, tone, motion and stereo spread, and hold them in a loop while you play over it. Audition presets before loading one, or save your own.',
     formats: ['VST3', 'Web'],
     image: {
       src: '/plugins/orbit-1600.webp',
