@@ -5,7 +5,7 @@ export interface OfficialPlugin {
   readonly description: string;
   /** The plugin formats and runtimes it is built for. */
   readonly formats: readonly string[];
-  /** Its preview image, as WebP files in `public/plugins/` (captures at 1× and 2×). */
+  /** Its preview image, as WebP files in `public/plugins/` (two sizes each). */
   readonly image: {
     readonly src: string;
     readonly srcSet: string;
@@ -22,15 +22,17 @@ export interface OfficialPlugin {
 export const officialPlugins: readonly OfficialPlugin[] = [
   {
     name: 'Prism',
-    kind: 'Parametric equalizer',
+    kind: 'Dynamic equalizer',
     description:
-      'Shape your sound with up to 24 bands across stereo, left, right, mid or side channels. Edit bands directly on the response graph, compare two settings, and inspect the signal with a spectrum analyzer, spectrogram or phase view.',
+      'Shape your sound with up to 24 bands, directly on the response graph over a live spectrum. Let bands react to the level of the sound, hear only what the EQ changes with delta listening, and start from 25 factory presets or save your own.',
     formats: ['VST3', 'Web'],
     image: {
-      src: '/plugins/prism-1600.webp',
-      srcSet: '/plugins/prism-800.webp 800w, /plugins/prism-1600.webp 1600w',
-      width: 1600,
-      height: 960,
+      // Larger than shown: the editor's text is small, and turns soft in a
+      // capture close to the size the page shows it at.
+      src: '/plugins/prism-1280.webp',
+      srcSet: '/plugins/prism-1280.webp 1x, /plugins/prism-2400.webp 2x',
+      width: 2400,
+      height: 1440,
     },
     url: 'https://prism.soundor.dev/',
     license: {
@@ -42,7 +44,7 @@ export const officialPlugins: readonly OfficialPlugin[] = [
     name: 'Orbit',
     kind: 'Stereo delay',
     description:
-      'A three-voice stereo delay with a WebGL echo map. Drag each echo to set its timing and level, shape feedback, tone, motion and stereo spread, and hold the echoes as repeating loops.',
+      'Play three echoes on a map: drag each one to set its time and level, in sync with your project or free. Shape the repeats with feedback, tone, motion and stereo spread, and hold them in a loop while you play over it. Audition presets before loading one, or save your own.',
     formats: ['VST3', 'Web'],
     image: {
       src: '/plugins/orbit-1600.webp',
