@@ -120,6 +120,25 @@ device; unrelated clicks leave it stopped. The dock's speaker button mutes
 or unmutes audio that is already running. Transport Stop pauses playback and
 returns the position to the beginning while leaving the audio device running.
 
+Choose **Audio → Input** or call `await host.setAudio({ input: 'sweep' })`
+to switch sources during playback. Each generated source starts from the
+beginning when selected. Both stereo channels receive the same signal.
+
+| Input           | Node value   | Useful for                                                                                |
+| --------------- | ------------ | ----------------------------------------------------------------------------------------- |
+| Piano (default) | `piano`      | Checking chord balance and sustain with overlapping notes                                 |
+| Guitar          | `guitar`     | Checking pick attack, modulation and delay repeats                                        |
+| Triangle 220 Hz | `oscillator` | Listening for changes to harmonics                                                        |
+| Sine 1 kHz      | `sine`       | Checking gain and added distortion                                                        |
+| White noise     | `whiteNoise` | Viewing EQ curves in a spectrum analyzer                                                  |
+| Sine sweep      | `sweep`      | Finding resonances from 20 Hz to 20 kHz over five seconds                                 |
+| Impulse         | `impulse`    | Hearing delay repeats and reverb tails after a single sample every second                 |
+| Drum loop       | `drums`      | Checking compressor attack and release with kick, snare and hi-hat at the transport tempo |
+
+Piano and guitar play synthesized four-bar phrases in 4/4 at the host tempo.
+The sine and sweep stay below Nyquist at low sample rates, with a maximum
+frequency of 45% of the sample rate.
+
 Choose a WAV, MP3, or FLAC file with the host's audio input picker, or pass its
 path to `host.setAudio({ file })`. It loops through the plugin while the
 transport plays. Files are loaded into memory, with a 64 MiB limit on PCM both

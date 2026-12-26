@@ -79,7 +79,7 @@ test('plays live: the plugin processes the input while the transport plays', asy
   const host = await launch('Fixture Gain', dummyAudio);
   expect(await host.getAudio()).toMatchObject({
     running: false,
-    input: 'oscillator',
+    input: 'piano',
   });
   const status = await host.startAudio({ volume: 0.5 });
   expect(status).toMatchObject({ running: true, volume: 0.5, error: null });
@@ -108,6 +108,31 @@ test('plays live: the plugin processes the input while the transport plays', asy
     inputs: [[constant(16, 0.5), constant(16, 0.5)]],
   });
   expect(outputs[0]![0]![15]).toBeCloseTo(0.5 * 2, 5);
+});
+
+test('switches generated inputs during playback', async () => {
+  const host = await launch('Fixture Gain', dummyAudio);
+  await host.startAudio({ input: 'none' });
+  await host.setParameter(GAIN, 1);
+  await host.setTransport({ playing: true });
+  for (const input of [
+    'piano',
+    'guitar',
+    'oscillator',
+    'sine',
+    'whiteNoise',
+    'sweep',
+    'drums',
+    'impulse',
+  ] as const) {
+    expect((await host.setAudio({ input })).input).toBe(input);
+    expect((await host.getAudio()).input).toBe(input);
+    // A one-sample impulse can fall between meter polls.
+    if (input !== 'impulse')
+      await until(async () => (await host.getParameter(PEAK)).normalized > 0.1);
+    await host.setAudio({ input: 'none' });
+    await until(async () => (await host.getParameter(PEAK)).normalized === 0);
+  }
 });
 
 test.for(['wav', 'mp3', 'flac'])(

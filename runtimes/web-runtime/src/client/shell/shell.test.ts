@@ -281,7 +281,7 @@ describe('the panel', () => {
     expect(start).toHaveBeenCalledOnce();
     expect(choose).toHaveBeenCalledOnce();
     fireEvent(file, new Event('cancel'));
-    expect(source.value).toBe('oscillator');
+    expect(source.value).toBe('piano');
   });
 
   it('shows the sample rate and block size', () => {

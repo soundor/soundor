@@ -162,6 +162,10 @@ function setup(
     () => context as unknown as AudioContext,
   );
   const audio = new WebAudioHost(host, {
+    // These graph tests use the fake context's synchronous oscillator.
+    ...(options.configuredInputs === undefined
+      ? { defaultInput: 'oscillator' }
+      : {}),
     ...options,
     loadProcessor,
     createContext,
@@ -988,5 +992,44 @@ it('composes custom and built-in inputs without adding omitted defaults', async 
   expect(start).toHaveBeenCalledOnce();
   host.pause();
   expect(cleanup).toHaveBeenCalledOnce();
+  audio.dispose();
+});
+
+it('offers the generated inputs by default and respects explicit lists', () => {
+  const audio = new WebAudioHost(new WebHost());
+  expect(audio.status.source).toBe('piano');
+  expect(audio.inputs.map(({ id }) => id)).toEqual([
+    'piano',
+    'guitar',
+    'sine',
+    'whiteNoise',
+    'sweep',
+    'impulse',
+    'drums',
+    'oscillator',
+    'file',
+    'microphone',
+    'none',
+  ]);
+  const { audio: configured } = setup(undefined, {
+    configuredInputs: [{ type: 'file' }, { type: 'drums' }],
+  });
+  expect(configured.status.source).toBe('drums');
+  expect(configured.inputs.map(({ id }) => id)).toEqual([
+    'file',
+    'drums',
+    'none',
+  ]);
+});
+
+it('preserves a custom source whose id is now a generated input', async () => {
+  const start = vi.fn<() => () => void>(() => () => {});
+  const { audio, host } = setup(undefined, {
+    inputs: [{ id: 'drums', label: 'My kit', start }],
+    defaultInput: 'drums',
+  });
+  await audio.start();
+  host.play();
+  expect(start).toHaveBeenCalledOnce();
   audio.dispose();
 });

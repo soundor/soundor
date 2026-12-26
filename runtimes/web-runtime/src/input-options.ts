@@ -1,3 +1,19 @@
+export const signalLabels = {
+  piano: 'Piano',
+  guitar: 'Guitar',
+  sine: 'Sine 1 kHz',
+  whiteNoise: 'White noise',
+  sweep: 'Sine sweep',
+  impulse: 'Impulse',
+  drums: 'Drum loop',
+} as const;
+
+export type Signal = keyof typeof signalLabels;
+
+export function isSignal(id: string): id is Signal {
+  return Object.hasOwn(signalLabels, id);
+}
+
 /** Built-in sources for the Web host's Input selector. Explicit lists replace defaults. */
 export type BuiltinInput =
   | {
@@ -9,11 +25,15 @@ export type BuiltinInput =
       /** Linear source gain between 0 and 1; 0.3 by default. */
       readonly gain?: number;
     }
+  | { readonly type: Signal }
   | { readonly type: 'file' }
   | { readonly type: 'microphone' };
 
 /** The existing default sources, in selector order. No input is always available. */
 export const defaultInputs: readonly BuiltinInput[] = [
+  ...Object.keys(signalLabels)
+    .filter(isSignal)
+    .map((type) => ({ type })),
   { type: 'oscillator' },
   { type: 'file' },
   { type: 'microphone' },
@@ -30,7 +50,7 @@ export function validateBuiltinInput(
     input.type === 'oscillator'
       ? ['type', 'waveform', 'frequency', 'gain']
       : ['type'];
-  if (!['oscillator', 'file', 'microphone'].includes(String(input.type)))
+  if (!defaultInputs.some(({ type }) => type === input.type))
     throw new TypeError(`Unknown built-in input type: ${String(input.type)}`);
   for (const key of Object.keys(input))
     if (!keys.includes(key))

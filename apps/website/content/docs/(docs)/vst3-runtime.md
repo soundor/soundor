@@ -155,8 +155,12 @@ UI edits reload in the open editor. Rust edits rebuild the plugin and reopen
 it in a fresh host process if it was open. Press **v** then **Enter** to
 reopen the host after closing it. Quitting `soundor dev` also closes its host.
 
-In the host's **Audio → Input** menu, choose **Audio file…** to load a WAV
-file. Use **Change file…** below the filename to choose another file or reload
+Press Play to hear the default piano loop. In **Audio → Input**, try
+guitar for picking dynamics, a sine sweep for filters, an
+impulse for delay tails or a drum loop for dynamics. See the [host guide](/docs/testing/vst3-host)
+for all generated inputs and their Node API names.
+
+Choose **Audio file…** to load a WAV, MP3 or FLAC file. Use **Change file…** below the filename to choose another file or reload
 the same file after editing it. Cancelling the picker or choosing a file that
 can't be loaded leaves the current file playing.
 

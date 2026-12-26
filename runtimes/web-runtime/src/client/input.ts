@@ -17,11 +17,39 @@ export function defineInput<T extends WebAudioInput>(input: T): T {
   return input;
 }
 
+/** A four-bar piano phrase following the host tempo. */
+export function piano(): BuiltinInput {
+  return { type: 'piano' };
+}
+/** A four-bar picked guitar phrase following the host tempo. */
+export function guitar(): BuiltinInput {
+  return { type: 'guitar' };
+}
 /** A triangle at 220 Hz and gain 0.3 by default. */
 export function oscillator(
   options: Omit<Extract<BuiltinInput, { type: 'oscillator' }>, 'type'> = {},
 ): BuiltinInput {
   return { type: 'oscillator', ...options };
+}
+/** A 1 kHz reference tone. */
+export function sine(): BuiltinInput {
+  return { type: 'sine' };
+}
+/** Repeatable broadband noise. */
+export function whiteNoise(): BuiltinInput {
+  return { type: 'whiteNoise' };
+}
+/** A five-second logarithmic sweep from 20 Hz to 20 kHz. */
+export function sweep(): BuiltinInput {
+  return { type: 'sweep' };
+}
+/** One sample every second. */
+export function impulse(): BuiltinInput {
+  return { type: 'impulse' };
+}
+/** A kick, snare and hi-hat loop following the host tempo. */
+export function drums(): BuiltinInput {
+  return { type: 'drums' };
 }
 /** The host's audio file picker and looping playback. */
 export function audioFile(): BuiltinInput {
