@@ -61,7 +61,7 @@ it.each(['ts', 'js'])(
     await writeFile(
       join(root, `web/inputs.${extension}`),
       `
-import { defineInput, audioFile, oscillator } from '@soundor/web-runtime/input';
+import { defineInput, audioFile, oscillator, piano, guitar, sine, whiteNoise, sweep, impulse, drums } from '@soundor/web-runtime/input';
 import { label } from 'browser-source';
 import { id } from './local.js';
 // This is browser code. Node config loading must never evaluate it.
@@ -69,7 +69,7 @@ document.title = label;
 export default [defineInput({ id, label, start({ context, destination }) {
   const source = context.createOscillator(); source.connect(destination); source.start();
   return () => { source.stop(); source.disconnect(); };
-}}), audioFile(), oscillator({ frequency: 330 })];
+}}), piano(), guitar(), sine(), whiteNoise(), sweep(), impulse(), drums(), audioFile(), oscillator({ frequency: 330 })];
 `,
     );
     await webBuild(testConfig, ctx, { clientDir: SOURCE_CLIENT_DIR });

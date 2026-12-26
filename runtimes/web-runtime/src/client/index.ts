@@ -29,7 +29,7 @@ export interface WebHostOptions {
   /** Complete input list used by the managed host. */
   readonly inputs?: readonly WebInput[];
   /**
-   * Initially selected custom input, 'oscillator' (default), or 'none'.
+   * Initially selected generated or custom input, or 'none'. Defaults to 'piano'.
    * Microphone and file inputs require explicit selection in the panel.
    */
   readonly defaultAudioInput?: string;

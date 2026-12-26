@@ -336,8 +336,7 @@ namespace soundor::vst3host
         {
             const auto parsed = parseInput(input);
             if (! parsed)
-                throw Failure("invalid-request",
-                              where + R"(.input must be "oscillator", "file", "microphone" or "none")");
+                throw Failure("invalid-request", where + ".input is unknown: " + input);
             audio_.setInput(*parsed, file);
         }
         else if (! file.empty())

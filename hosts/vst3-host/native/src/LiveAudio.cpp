@@ -15,8 +15,6 @@ namespace soundor::vst3host
 {
     namespace
     {
-        constexpr double oscillatorFrequency = 220;
-        constexpr float oscillatorLevel = 0.3F;
         // How far the volume moves per sample: a 10 ms ramp from 0 to 1.
         constexpr float gainStep = 1.0F / 480.0F;
         // Per buffer, before and after SDL's conversion. In particular, do not
@@ -103,25 +101,17 @@ namespace soundor::vst3host
 
     const char* inputName(AudioInput input)
     {
-        switch (input)
-        {
-            case AudioInput::oscillator:
-                return "oscillator";
-            case AudioInput::file:
-                return "file";
-            case AudioInput::microphone:
-                return "microphone";
-            case AudioInput::none:
-                return "none";
-        }
+        for (const auto& choice : audioInputs)
+            if (input == choice.input)
+                return choice.name;
         return "none";
     }
 
     std::optional<AudioInput> parseInput(const std::string& name)
     {
-        for (const auto input : { AudioInput::oscillator, AudioInput::file, AudioInput::microphone, AudioInput::none })
-            if (name == inputName(input))
-                return input;
+        for (const auto& choice : audioInputs)
+            if (name == choice.name)
+                return choice.input;
         return std::nullopt;
     }
 
@@ -204,6 +194,7 @@ namespace soundor::vst3host
             filePath_ = std::move(path);
             file_ = std::move(samples);
         }
+        generator_ = {};
         input_ = input;
         playingInput_ = input;
         filePosition_ = 0;
@@ -336,23 +327,26 @@ namespace soundor::vst3host
         }
     }
 
-    void LiveAudio::readInput(int frames, bool playing)
+    void LiveAudio::readInput(int frames, const Transport& transport)
     {
         stereoInput_.assign(static_cast<size_t>(frames) * 2, 0.0F);
-        if (! playing)
+        if (! transport.playing)
             return;
         switch (playingInput_)
         {
+            case AudioInput::piano:
+            case AudioInput::guitar:
             case AudioInput::oscillator:
+            case AudioInput::sine:
+            case AudioInput::whiteNoise:
+            case AudioInput::sweep:
+            case AudioInput::impulse:
+            case AudioInput::drums:
                 for (int frame = 0; frame < frames; ++frame)
                 {
-                    // A triangle wave, as the web runtime's.
-                    const double value = 4.0 * std::abs(phase_ - std::floor(phase_ + 0.5)) - 1.0;
-                    const auto sample = static_cast<float>(value) * oscillatorLevel;
+                    const float sample = generator_.next(playingInput_, sampleRate_, transport.tempo);
                     stereoInput_[static_cast<size_t>(frame) * 2] = sample;
                     stereoInput_[static_cast<size_t>(frame) * 2 + 1] = sample;
-                    phase_ += oscillatorFrequency / sampleRate_;
-                    phase_ -= std::floor(phase_);
                 }
                 break;
             case AudioInput::file:
@@ -389,8 +383,7 @@ namespace soundor::vst3host
         const std::unique_lock processing(plugin_.processing(), std::try_to_lock);
         if (processing.owns_lock() && plugin_.loaded() && plugin_.active())
         {
-            const bool playing = plugin_.transport().playing;
-            readInput(frames, playing);
+            readInput(frames, plugin_.transport());
 
             const auto inputs = plugin_.inputBusChannels();
             const auto outputs = plugin_.outputBusChannels();

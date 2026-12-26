@@ -9,6 +9,7 @@
 // channels of anything wider).
 #pragma once
 
+#include "AudioInput.h"
 #include "EventLoop.h"
 #include "Json.h"
 #include "Plugin.h"
@@ -24,14 +25,6 @@ struct SDL_AudioStream;
 
 namespace soundor::vst3host
 {
-    enum class AudioInput
-    {
-        oscillator,
-        file,
-        microphone,
-        none,
-    };
-
     const char* inputName(AudioInput input);
     std::optional<AudioInput> parseInput(const std::string& name);
 
@@ -73,7 +66,7 @@ namespace soundor::vst3host
     private:
         static void feed(void* self, SDL_AudioStream* stream, int additional, int total);
         void render(int frames);
-        void readInput(int frames, bool playing);
+        void readInput(int frames, const Transport& transport);
         void openMicrophone();
         void closeMicrophone();
         void convertFile();
@@ -87,7 +80,7 @@ namespace soundor::vst3host
 
         std::atomic<bool> muted_ = false;
         std::atomic<double> volume_ = 0.8;
-        AudioInput input_ = AudioInput::oscillator;
+        AudioInput input_ = AudioInput::piano;
         std::string inputError_;
         std::string filePath_;
         // The file as decoded, and as stereo float at the plugin's rate.
@@ -96,14 +89,14 @@ namespace soundor::vst3host
         int fileChannels_ = 0;
         int fileRate_ = 0;
         std::vector<float> file_;
-        AudioInput playingInput_ = AudioInput::oscillator;
+        AudioInput playingInput_ = AudioInput::piano;
 
         // The audio thread's own.
         ProcessJob job_;
         std::vector<std::vector<float>> inputChannels_;
         std::vector<float> stereoInput_;
         std::vector<float> mix_;
-        double phase_ = 0;
+        SignalGenerator generator_;
         size_t filePosition_ = 0;
         float gain_ = 0;
         std::atomic<float> peaks_[2] = { 0.0F, 0.0F };

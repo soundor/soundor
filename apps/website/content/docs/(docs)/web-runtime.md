@@ -83,13 +83,13 @@ soundor doctor     # Node.js, Vite, Rust for WebAssembly, migration checks
 
 | Configuration      | Behavior                                  |
 | ------------------ | ----------------------------------------- |
-| omitted            | Oscillator, audio file, microphone        |
+| omitted            | All built-in sources listed below         |
 | built-in array     | Exactly those sources, in that order      |
 | module path string | The module's default-exported input array |
 | `[]`               | No optional sources                       |
 
 **No input** is always available. Explicit lists replace defaults. The initial
-selection is the first oscillator or custom input, or No input if neither is
+selection is the first generated or custom input, or No input if neither is
 present. File and microphone always require explicit selection.
 
 ### Built-in inputs first
@@ -103,6 +103,7 @@ import { webRuntime } from '@soundor/web-runtime';
 webRuntime({
   inputs: [
     { type: 'oscillator', waveform: 'sine', frequency: 440, gain: 0.2 },
+    { type: 'drums' },
     { type: 'file' },
   ],
 });
@@ -114,6 +115,26 @@ positive and finite; gain is between 0 and 1. Supported waveforms are `sine`,
 loops at the transport position. `microphone` uses browser capture with echo
 cancellation, noise suppression and automatic gain control disabled.
 Duplicate types, unknown options and invalid values are errors.
+
+The host starts with **Piano** selected. Piano and guitar play synthesized
+four-bar phrases in 4/4 at the host tempo. The oscillator remains available
+under **Audio → Input**.
+Each has the same settings as its [VST3 host counterpart](/docs/testing/vst3-host).
+Use the type in a configuration array or import the matching helper from
+`@soundor/web-runtime/input` for a browser module.
+
+| Type         | Helper         | Signal                                             |
+| ------------ | -------------- | -------------------------------------------------- |
+| `piano`      | `piano()`      | Piano with overlapping harmonies (default)         |
+| `guitar`     | `guitar()`     | Picked guitar arpeggios                            |
+| `sine`       | `sine()`       | 1 kHz reference tone                               |
+| `whiteNoise` | `whiteNoise()` | Repeatable white noise                             |
+| `sweep`      | `sweep()`      | Five-second logarithmic sweep from 20 Hz to 20 kHz |
+| `impulse`    | `impulse()`    | One sample every second                            |
+| `drums`      | `drums()`      | Kick, snare and hi-hat following the host tempo    |
+
+These signals start from the beginning on Play or selection. At low sample
+rates, the sine and sweep are limited to 45% of the sample rate.
 
 If built-ins are insufficient, use a [custom input module](#custom-inputs).
 Consider contributing broadly useful sources to Soundor's built-in collection.
@@ -554,7 +575,7 @@ docs, a phone, the panel open). The host stays out of its way:
   (bar.beat); the button that opens the panel. Audio needs no button: it
   starts with the first gesture.
 - **Panel:** the transport's tempo, time signature and loop (four bars); the
-  input source (an oscillator, an audio file, a microphone, a custom input, or no input; a source
+  input source (a generated signal, an audio file, a microphone, a custom input, or no input; a source
   plays while the transport does), the audio format and status; the
   [factory presets](/docs/api/presets), when the config declares any (the
   selected one, marked modified once its values change, or Custom), loading

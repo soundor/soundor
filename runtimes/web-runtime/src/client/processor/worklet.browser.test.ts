@@ -58,6 +58,7 @@ interface Rendered {
 const PAGE = `<!doctype html>
 <script type="module">
   import { createProcessorNode } from './node.js';
+  window.signalModule = import('./controller.js');
   const RATE = 48000;
   window.render = async (options) => {
     const wasm = await (await fetch('./fixture.wasm')).arrayBuffer();
@@ -639,4 +640,87 @@ it('transports real Rust controller publications through MessagePort into the Au
     ).controllerResources(),
   );
   expect(lengths).toEqual([47, 11]);
+});
+
+it('renders the built-in inputs in Chromium at the context rate and host tempo', async () => {
+  const result = await page.evaluate(async () => {
+    const { startSignal, WebHost } = await (
+      window as unknown as {
+        signalModule: Promise<typeof import('./fixture/controller')>;
+      }
+    ).signalModule;
+    const host = new WebHost();
+    const rate = 48000;
+    const context = new OfflineAudioContext(7, 5 * rate + 128, rate);
+    const merger = context.createChannelMerger(7);
+    merger.connect(context.destination);
+    const sources = [
+      'sine',
+      'whiteNoise',
+      'sweep',
+      'impulse',
+      'drums',
+      'piano',
+      'guitar',
+    ] as const;
+    const cleanup = await Promise.all(
+      sources.map((source, i) => {
+        const bus = context.createGain();
+        bus.connect(merger, 0, i);
+        return startSignal(
+          context,
+          bus,
+          source,
+          host,
+          new AbortController().signal,
+        );
+      }),
+    );
+    host.setBpm(60);
+    const audio = await context.startRendering();
+    cleanup.forEach((stop) => stop());
+    const peak = (channel: number, start: number, length: number) =>
+      audio
+        .getChannelData(channel)
+        .subarray(start, start + length)
+        .reduce((max, x) => Math.max(max, Math.abs(x)), 0);
+    const crossings = (channel: number, start: number) =>
+      audio
+        .getChannelData(channel)
+        .subarray(start, start + rate)
+        .reduce(
+          (n, x, i, values) =>
+            n + Number(i > 0 && x > 0 && values[i - 1]! <= 0),
+          0,
+        );
+    const impulses: number[] = [];
+    audio.getChannelData(3).forEach((value, i) => {
+      if (value !== 0) impulses.push(i);
+    });
+    return {
+      piano: peak(5, 0, rate * 5),
+      guitar: peak(6, 0, rate * 5),
+      picked: peak(6, rate / 2, 480),
+      sustain: peak(5, rate / 2, 480),
+      tone: crossings(0, 0),
+      noise: peak(1, 0, rate),
+      low: crossings(2, 0),
+      high: crossings(2, 4 * rate),
+      impulses,
+      beforeSnare: peak(4, rate - 480, 480),
+      snare: peak(4, rate, 480),
+    };
+  });
+  for (const peak of [result.piano, result.guitar]) {
+    expect(peak).toBeGreaterThan(0.15);
+    expect(peak).toBeLessThan(0.95);
+  }
+  expect(result.picked).toBeGreaterThan(result.sustain);
+  expect(result.tone).toBe(1000);
+  expect(result.noise).toBeCloseTo(0.2, 3);
+  expect(result.low).toBeGreaterThan(40);
+  expect(result.high).toBeGreaterThan(10000);
+  expect(result.impulses).toEqual([0, 48000, 96000, 144000, 192000, 240000]);
+  expect(result.beforeSnare).toBeLessThan(0.01);
+  expect(result.snare).toBeGreaterThan(0.2);
 });

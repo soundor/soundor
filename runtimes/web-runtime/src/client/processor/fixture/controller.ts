@@ -2,3 +2,5 @@
 export { WasmController } from '../../wasm-controller';
 export { createParameterStore } from '../../parameters';
 export { ApplicationState } from '../../state';
+export { startSignal } from '../../signal';
+export { WebHost } from '../../host';

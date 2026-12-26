@@ -321,10 +321,21 @@ export interface EditorInfo {
   interfaceFrames?: number;
 }
 
-/** Where live audio's input comes from: a 220 Hz triangle wave, a WAV, MP3,
-    or FLAC file (looped), the default recording device, or silence. It plays while
-    the transport does. */
-export type AudioInput = 'oscillator' | 'file' | 'microphone' | 'none';
+/** Live input plays while the transport runs. Piano (default), guitar and
+    drums follow the tempo. The oscillator is a 220 Hz triangle. The sine is 1 kHz, the logarithmic sweep repeats every
+    five seconds, impulses repeat every second. */
+export type AudioInput =
+  | 'piano'
+  | 'guitar'
+  | 'oscillator'
+  | 'sine'
+  | 'whiteNoise'
+  | 'sweep'
+  | 'impulse'
+  | 'drums'
+  | 'file'
+  | 'microphone'
+  | 'none';
 
 export interface AudioSettings {
   input?: AudioInput;

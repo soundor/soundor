@@ -1,6 +1,7 @@
 // Unit checks of the host's own building blocks: JSON, framing and binary
 // architecture detection. Plugin behavior is tested end to end through the
 // Node client (tests/native).
+#include "AudioInput.h"
 #include "Bundle.h"
 #include "Ipc.h"
 #include "Json.h"
@@ -33,6 +34,76 @@ namespace
         }
     }
 #define CHECK(condition) check((condition), #condition, __LINE__)
+
+    void signals()
+    {
+        for (const int rate : { 44100, 48000 })
+        {
+            SignalGenerator impulse;
+            SignalGenerator sine;
+            SignalGenerator sweep;
+            SignalGenerator noise;
+            double sum = 0;
+            int crossings = 0;
+            int sweepCrossings = 0;
+            float last = 0;
+            float previousSweep = 0;
+            for (int i = 0; i < 5 * rate; ++i)
+            {
+                CHECK(impulse.next(AudioInput::impulse, rate, 120) == (i % rate == 0 ? 0.5F : 0));
+                const float tone = sine.next(AudioInput::sine, rate, 120);
+                if (last <= 0 && tone > 0)
+                    ++crossings;
+                last = tone;
+                const float sample = sweep.next(AudioInput::sweep, rate, 120);
+                CHECK(std::abs(sample) <= 0.25F);
+                if (previousSweep <= 0 && sample > 0)
+                    ++sweepCrossings;
+                previousSweep = sample;
+                if (i == rate - 1)
+                    CHECK(sweepCrossings >= 40 && sweepCrossings <= 45);
+                const float white = noise.next(AudioInput::whiteNoise, rate, 120);
+                CHECK(std::abs(white) <= 0.2F);
+                sum += white;
+            }
+            CHECK(crossings == 5000);
+            CHECK(sweepCrossings > 14000 && sweepCrossings < 14500);
+            CHECK(std::abs(sum / (5 * rate)) < 0.001);
+        }
+
+        for (const auto input : { AudioInput::piano, AudioInput::guitar })
+        {
+            SignalGenerator instrument;
+            float peak = 0;
+            for (int i = 0; i < 9 * 48000; ++i)
+            {
+                const float sample = instrument.next(input, 48000, 120);
+                CHECK(std::isfinite(sample));
+                peak = std::max(peak, std::abs(sample));
+                if ((i + 1) % 48000 == 0)
+                {
+                    CHECK(peak > 0.1F && peak < 0.95F);
+                    peak = 0;
+                }
+            }
+        }
+
+        for (const int tempo : { 60, 120 })
+        {
+            SignalGenerator drums;
+            const int beat = 48000 * 60 / tempo;
+            float peak = 0;
+            for (int i = 0; i < beat + 480; ++i)
+            {
+                const float sample = std::abs(drums.next(AudioInput::drums, 48000, tempo));
+                if (i >= beat - 480 && i < beat)
+                    CHECK(sample < 0.01F);
+                if (i >= beat)
+                    peak = std::max(peak, sample);
+            }
+            CHECK(peak > 0.2F);
+        }
+    }
 
     template <typename F>
     bool throwsJsonError(F&& function)
@@ -222,6 +293,7 @@ namespace
 
 int main()
 {
+    signals();
     json();
     framing();
     architectures();

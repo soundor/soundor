@@ -739,20 +739,14 @@ namespace soundor::vst3host
         if (! section("Audio"))
             return;
         LiveAudio& audio = model_.audio;
-        static constexpr std::array<std::pair<AudioInput, const char*>, 4> inputs { {
-            { AudioInput::oscillator, "Oscillator" },
-            { AudioInput::file, "Audio file…" },
-            { AudioInput::microphone, "Microphone" },
-            { AudioInput::none, "No input" },
-        } };
         const char* currentLabel = "No input";
-        for (const auto& [input, label] : inputs)
+        for (const auto& [input, name, label] : audioInputs)
             if (input == audio.input())
                 currentLabel = label;
         rowLabel("Input", 132, scale_);
-        if (ImGui::BeginCombo("##input", currentLabel))
+        if (ImGui::BeginCombo("##input", currentLabel, ImGuiComboFlags_HeightLarge))
         {
-            for (const auto& [input, label] : inputs)
+            for (const auto& [input, name, label] : audioInputs)
                 if (ImGui::Selectable(label, input == audio.input()))
                 {
                     if (input == AudioInput::file)

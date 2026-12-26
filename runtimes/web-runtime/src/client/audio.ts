@@ -7,7 +7,12 @@ import type { Presets } from '@soundor/runtime-sdk/client';
  * Input instances belong to the transport, and release their resources on
  * pause, replacement or disposal, including work that finishes after a switch.
  */
-import { defaultInputs } from '../input-options';
+import {
+  defaultInputs,
+  isSignal,
+  signalLabels,
+  type Signal,
+} from '../input-options';
 import type { WebProcessorState } from './audio-state';
 import type { HostSnapshot, WebHost } from './host';
 import { validateInputs, type WebInput } from './input';
@@ -16,6 +21,7 @@ import type { WebNativeStream } from './manifest';
 import type { WebMidiHost } from './midi';
 import { publishParameter, type WebParameter } from './parameters';
 import { report } from './report';
+import { startSignal } from './signal';
 import type { WasmController } from './wasm-controller';
 
 /** Releases the nodes, subscriptions or other resources an input owns. */
@@ -121,6 +127,7 @@ export interface WebAudioInputInfo {
 
 export type AudioSource =
   | 'oscillator'
+  | Signal
   | 'file'
   | 'microphone'
   | 'none'
@@ -130,6 +137,7 @@ export type AudioInputState = 'idle' | 'starting' | 'running' | 'failed';
 
 export const BUILTIN_AUDIO_INPUTS: readonly WebAudioInputInfo[] = Object.freeze(
   [
+    ...Object.entries(signalLabels).map(([id, label]) => ({ id, label })),
     { id: 'oscillator', label: 'Oscillator' },
     { id: 'file', label: 'Audio file…' },
     { id: 'microphone', label: 'Microphone' },
@@ -205,8 +213,16 @@ export class WebAudioHost {
   constructor(host: WebHost, options: WebAudioHostOptions = {}) {
     this.#host = host;
     this.#options = options;
+    // Older projects could already use the new signal names for custom sources.
+    const custom = options.inputs ?? [];
     const inputs = validateInputs(
-      options.configuredInputs ?? [...defaultInputs, ...(options.inputs ?? [])],
+      options.configuredInputs ?? [
+        ...defaultInputs.filter(
+          ({ type }) =>
+            !isSignal(type) || !custom.some(({ id }) => id === type),
+        ),
+        ...custom,
+      ],
     );
     const ids = new Set(['none']);
     const infos: WebAudioInputInfo[] = [];
@@ -224,7 +240,7 @@ export class WebAudioHost {
     const source =
       options.defaultInput ??
       (options.configuredInputs === undefined
-        ? 'oscillator'
+        ? 'piano'
         : (infos.find(({ id }) => id !== 'file' && id !== 'microphone')?.id ??
           'none'));
     if (!ids.has(source))
@@ -642,6 +658,8 @@ export class WebAudioHost {
         player.disconnect();
       };
     }
+    if (isSignal(source) && !this.#custom.has(source))
+      return startSignal(context, bus, source, this.#host, controller.signal);
     return this.#custom.get(source)!.start({
       context,
       destination: bus,
