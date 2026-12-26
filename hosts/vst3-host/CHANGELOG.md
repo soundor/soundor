@@ -1,5 +1,16 @@
 # @soundor/vst3-host
 
+## 0.4.0
+
+### Minor Changes
+
+- [#545](https://github.com/soundor/soundor/pull/545) [`1d26958`](https://github.com/soundor/soundor/commit/1d26958bef83f92e9283fceed44b95fec8802e98) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Add a 1 kHz sine, white noise, a logarithmic sweep, repeating impulses and a tempo-following drum loop to the host's Audio input menu and Node API. Make piano the default input and add a picked guitar loop. Both instruments follow the host tempo.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @soundor/core@0.26.2
+
 ## 0.3.7
 
 ### Patch Changes

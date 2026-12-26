@@ -1,5 +1,16 @@
 # @soundor/web-runtime
 
+## 0.24.0
+
+### Minor Changes
+
+- [#545](https://github.com/soundor/soundor/pull/545) [`1d26958`](https://github.com/soundor/soundor/commit/1d26958bef83f92e9283fceed44b95fec8802e98) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Add the VST3 host's sine, white noise, sweep, impulse and drum loop to the web host's default inputs, runtime configuration and browser input helpers. Make piano the default input and add a picked guitar loop. Both instruments follow the host tempo.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @soundor/runtime-sdk@0.26.2
+
 ## 0.23.2
 
 ### Patch Changes
