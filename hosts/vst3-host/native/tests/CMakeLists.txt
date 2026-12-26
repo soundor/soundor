@@ -9,6 +9,9 @@ add_executable(soundor_vst3_host_selftest
   ../src/Json.cpp)
 target_include_directories(soundor_vst3_host_selftest PRIVATE ../src)
 target_link_libraries(soundor_vst3_host_selftest PRIVATE Threads::Threads)
+if(WIN32)
+  target_compile_definitions(soundor_vst3_host_selftest PRIVATE NOMINMAX)
+endif()
 soundor_vst3_host_warnings(soundor_vst3_host_selftest)
 add_test(NAME soundor_vst3_host_selftest COMMAND soundor_vst3_host_selftest)
 
