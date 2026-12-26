@@ -1,5 +1,14 @@
 # @soundor/vitest
 
+## 0.26.1
+
+### Patch Changes
+
+- Updated dependencies [[`8499180`](https://github.com/soundor/soundor/commit/849918018e1f362fc418d5c6bab6ef66d5097b35), [`ce5616f`](https://github.com/soundor/soundor/commit/ce5616f260db21a56c14118a6df7ff6b0ae6c983)]:
+  - @soundor/config@0.26.1
+  - @soundor/core@0.26.1
+  - @soundor/test-runtime@0.26.1
+
 ## 0.26.0
 
 ### Minor Changes

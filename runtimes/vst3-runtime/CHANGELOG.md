@@ -1,5 +1,15 @@
 # @soundor/vst3-runtime
 
+## 0.7.1
+
+### Patch Changes
+
+- [#542](https://github.com/soundor/soundor/pull/542) [`ce5616f`](https://github.com/soundor/soundor/commit/ce5616f260db21a56c14118a6df7ff6b0ae6c983) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Large state is saved and restored: a plugin whose state holds more than 100,000 values in all no longer loses it. The VST3 processor refused such state, so the host saved an older one, and neither runtime restored a document that large. The documented limits stay: 8 MiB, 64 levels and 100,000 elements in each array. `presets.list()` in a VST3 plugin also works with any number of presets.
+
+- [#541](https://github.com/soundor/soundor/pull/541) [`8499180`](https://github.com/soundor/soundor/commit/849918018e1f362fc418d5c6bab6ef66d5097b35) Thanks [@dm-balakin](https://github.com/dm-balakin)! - VST3 plugins with many parameters, or with deeply nested `format` and `parse` expressions, load: the adapter no longer refuses a plugin descriptor of more than 100,000 JSON values (which about 270 `float32` parameters with a `format` and a `parse` could reach), and it reads expressions as deep as the config accepts.
+- Updated dependencies []:
+  - @soundor/runtime-sdk@0.26.1
+
 ## 0.7.0
 
 ### Minor Changes
