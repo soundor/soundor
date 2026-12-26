@@ -5,7 +5,7 @@ export interface OfficialPlugin {
   readonly description: string;
   /** The plugin formats and runtimes it is built for. */
   readonly formats: readonly string[];
-  /** Its preview image, as WebP files in `public/plugins/` (captures at 1× and 2×). */
+  /** Its preview image, as WebP files in `public/plugins/` (two sizes each). */
   readonly image: {
     readonly src: string;
     readonly srcSet: string;
@@ -27,10 +27,12 @@ export const officialPlugins: readonly OfficialPlugin[] = [
       'Shape your sound with up to 24 bands, directly on the response graph over a live spectrum. Let bands react to the level of the sound, hear only what the EQ changes with delta listening, and start from 25 factory presets or save your own.',
     formats: ['VST3', 'Web'],
     image: {
-      src: '/plugins/prism-1600.webp',
-      srcSet: '/plugins/prism-800.webp 800w, /plugins/prism-1600.webp 1600w',
-      width: 1600,
-      height: 960,
+      // Larger than shown: the editor's text is small, and turns soft in a
+      // capture close to the size the page shows it at.
+      src: '/plugins/prism-1280.webp',
+      srcSet: '/plugins/prism-1280.webp 1x, /plugins/prism-2400.webp 2x',
+      width: 2400,
+      height: 1440,
     },
     url: 'https://prism.soundor.dev/',
     license: {
