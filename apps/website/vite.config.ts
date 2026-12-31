@@ -13,6 +13,7 @@ import { remarkAutoTypeTable } from 'fumadocs-typescript';
 import { defineConfig } from 'vite';
 
 import { analytics } from './plugins/analytics.ts';
+import { devNotices } from './plugins/dev-notices.ts';
 import { packageManagers } from './plugins/package-managers.ts';
 import { remarkPlaceholders } from './plugins/remark-placeholders.ts';
 import { remarkSnippets } from './plugins/remark-snippets.ts';
@@ -63,6 +64,7 @@ export default defineConfig({
   },
   plugins: [
     analytics(),
+    devNotices(),
     {
       // The folders the build scripts write into public/, served from disk
       // under `vite dev`: Vite's list of public files goes stale when they

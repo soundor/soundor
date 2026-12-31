@@ -44,3 +44,44 @@ test('the homepage links to the plugins page', async ({ page }) => {
   await page.getByRole('link', { name: 'Explore plugins' }).click();
   await expect(page).toHaveURL(/\/plugins\/$/);
 });
+
+test('the footer opens the site’s third-party notices as plain text', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const [response] = await Promise.all([
+    page.waitForResponse('**/licenses/THIRD-PARTY-NOTICES.txt'),
+    page.getByRole('link', { name: 'Third-party notices' }).click(),
+  ]);
+  expect(response.status()).toBe(200);
+  expect(response.headers()['content-type']).toContain('text/plain');
+  await expect(page.locator('body')).toContainText(
+    'Third-party notices: soundor.dev',
+  );
+  await expect(page.locator('body')).toContainText('javascript/react@');
+});
+
+test('the dev server also serves notices before the page router', async ({
+  request,
+}) => {
+  const { createServer } = await import('vite');
+  const server = await createServer({
+    server: { host: '127.0.0.1', port: 0 },
+    logLevel: 'error',
+  });
+  try {
+    await server.listen();
+    const base = server.resolvedUrls!.local[0]!;
+    for (const suffix of ['', '/']) {
+      const response = await request.get(
+        new URL('licenses/THIRD-PARTY-NOTICES.txt' + suffix, base).href,
+        { maxRedirects: 0 },
+      );
+      expect(response.status()).toBe(200);
+      expect(response.headers()['content-type']).toContain('text/plain');
+      expect(await response.text()).toContain('javascript/react@');
+    }
+  } finally {
+    await server.close();
+  }
+});
