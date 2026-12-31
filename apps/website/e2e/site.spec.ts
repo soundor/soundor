@@ -363,3 +363,29 @@ test('the plugins page lists the official plugins', async ({ page }) => {
   );
   await expect(page.getByRole('link', { name: 'Get started' })).toBeVisible();
 });
+
+test('missing pages keep the site footer and link to the notices', async ({
+  page,
+}) => {
+  for (const [path, width] of [
+    ['/missing-page', 1280],
+    ['/docs/missing-guide/', 390],
+  ] as const) {
+    await page.setViewportSize({ width, height: 844 });
+    const response = await page.goto(path);
+    expect(response?.status()).toBe(404);
+    await expect(page.getByRole('heading', { name: '404' })).toBeVisible();
+    const footer = page.getByRole('contentinfo');
+    await expect(footer.getByRole('link', { name: 'Privacy' })).toHaveAttribute(
+      'href',
+      '/privacy/',
+    );
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    await footer.getByRole('link', { name: 'Third-party notices' }).click();
+    await expect(page.locator('body')).toContainText(
+      'Third-party notices: soundor.dev',
+    );
+  }
+});
