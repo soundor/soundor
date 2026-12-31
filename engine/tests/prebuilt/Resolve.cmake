@@ -18,7 +18,7 @@ set(commit "0123456789abcdef0123456789abcdef01234567")
 file(REMOVE_RECURSE "${WORK}")
 set(package "${WORK}/package")
 file(MAKE_DIRECTORY "${package}")
-foreach(entry CMakeLists.txt package.json cmake include src scripts)
+foreach(entry CMakeLists.txt package.json cmake include src scripts LICENSE NOTICE.md licenses)
   file(COPY "${ENGINE}/${entry}" DESTINATION "${package}")
 endforeach()
 # This fixture does not lower JavaScript and needs no installed npm packages.
