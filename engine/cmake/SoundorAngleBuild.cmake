@@ -136,6 +136,20 @@ endif()
 if(TARGET_OS STREQUAL "win")
   # gn finds Visual Studio itself; it must not look for Chromium's toolchain.
   set(ENV{DEPOT_TOOLS_WIN_TOOLCHAIN} 0)
+  # Chromium's scripts name the one Windows SDK it builds with, which gn then
+  # requires. gn compiles nothing here: name the SDK that does compile, which
+  # MSVC's environment selected.
+  string(REGEX MATCH "^[0-9.]+" windows_sdk "$ENV{WindowsSDKVersion}")
+  if(windows_sdk)
+    foreach(script vs_toolchain.py toolchain/win/setup_toolchain.py)
+      file(READ "${source}/build/${script}" text)
+      string(REGEX REPLACE "\nSDK_VERSION = '[0-9.]+'" "\nSDK_VERSION = '${windows_sdk}'" patched "${text}")
+      if(NOT patched MATCHES "\nSDK_VERSION = '${windows_sdk}'")
+        message(FATAL_ERROR "ANGLE's build/${script} no longer sets SDK_VERSION")
+      endif()
+      file(WRITE "${source}/build/${script}" "${patched}")
+    endforeach()
+  endif()
 endif()
 
 # targets.py's output is read here only for its lists.
