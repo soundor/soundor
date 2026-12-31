@@ -4,6 +4,8 @@
 #include "render/DrawingSurface.h"
 
 #include <include/core/SkCanvas.h>
+#include <include/gpu/ganesh/GrDirectContext.h>
+#include <include/gpu/ganesh/GrRecordingContext.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -138,6 +140,44 @@ TEST_SUITE("Skia Ganesh")
         REQUIRE(std::holds_alternative<render::GpuContent>(scaled.layers[0].content));
         scene.compositor.composite(scaled);
         CHECK(scene.compositor.statistics().bytesUploaded == 0);
+    }
+
+    TEST_CASE("a context Skia abandons, as after a failed flush, falls back to CPU drawing")
+    {
+        const auto device = test::testDevice();
+        if (! device)
+            return;
+        Scene scene(device);
+        scene.run(R"(
+            import {root,createCanvas} from 'soundor:ui';
+            root.style.backgroundColor='red';
+            const c=createCanvas({width:32,height:32});root.appendChild(c);c.width=32;c.height=32;
+            globalThis.ctx=c.getContext('2d');
+            ctx.fillStyle='blue';ctx.fillRect(0,0,32,32);
+        )");
+        scene.show();
+        CHECK(scene.at(4, 4) == 0xFF0000FF);
+        // The canvas draws with the renderer's own context.
+        auto& surface = scene.host.surface();
+        REQUIRE(surface.canvases().size() == 1);
+        const auto drawing = surface.canvasBuffer(surface.canvases().front())->drawingSurface;
+        REQUIRE(drawing != nullptr);
+        {
+            const auto current = drawing->context().makeCurrent();
+            REQUIRE(current != nullptr);
+            drawing->begin().recordingContext()->asDirectContext()->releaseResourcesAndAbandonContext();
+        }
+        CHECK_FALSE(drawing->context().healthy());
+        // The canvas loses its pixels, as on a GPU reset, and can draw again.
+        scene.run("ctx.fillStyle='lime';ctx.fillRect(0,0,16,16);");
+        scene.host.tick();
+        const auto& frame = scene.host.frame(scene.compositor.capabilities());
+        REQUIRE(frame.layers.size() == 1);
+        REQUIRE(std::holds_alternative<render::RasterContent>(frame.layers[0].content));
+        scene.compositor.composite(frame);
+        CHECK(scene.at(50, 50) == 0xFFFF0000);
+        CHECK(scene.at(20, 20) == 0xFFFF0000);
+        CHECK(scene.at(4, 4) == 0xFF00FF00);
     }
 
     TEST_CASE("rounded clips, shadows, opacity, text and SVG agree with raster drawing")

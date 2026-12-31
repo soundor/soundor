@@ -10,11 +10,11 @@ ANGLE collects notices directly from the fetched sources.
 | Directory              | Compiled into     | Source                                                                                  |
 | ---------------------- | ----------------- | --------------------------------------------------------------------------------------- |
 | `skia/libjpeg-turbo`   | Skia              | Skia's DEPS pin, `e14cbfaa85529d47f9f55b0f104a579c1061f9ad`                             |
-| `skia/libpng`          | Skia              | Skia's DEPS pin, `49363adcfaf098748d7a4c8c624ad8c45a8c3a86`                             |
+| `skia/libpng`          | Skia              | Skia's DEPS pin, `d5515b5b8be3901aac04e5bd8bd5c89f287bcd33`                             |
 | `skia/libwebp`         | Skia              | Skia's DEPS pin, `845d5476a866141ba35ac133f856fa62f0b7445f` (decoding)                  |
-| `skia/expat`          | Skia              | Skia's DEPS pin, `8e49998f003d693213b538ef765814c7d21abada`                             |
+| `skia/expat`          | Skia              | Skia's DEPS pin, `6154446fccefbf3ca644894f598969113b0c7bcd`                             |
 | `skia/zlib`            | Skia              | Skia's DEPS pin (Chromium's zlib), `646b7f569718921d7d4b5b8e22572ff6c76f2596`           |
-| `skia/spirv`           | Skia              | the notice heading `src/sksl/spirv.h` and `GLSL.std.450.h` at the Skia revision         |
+| `skia/spirv`           | Skia              | the notices heading `src/sksl/spirv.h` and `GLSL.std.450.h` at the Skia revision        |
 | `hermes/llvh`          | Hermes            | `external/llvh/LICENSE.txt` at the Hermes revision (LLVM's support library)             |
 | `hermes/dtoa`          | Hermes            | the notices heading `external/dtoa/dtoa.c` and `g_fmt.c` at the Hermes revision                        |
 | `hermes/llvm-support`  | Hermes            | `external/llvh/include/llvh/Support/LICENSE.TXT` at the Hermes revision                 |
@@ -45,7 +45,7 @@ The other dependencies embed code whose notice is only in a file's heading, so
 a new revision needs a look at the sources it compiles. They were last read at
 these; the staging step fails when a pin is not the one here:
 
-- Skia `ed427fd003ba3bc6eb4a8ae0337f9cdafc39e5fb`
+- Skia `6a0ecb79bd4a09d2c4e115e50e3bcd182fd06d0b`
 - Hermes `602befee340da188ea1560cde7a9cc33e6b180dc`
 - QuickJS-NG `6d46d07d04041b40f4f49eaa7fdebe44c314c699`
 - Ada `3.4.4`

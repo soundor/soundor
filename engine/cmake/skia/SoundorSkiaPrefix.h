@@ -654,6 +654,8 @@
 #define XML_ParserFree soundor_XML_ParserFree
 #define XML_ParserReset soundor_XML_ParserReset
 #define XML_ResumeParser soundor_XML_ResumeParser
+#define XML_SetAllocTrackerActivationThreshold soundor_XML_SetAllocTrackerActivationThreshold
+#define XML_SetAllocTrackerMaximumAmplification soundor_XML_SetAllocTrackerMaximumAmplification
 #define XML_SetAttlistDeclHandler soundor_XML_SetAttlistDeclHandler
 #define XML_SetBase soundor_XML_SetBase
 #define XML_SetBillionLaughsAttackProtectionActivationThreshold                                                        \

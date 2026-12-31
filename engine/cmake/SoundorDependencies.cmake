@@ -13,7 +13,7 @@
 # | QuickJS-NG | v0.17.0 | MIT     | Unicode tables for Hermes on Linux (shipped: libunicode only) |
 # | ada        | v3.4.4  | MIT/Apache-2.0 | WHATWG URL parser (shipped) |
 # | Yoga       | v3.2.1  | MIT     | flexbox layout (shipped)    |
-# | Skia       | m144    | BSD-3-Clause | 2D rendering (shipped; built from source, see SoundorSkia.cmake) |
+# | Skia       | m160    | BSD-3-Clause | 2D rendering (shipped; built from source, see SoundorSkia.cmake) |
 # | ANGLE      | chromium/8195 (M160) | BSD-3-Clause | OpenGL ES 3 / WebGL 2 over Metal, D3D11, Vulkan (shipped; built from source, see SoundorAngle.cmake) |
 # | doctest    | v2.5.3  | MIT     | native unit tests (tests)   |
 
@@ -41,9 +41,9 @@ set(SOUNDOR_YOGA_VERSION "3.2.1")
 set(SOUNDOR_YOGA_REVISION "042f5013152eb81c1552dec945b88f7b95ca350f")
 set(SOUNDOR_YOGA_SHA256 "4742f41722a16f181e3da37abf943390db1e928f00f26402cb154662ae7f110f")
 
-# Skia's chrome/m144 branch; its third-party code at the commits Skia's DEPS pins.
-set(SOUNDOR_SKIA_VERSION "m144")
-set(SOUNDOR_SKIA_REVISION "ed427fd003ba3bc6eb4a8ae0337f9cdafc39e5fb")
+# Skia's chrome/m160 branch; its third-party code at the commits Skia's DEPS pins.
+set(SOUNDOR_SKIA_VERSION "m160")
+set(SOUNDOR_SKIA_REVISION "6a0ecb79bd4a09d2c4e115e50e3bcd182fd06d0b")
 set(SOUNDOR_SKIA_REPOSITORY "https://skia.googlesource.com/skia")
 set(SOUNDOR_SKIA_DEPENDENCIES "libjpeg-turbo;libpng;libwebp;zlib;expat")
 

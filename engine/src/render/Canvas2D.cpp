@@ -19,7 +19,7 @@
 #include <include/core/SkRRect.h>
 #include <include/core/SkShader.h>
 #include <include/effects/SkDashPathEffect.h>
-#include <include/effects/SkGradientShader.h>
+#include <include/effects/SkGradient.h>
 
 #include <algorithm>
 #include <array>
@@ -65,10 +65,8 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::render
                 positions.push_back(offset);
                 colors.push_back(color);
             }
-            const auto count = static_cast<int>(colors.size());
-            const SkGradientShader::Interpolation premul {
-                .fInPremul = SkGradientShader::Interpolation::InPremul::kYes,
-            };
+            const SkGradient gradient({ colors, positions, SkTileMode::kClamp },
+                                      { .fInPremul = SkGradient::Interpolation::InPremul::kYes });
             switch (kind)
             {
                 case Kind::Linear:
@@ -77,22 +75,19 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::render
                     if (points[0] == points[2] && points[1] == points[3])
                         return nullptr;
                     const SkPoint ends[2] = { { points[0], points[1] }, { points[2], points[3] } };
-                    cached = SkGradientShader::MakeLinear(ends, colors.data(), nullptr, positions.data(), count,
-                                                          SkTileMode::kClamp, premul, nullptr);
+                    cached = SkShaders::LinearGradient(ends, gradient);
                     break;
                 }
                 case Kind::Radial:
-                    cached = SkGradientShader::MakeTwoPointConical(
-                        { points[0], points[1] }, points[2], { points[3], points[4] }, points[5], colors.data(),
-                        nullptr, positions.data(), count, SkTileMode::kClamp, premul, nullptr);
+                    cached = SkShaders::TwoPointConicalGradient({ points[0], points[1] }, points[2],
+                                                                { points[3], points[4] }, points[5], gradient);
                     break;
                 case Kind::Conic:
                 {
                     // Starts at `angle` from the positive x axis, clockwise.
                     const SkMatrix rotation =
                         SkMatrix::RotateDeg(points[0] * 180 / std::numbers::pi_v<float>, { points[1], points[2] });
-                    cached = SkGradientShader::MakeSweep(points[1], points[2], colors.data(), nullptr, positions.data(),
-                                                         count, SkTileMode::kClamp, 0, 360, premul, &rotation);
+                    cached = SkShaders::SweepGradient({ points[1], points[2] }, gradient, &rotation);
                     break;
                 }
                 case Kind::Pattern:

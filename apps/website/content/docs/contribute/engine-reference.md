@@ -2146,7 +2146,7 @@ lowers its modules for the native GPU tests without downloading another copy.
 | QuickJS-NG | v0.17.0 (`6d46d07`)     | MIT              | Unicode tables for Hermes on Linux (shipped: libunicode)        |
 | ada        | v3.4.4 (`8d50724`)      | MIT / Apache-2.0 | WHATWG URL parser (shipped, ~370 KB stripped)                   |
 | Yoga       | v3.2.1 (`042f501`)      | MIT              | flexbox layout (shipped)                                        |
-| Skia       | m144 (`ed427fd`)        | BSD-3-Clause     | 2D rendering (shipped; built from source)                       |
+| Skia       | m160 (`6a0ecb7`)        | BSD-3-Clause     | 2D rendering (shipped; built from source)                       |
 | ANGLE      | M160 (`2172a75`)        | BSD-3-Clause     | OpenGL ES 3 on the GPU (shipped; built from source)             |
 | doctest    | v2.5.3 (`2d0a935`)      | MIT              | test framework (tests only)                                     |
 | three      | workspace catalog (npm) | MIT              | WebGL compatibility tests (tests only)                          |
@@ -2233,14 +2233,14 @@ behavior.
 
 ### Skia
 
-Skia is built from source at the pinned `chrome/m144` commit, with raster
+Skia is built from source at the pinned `chrome/m160` commit, with raster
 support everywhere and Ganesh/GLES enabled by default on macOS, Windows and Linux.
 The same integration supports offscreen GPU tests without an X11 display.
 An overridden `SOUNDOR_SKIA_DIR`
 must contain the matching variant (the build script takes `-DGANESH=ON`). It
 gets its PNG, JPEG, WebP, zlib and Expat code, each at the commit Skia's `DEPS`
 pins. SVG documents use `modules/svg`, resources and primitive shaping. The
-build excludes PDF, ICU and HarfBuzz.
+build excludes PDF, ICU, HarfBuzz and Chromium's PartitionAlloc.
 
 - **The build:** `cmake/SoundorSkiaBuild.cmake` runs gn and ninja.
   `cmake/SoundorSkia.cmake` runs it during the first configure on a machine
