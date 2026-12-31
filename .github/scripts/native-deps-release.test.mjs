@@ -478,8 +478,12 @@ test('ANGLE keeps shader and header credits and rejects unknown third-party sour
     `${shaders}/ffx_spd/ffx_a.h`,
     '// Copyright 2014 Shader Author\n// Permission is hereby granted\n// DEALINGS IN THE SOFTWARE.\n',
   );
-  writeFileSync(files, `"${source}/${vulkan}/backend.cpp"`);
-  const collect = () =>
+  const volk = 'src/third_party/volk/volk.c';
+  const collect = (...sources) => {
+    writeFileSync(
+      files,
+      sources.map((path) => `"${source}/${path}"`).join('\n'),
+    );
     execFileSync(
       python,
       [
@@ -493,7 +497,8 @@ test('ANGLE keeps shader and header credits and rejects unknown third-party sour
       ],
       { stdio: 'pipe' },
     );
-  collect();
+  };
+  collect(`${vulkan}/backend.cpp`, volk);
   assert.match(
     readFileSync(join(out, 'angle_ffx_spd/NOTICE'), 'utf8'),
     /Shader Author/,
@@ -502,6 +507,17 @@ test('ANGLE keeps shader and header credits and rejects unknown third-party sour
     readFileSync(join(out, 'angle_volk/NOTICE'), 'utf8'),
     /Header Authors/,
   );
-  writeFileSync(files, `"${source}/third_party/new/library.cpp"`);
-  assert.throws(collect, /compiled third-party code without a license/);
+  // Windows compiles Volk for GPU detection without the Vulkan renderer.
+  collect(volk);
+  assert.match(
+    readFileSync(join(out, 'angle_volk/NOTICE'), 'utf8'),
+    /Header Authors/,
+  );
+  assert.equal(existsSync(join(out, 'angle_ffx_spd')), false);
+  collect('src/libANGLE/renderer/metal/backend.mm');
+  assert.equal(existsSync(join(out, 'angle_volk')), false);
+  assert.throws(
+    () => collect('third_party/new/library.cpp'),
+    /compiled third-party code without a license/,
+  );
 });
