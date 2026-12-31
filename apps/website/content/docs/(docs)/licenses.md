@@ -47,7 +47,9 @@ version, license (an SPDX expression, when known), where the notice came from
   shaking: a package only your dead code imports is not in the build, so not
   in the list. Each file takes the license files nearest to it in its
   package. So a font next to its `OFL.txt` gets the OFL, and the package's code
-  gets the root `LICENSE`. One package can ship several texts this way: a
+  gets the root `LICENSE`. If the code has no license file, the build
+  reports the uncovered module even when the font has a notice.
+  One package can ship several texts this way: a
   component library's MIT for its code, and the OFL of the font it bundles.
 - **Rust crates** are the ones your library links for the build's target,
   as Cargo resolves them: normal dependencies, transitively. Build and dev
@@ -71,6 +73,10 @@ When a component's license text cannot be found, the build stops and names
 it, with the config that fixes it; `soundor dev` only warns, so a dependency
 you are trying out never blocks development. A package that declares
 `"license": "MIT"` but ships no `LICENSE` file is the usual case.
+
+A missing or invalid UI module list also stops the build. Rebuild the UI
+bundle to regenerate it. A VST3 release needs the engine and SDK notices
+from its native archives.
 
 ## Adding or correcting a notice
 

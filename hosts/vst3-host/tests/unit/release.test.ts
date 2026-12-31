@@ -85,6 +85,7 @@ describe('platform packages', () => {
       'licenses/inter/LICENSE.txt',
       'licenses/miniaudio/LICENSE.txt',
       'licenses/sdl/LICENSE.txt',
+      'licenses/sdl/NOTICE.txt',
       'licenses/vst3sdk/LICENSE.txt',
       'package.json',
       'soundor-vst3-host.json',
@@ -110,7 +111,7 @@ describe('platform packages', () => {
         root: packageCopy(),
       }),
     ).toThrow(
-      /has no sdl\/LICENSE\.txt, miniaudio\/LICENSE\.txt, inter\/LICENSE\.txt/,
+      /has no sdl\/LICENSE\.txt, sdl\/NOTICE\.txt, miniaudio\/LICENSE\.txt, inter\/LICENSE\.txt/,
     );
   });
 

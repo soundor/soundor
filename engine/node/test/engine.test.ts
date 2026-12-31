@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { gzipSync } from 'node:zlib';
 
@@ -204,6 +204,10 @@ function checkout(): string {
     JSON.stringify({ configurePresets: [{ name: 'wasm' }] }),
   );
   write('wasm/CMakeLists.txt', 'add_executable(soundor_wasm Engine.cpp)\n');
+  write('LICENSE', 'MIT');
+  write('NOTICE.md', 'notices');
+  write('licenses/yoga/LICENSE', 'Yoga');
+  write('licenses/emscripten/LICENSE', 'Emscripten');
   write('wasm/Engine.cpp', 'int main() {}\n');
   write('wasm/emscripten.json', '{"version":"7.0.0"}');
   for (const file of [
@@ -512,9 +516,12 @@ describe('prebuilt web artifacts', () => {
     const directory = fresh('stage');
     const module = wasm();
     writeFileSync(join(directory, 'soundor-core.wasm'), module);
-    for (const component of ['engine', 'yoga', 'emscripten']) {
-      mkdirSync(join(directory, 'licenses', component), { recursive: true });
-      writeFileSync(join(directory, 'licenses', component, 'LICENSE'), 'MIT');
+    const root = join(import.meta.dirname, '..', '..');
+    for (const component of webLicenses(root)) {
+      const folder = join(directory, 'licenses', component.name);
+      mkdirSync(folder, { recursive: true });
+      for (const file of component.files)
+        cpSync(file, join(folder, basename(file)));
     }
     writeFileSync(
       join(directory, 'soundor-engine.json'),
@@ -1054,6 +1061,16 @@ describe('locks', () => {
 });
 
 describe("the WebAssembly core's notices", () => {
+  test('only the notices shipped with the web module change its fingerprint', () => {
+    const root = checkout();
+    const before = webInputs(root).fingerprint;
+    mkdirSync(join(root, 'licenses/skia'));
+    writeFileSync(join(root, 'licenses/skia/LICENSE'), 'Skia');
+    assert.equal(webInputs(root).fingerprint, before);
+    writeFileSync(join(root, 'licenses/yoga/LICENSE'), 'changed');
+    assert.notEqual(webInputs(root).fingerprint, before);
+  });
+
   test('are the engine, Yoga and Emscripten, from the package', () => {
     const root = join(import.meta.dirname, '..', '..');
     const licenses = webLicenses(root);

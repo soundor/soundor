@@ -516,6 +516,9 @@ importers:
       '@soundor/react':
         specifier: workspace:*
         version: link:../../packages/react
+      '@soundor/tsdown-config':
+        specifier: workspace:^
+        version: link:../../configs/tsdown-config
       '@soundor/web-runtime':
         specifier: workspace:*
         version: link:../../runtimes/web-runtime

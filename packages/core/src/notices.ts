@@ -119,11 +119,17 @@ export class LicenseNoticeError extends SoundorError {
 /**
  * Whether a file name is a license or notice file: `LICENSE`, `LICENSE.md`,
  * `LICENSE-MIT`, `LICENCE.txt`, `COPYING`, `NOTICE`, `OFL.txt`,
- * `THIRD_PARTY_NOTICES.md` and the like, never a source file.
+ * `THIRD_PARTY_NOTICES.md`, `ThirdPartyNoticeText.txt` and the like, never a
+ * source file.
  */
 export function isLicenseFile(name: string): boolean {
-  if (/\.(?:[cm]?[jt]sx?|json|map|d\.[cm]?ts)$/i.test(name)) return false;
-  return /^(?:licen[cs]e|copying|copyright|notice|ofl|third[-_ ]party[-_ ]notices?)(?:$|[-_.])/i.test(
+  if (
+    /\.(?:[cm]?[jt]sx?|json|map|rs|go|py|[ch](?:pp|xx|c|h)?|m|mm|swift|java|sh|cs|rb|php|wasm)$/i.test(
+      name,
+    )
+  )
+    return false;
+  return /^(?:(?:mit|apache|bsd|un)[-_]?licen[cs]e|licen[cs]es?|copying|copyright(?:[-_ ]?notices?)?|notices?|ofl|third[-_ ]?party[-_ ]?(?:notices?(?:text)?|licen[cs]es?))(?:$|[-_.])/i.test(
     name,
   );
 }
@@ -140,7 +146,8 @@ function licenseFilesIn(directory: string): string[] {
     .filter((name) => isLicenseFile(name))
     .filter((name) => {
       try {
-        return statSync(join(directory, name)).isFile();
+        const file = statSync(join(directory, name));
+        return file.isFile() && file.size > 0;
       } catch {
         return false;
       }
@@ -403,10 +410,10 @@ export function javascriptNotices(
       );
       continue;
     }
-    if (missing.length > 0 && found.size === 0) {
+    if (missing.length > 0) {
       issues.push({
         path: `licenses.packages.${info.name}`,
-        message: `${info.name}${info.version === undefined ? '' : ` ${info.version}`} (${info.license ?? 'no license declared'}) ships no license file (${posix(relative(root, info.root))})`,
+        message: `${info.name}${info.version === undefined ? '' : ` ${info.version}`} (${info.license ?? 'no license declared'}) has no license text for ${posix(relative(root, missing[0]!))}`,
       });
       continue;
     }
@@ -705,7 +712,7 @@ function filesUnder(directory: string, base = directory): NoticeFile[] {
     .flatMap((entry) => {
       const path = join(directory, entry.name);
       if (entry.isDirectory()) return filesUnder(path, base);
-      return entry.isFile()
+      return entry.isFile() && statSync(path).size > 0
         ? [{ path: posix(relative(base, path)), source: path }]
         : [];
     });
@@ -736,7 +743,10 @@ export function directoryNotices(
       files: filesUnder(join(directory, entry.name)),
     }));
   const loose = entries
-    .filter((entry) => entry.isFile())
+    .filter(
+      (entry) =>
+        entry.isFile() && statSync(join(directory, entry.name)).size > 0,
+    )
     .map((entry) => ({
       path: entry.name,
       source: join(directory, entry.name),
@@ -959,20 +969,29 @@ export const UI_MODULES_FILE = 'modules.json';
 
 /**
  * The files the UI bundle in `dir` contains, after tree shaking (absolute
- * paths), from its `modules.json`; none for a bundle without it.
+ * paths), from its `modules.json`. A missing or malformed manifest must
+ * never silently remove the UI's notices.
  */
 export async function readUiModules(dir: string): Promise<string[]> {
+  const file = join(dir, UI_MODULES_FILE);
   try {
-    const parsed = JSON.parse(
-      await readFile(join(dir, UI_MODULES_FILE), 'utf8'),
-    ) as { modules?: unknown };
-    return Array.isArray(parsed.modules)
-      ? parsed.modules.filter(
-          (entry): entry is string => typeof entry === 'string',
-        )
-      : [];
-  } catch {
-    return [];
+    const parsed = JSON.parse(await readFile(file, 'utf8')) as {
+      modules?: unknown;
+    };
+    if (
+      Array.isArray(parsed.modules) &&
+      parsed.modules.every(
+        (entry): entry is string =>
+          typeof entry === 'string' && isAbsolute(entry),
+      )
+    )
+      return parsed.modules;
+    throw new Error('Expected an array of absolute module paths');
+  } catch (cause) {
+    throw new SoundorError(
+      `Cannot collect UI notices from ${file}. Rebuild the UI bundle.`,
+      { code: 'INTERNAL', cause },
+    );
   }
 }
 

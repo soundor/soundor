@@ -32,7 +32,8 @@ export function engineInputs(root) {
   };
   for (const directory of ['src', 'include', 'cmake', 'scripts'])
     visit(directory);
-  files.push('CMakeLists.txt');
+  visit('licenses');
+  files.push('CMakeLists.txt', 'LICENSE', 'NOTICE.md');
   files.sort();
   const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   const hash = createHash('sha256').update(
@@ -40,9 +41,12 @@ export function engineInputs(root) {
   );
   for (const path of files) {
     const bytes = readFileSync(join(root, path));
-    const content = textFile.test(path)
-      ? bytes.toString('utf8').replaceAll('\r\n', '\n')
-      : bytes;
+    const content =
+      textFile.test(path) ||
+      path === 'LICENSE' ||
+      path.startsWith('licenses' + sep)
+        ? bytes.toString('utf8').replaceAll('\r\n', '\n')
+        : bytes;
     hash.update(path.split(sep).join('/')).update('\0');
     hash.update(createHash('sha256').update(content).digest()).update('\0');
   }
@@ -66,6 +70,7 @@ export function engineInputs(root) {
  * the published module and a web change keeps the native archives. Needs a
  * source checkout (wasm/ is not in the npm package).
  *
+ *   - the license files staged beside the module
  *   - wasm/ (its sources, its CMake, the pinned Emscripten: emscripten.json)
  *   - the translation units the module compiles (SoundorCoreSources.cmake,
  *     the src/ files wasm/CMakeLists.txt adds) and every header they reach
@@ -148,6 +153,13 @@ export function webInputs(root) {
   const files = [
     ...new Set([
       ...wasmFiles,
+      'LICENSE',
+      'NOTICE.md',
+      ...['yoga', 'emscripten'].flatMap((name) =>
+        readdirSync(join(root, 'licenses', name)).map(
+          (file) => `licenses/${name}/${file}`,
+        ),
+      ),
       ...reached,
       'cmake/SoundorAbi.cmake',
       'cmake/SoundorAbi.h.in',

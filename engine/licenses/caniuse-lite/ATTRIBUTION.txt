@@ -1,0 +1,9 @@
+caniuse-lite by Ben Briggs and contributors
+https://github.com/browserslist/caniuse-lite
+
+Contains compressed Can I use data by Alexis Deveria and contributors
+https://caniuse.com/ and https://github.com/Fyrd/caniuse
+
+Soundor bundles selected modules and data with its JavaScript build tools.
+Distributed under Creative Commons Attribution 4.0 International (CC BY 4.0).
+https://creativecommons.org/licenses/by/4.0/

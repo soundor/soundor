@@ -116,6 +116,54 @@ export function engineVersion() {
 
 // ── Archives ──────────────────────────────────────────────────────────────
 
+// A component's top-level license alone doesn't cover its bundled libraries.
+// Compare every reviewed file with what actually made it into the stage.
+function checkNotices(stage, target, problems) {
+  const directory = join(stage, 'licenses');
+  const staged = new Set(files(directory));
+  const requireNotice = (path, source) => {
+    if (staged.has(path)) {
+      const text = readFileSync(join(directory, path), 'utf8').replaceAll(
+        '\r\n',
+        '\n',
+      );
+      if (
+        text.trim() &&
+        (!source ||
+          text === readFileSync(source, 'utf8').replaceAll('\r\n', '\n'))
+      )
+        return;
+    }
+    problems.push(`missing or changed license notice for ${path}`);
+  };
+  for (const name of ['LICENSE', 'NOTICE.md'])
+    requireNotice(`engine/${name}`, join(root, 'engine', name));
+  const reviewed = (name, destination = name) => {
+    const source = join(root, 'engine/licenses', name);
+    const paths = files(source);
+    if (!paths.length) problems.push(`no reviewed notices for ${name}`);
+    for (const path of paths) {
+      if (
+        name === 'hermes' &&
+        path.startsWith('quickjs-ng/') &&
+        target !== 'linux-x64'
+      )
+        continue;
+      requireNotice(`${destination}/${path}`, join(source, path));
+    }
+  };
+  reviewed('yoga');
+  if (target === webTarget) {
+    reviewed('emscripten');
+    return;
+  }
+  for (const name of ['ada', 'hermes', 'skia']) reviewed(name);
+  for (const name of ['ada', 'hermes']) reviewed('unicode', `${name}/unicode`);
+  for (const name of ['babel', 'webgl']) reviewed(name, `engine/${name}`);
+  for (const name of ['hermes/LICENSE', 'skia/LICENSE', 'angle/angle/LICENSE'])
+    requireNotice(name);
+}
+
 /** Checks a staged engine (soundor-engine.json) against what was planned. */
 export function checkStage(stage, expected) {
   const metadata = JSON.parse(
@@ -198,9 +246,7 @@ export function checkStage(stage, expected) {
     problems.push("the debug engine does not link Hermes's compiler");
   if (!exists(join(stage, metadata.hermes?.compiler ?? 'missing')))
     problems.push('hermesc is missing');
-  for (const component of ['engine', 'hermes', 'ada', 'yoga', 'skia', 'angle'])
-    if (!files(join(stage, 'licenses', component)).length)
-      problems.push(`no license notice for ${component}`);
+  checkNotices(stage, metadata.target?.name, problems);
   if (problems.length)
     throw new Error(
       `The staged engine in ${stage} is not the planned one:\n  ${problems.join('\n  ')}`,
@@ -266,9 +312,7 @@ function checkWebStage(stage, metadata, expected) {
     )
       problems.push(`${wasm.path} does not match files.wasm`);
   }
-  for (const component of ['engine', 'yoga', 'emscripten'])
-    if (!files(join(stage, 'licenses', component)).length)
-      problems.push(`no license notice for ${component}`);
+  checkNotices(stage, webTarget, problems);
   if (problems.length)
     throw new Error(
       `The staged WebAssembly core in ${stage} is not the planned one:\n  ${problems.join('\n  ')}`,

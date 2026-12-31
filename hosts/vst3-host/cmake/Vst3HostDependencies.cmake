@@ -161,10 +161,10 @@ add_library(soundor_imgui STATIC
   "${SOUNDOR_IMGUI_DIR}/backends/imgui_impl_sdl3.cpp"
   "${SOUNDOR_IMGUI_DIR}/backends/imgui_impl_sdlrenderer3.cpp")
 target_include_directories(soundor_imgui SYSTEM PUBLIC "${SOUNDOR_IMGUI_DIR}" "${SOUNDOR_IMGUI_DIR}/backends")
-# No demo window, no default font file, no shell or clipboard helpers the
-# host does not use.
+# No demo window, no debug tools, and none of ImGui's own fonts (ProggyClean
+# and ProggyForever, which have licenses of their own): the host has Inter.
 target_compile_definitions(soundor_imgui PUBLIC IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEBUG_TOOLS
-                                                IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
+                                                IMGUI_DISABLE_OBSOLETE_FUNCTIONS IMGUI_DISABLE_DEFAULT_FONT)
 target_link_libraries(soundor_imgui PUBLIC SDL3::SDL3-static)
 if(MSVC)
   target_compile_options(soundor_imgui PRIVATE /W0)
@@ -188,6 +188,14 @@ add_custom_command(
   VERBATIM)
 
 configure_file("${SOUNDOR_SDL_DIR}/LICENSE.txt" "${CMAKE_BINARY_DIR}/licenses/sdl/LICENSE.txt" COPYONLY)
+# The code in SDL under other licenses, whose notices only its sources have.
+set(soundor_sdl_notice "${CMAKE_CURRENT_LIST_DIR}/../licenses/sdl/NOTICE.txt")
+file(STRINGS "${soundor_sdl_notice}" soundor_sdl_notice_version REGEX "^Notices of the code SDL ")
+if(NOT soundor_sdl_notice_version MATCHES "^Notices of the code SDL ${SOUNDOR_SDL_VERSION} ")
+  message(FATAL_ERROR "licenses/sdl/NOTICE.txt is not for SDL ${SOUNDOR_SDL_VERSION}: check the notices in its sources, "
+                      "then update the file and the version it names")
+endif()
+configure_file("${soundor_sdl_notice}" "${CMAKE_BINARY_DIR}/licenses/sdl/NOTICE.txt" COPYONLY)
 configure_file("${SOUNDOR_MINIAUDIO_DIR}/LICENSE" "${CMAKE_BINARY_DIR}/licenses/miniaudio/LICENSE.txt" COPYONLY)
 configure_file("${SOUNDOR_IMGUI_DIR}/LICENSE.txt" "${CMAKE_BINARY_DIR}/licenses/imgui/LICENSE.txt" COPYONLY)
 configure_file("${SOUNDOR_INTER_DIR}/LICENSE.txt" "${CMAKE_BINARY_DIR}/licenses/inter/LICENSE.txt" COPYONLY)

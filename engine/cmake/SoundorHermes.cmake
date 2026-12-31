@@ -86,7 +86,8 @@ if(NOT SOUNDOR_HERMES_DIR)
   endif()
 
   # The cache key: anything that changes the build changes the directory.
-  set(hermes_inputs "")
+  include("${CMAKE_CURRENT_LIST_DIR}/SoundorDependencyNotices.cmake")
+  soundor_notice_hash(hermes_inputs hermes "${soundor_hermes_os}")
   foreach(file SoundorHermesBuild.cmake SoundorHermesPatch.cmake hermes/CMakeLists.txt hermes/SoundorHermes.h
                hermes/SoundorHermes.inc hermes/PlatformUnicodeLite.cpp hermes/SoundorUnicode.c)
     file(SHA256 "${CMAKE_CURRENT_LIST_DIR}/${file}" hash)

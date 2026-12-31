@@ -18,6 +18,7 @@ import {
   isLicenseFile,
   javascriptNotices,
   LicenseNoticeError,
+  readUiModules,
   rustStdNotice,
   settleNotices,
   summarizeNotices,
@@ -54,6 +55,23 @@ const licenses = (overrides: Partial<ResolvedLicenses>): ResolvedLicenses => ({
   ...overrides,
 });
 
+it('distinguishes an empty UI from a broken module manifest', async () => {
+  const root = tree({});
+  const file = join(root, 'modules.json');
+  await expect(readUiModules(root)).rejects.toThrow('modules.json');
+  for (const data of [
+    '{',
+    '{}',
+    '{"modules":[null]}',
+    '{"modules":["relative.js"]}',
+  ]) {
+    writeFileSync(file, data);
+    await expect(readUiModules(root)).rejects.toThrow('modules.json');
+  }
+  writeFileSync(file, '{"modules":[]}');
+  expect(await readUiModules(root)).toEqual([]);
+});
+
 describe('isLicenseFile', () => {
   it('knows license and notice files, whatever their extension', () => {
     for (const name of [
@@ -67,6 +85,12 @@ describe('isLicenseFile', () => {
       'OFL.txt',
       'THIRD_PARTY_NOTICES.md',
       'musl-COPYRIGHT'.slice(5),
+      'MIT-LICENSE.txt',
+      'UNLICENSE',
+      'CopyrightNotice.txt',
+      'THIRD-PARTY-LICENSE',
+      'ThirdPartyNotices.txt',
+      'ThirdPartyNoticeText.txt',
     ])
       expect(isLicenseFile(name), name).toBe(true);
   });
@@ -74,6 +98,11 @@ describe('isLicenseFile', () => {
   it('never takes a source file for one', () => {
     for (const name of [
       'license.js',
+      'LICENSE.rs',
+      'license.go',
+      'license.c',
+      'license.h',
+      'license.hh',
       'LICENSE.d.ts',
       'licenses.json',
       'index.js',
@@ -126,6 +155,24 @@ describe('javascriptNotices', () => {
         files: ['LICENSE'],
       },
     ]);
+  });
+
+  it('reports uncovered code even when a sibling font has its own notice', () => {
+    const root = tree({
+      'node_modules/ui/package.json': pkg('ui', '1', 'MIT'),
+      'node_modules/ui/LICENSE': '',
+      'node_modules/ui/index.js': '',
+      'node_modules/ui/fonts/a.ttf': '',
+      'node_modules/ui/fonts/OFL.txt': 'font only',
+    });
+    const report = javascriptNotices(
+      ['fonts/a.ttf', 'index.js'].map((file) =>
+        join(root, 'node_modules/ui', file),
+      ),
+      { root },
+    );
+    expect(report.issues[0]?.message).toContain('ui/index.js');
+    expect(() => settleNotices([report])).toThrow(LicenseNoticeError);
   });
 
   it("counts a package's own nested package.json as part of it", () => {
@@ -450,6 +497,11 @@ describe('rustStdNotice', () => {
         .issues,
     ).toEqual([expect.objectContaining({ path: 'licenses.crates.std' })]);
   });
+});
+
+it('rejects empty license files from prebuilt components', () => {
+  const root = tree({ 'skia/LICENSE': '', 'LICENSE.txt': '' });
+  expect(directoryNotices('engine', root)).toEqual([]);
 });
 
 describe('writeNotices', () => {

@@ -1,4 +1,5 @@
 import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import {
   browser,
@@ -25,7 +26,17 @@ export default defineConfig([
     // Babel and what it uses ship inlined, so their notices ship beside it
     // (dist/licenses/); the VST3 runtime takes @babel/helpers' from there
     // for plugins, whose code gets Babel's helpers.
-    plugins: [thirdPartyNotices({ title: '@soundor/engine/native-module' })],
+    plugins: [
+      thirdPartyNotices({
+        title: '@soundor/engine/native-module',
+        attributions: {
+          'caniuse-lite': join(
+            import.meta.dirname,
+            'licenses/caniuse-lite/ATTRIBUTION.txt',
+          ),
+        },
+      }),
+    ],
     onSuccess() {
       writeFileSync(
         new URL('./dist/lowering-inputs.json', import.meta.url),

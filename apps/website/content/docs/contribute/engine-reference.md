@@ -2431,7 +2431,9 @@ compositor and WebGL (see "The GPU").
 - **Licenses:** a plugin binary contains ANGLE (BSD-3-Clause) and the
   third-party code above (abseil and SPIR-V tools: Apache-2.0; zlib; MIT and
   BSD for the rest). The install's `licenses/` directory has their notices;
-  ship them with the plugin.
+  ship them with the plugin. `cmake/angle/notices.py` collects them, those
+  that only a source file's heading has included, and fails the build when
+  ANGLE compiles someone else's code without one.
 
 ### Native input dependencies
 
@@ -2804,9 +2806,18 @@ need no engine artifact build.
 
 Every archive carries `licenses/`: the notices that ship with each linked
 dependency (Skia, Hermes and ANGLE per third-party library), plus those
-in this package's `licenses/` for what they leave out: Skia's image libraries,
-Hermes's LLVM support and dtoa, QuickJS-NG's Unicode tables, ada and Yoga. Staging fails
-when a linked component has no notice.
+in this package's `licenses/` for what they leave out: Skia's image libraries
+and SPIR-V headers, the code embedded in Hermes (LLVM's support library, dtoa,
+OpenBSD's and libc++'s regular expressions), the Unicode data behind its and
+ada's tables, ada, Yoga, the WebGL IDL and Babel's helpers. Staging fails when
+a linked component has no notice, and when a pinned revision is not the one
+`licenses/README.md` says its sources were last read at: a dependency's new
+revision may embed code that only a file's heading names.
+Skia and Hermes builds check the reviewed texts against the fetched sources.
+Their standalone CI archives include those texts too. Changes to notices
+invalidate the affected cache entries. Run `pnpm test:licenses` to build
+the prerequisites and test notice collection and packaging. The release
+check compares the reviewed files with the staged native and web archives.
 Distributing a plugin means distributing these notices with it. Linux uses
 the dynamically linked system GIO/GLib libraries (LGPL-2.1-or-later); they
 are not copied into the engine archive. See the [Linux adapter notes](/docs/contribute/linux-accessibility).

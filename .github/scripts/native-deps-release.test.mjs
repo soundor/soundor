@@ -57,6 +57,8 @@ test('the recipes label covers only what builds Skia, ANGLE and Hermes', () => {
   for (const directory of ['skia', 'angle', 'hermes', 'yoga'])
     mkdirSync(join(cmake, directory), { recursive: true });
   const write = (path, text) => writeFileSync(join(cmake, path), text);
+  mkdirSync(join(root, 'engine/licenses/skia'), { recursive: true });
+  write('../licenses/skia/LICENSE', 'original');
   write('SoundorSkiaBuild.cmake', 'skia');
   write('SoundorDependencies.cmake', 'pins');
   write('hermes/CMakeLists.txt', 'hermes');
@@ -69,6 +71,9 @@ test('the recipes label covers only what builds Skia, ANGLE and Hermes', () => {
   assert.equal(recipeHash(root), before);
   write('hermes/CMakeLists.txt', 'hermes\r\n');
   assert.equal(recipeHash(root), recipeHash(root));
+  write('../licenses/skia/LICENSE', 'different');
+  assert.notEqual(recipeHash(root), before);
+  write('../licenses/skia/LICENSE', 'original');
   write('hermes/CMakeLists.txt', 'hermes 2');
   assert.notEqual(recipeHash(root), before);
 });
@@ -320,6 +325,42 @@ const python = process.platform === 'win32' ? 'python' : 'python3';
 const archive = (...args) =>
   execFileSync(python, ['-I', tool, ...args], { stdio: 'pipe' });
 
+function installNotices(cache, install, component, os) {
+  const script = join(cache, 'notices.cmake');
+  const helper = fileURLToPath(
+    new URL(
+      '../../engine/cmake/SoundorDependencyNotices.cmake',
+      import.meta.url,
+    ),
+  );
+  writeFileSync(
+    script,
+    `cmake_minimum_required(VERSION 3.22)
+include([=[${helper.replaceAll('\\', '/')}]=])
+soundor_install_notices(${component} ${os} [=[${join(cache, install).replaceAll('\\', '/')}]=])
+`,
+  );
+  execFileSync('cmake', ['-P', script]);
+  writeFileSync(join(cache, install, 'LICENSE'), 'root notice');
+}
+
+test('standalone Skia archives require the notices of their codecs', () => {
+  const cache = temporary();
+  installNotices(cache, skia, 'skia', 'linux');
+  writeFileSync(join(cache, skia, 'defines.txt'), 'flags');
+  const file = join(cache, 'skia.tar.gz');
+  archive('pack', cache, skia, file);
+  const target = join(cache, 'unpacked');
+  archive('unpack', file, target, skia);
+  const notice = 'licenses/libwebp/COPYING';
+  assert.match(readFileSync(join(target, skia, notice), 'utf8'), /Google/);
+  writeFileSync(join(cache, skia, notice), '');
+  assert.throws(
+    () => archive('pack', cache, skia, file),
+    /missing license notice.*libwebp/,
+  );
+});
+
 test('an install packs and unpacks whole, under its own name only', () => {
   const root = temporary();
   const cache = join(root, 'cache');
@@ -328,6 +369,11 @@ test('an install packs and unpacks whole, under its own name only', () => {
   writeFileSync(join(cache, install, 'hermes.txt'), 'revision a\n');
   writeFileSync(join(cache, install, 'bin/hermesc'), 'binary');
   const file = join(root, 'install.tar.gz');
+  assert.throws(
+    () => archive('pack', cache, install, file),
+    /missing license notice/,
+  );
+  installNotices(cache, install, 'hermes', 'linux');
   archive('pack', cache, install, file);
   const target = join(root, 'target');
   archive('unpack', file, target, install);
@@ -335,6 +381,13 @@ test('an install packs and unpacks whole, under its own name only', () => {
     readFileSync(join(target, install, 'bin/hermesc'), 'utf8'),
     'binary',
   );
+  const dtoa = readFileSync(
+    join(target, install, 'licenses/dtoa/NOTICE'),
+    'utf8',
+  );
+  assert.match(dtoa, /1991, 1996/);
+  assert.match(dtoa, /1991, 2000, 2001/);
+  assert.ok(existsSync(join(target, install, 'licenses/quickjs-ng/LICENSE')));
   assert.equal(existsSync(join(target, `${install}.fetching`)), false);
   // Over what a build left unfinished, never over an install, never as
   // another one, never an incomplete one.
@@ -396,4 +449,75 @@ with tarfile.open(sys.argv[1], 'w:gz') as t:
     /Unsafe archive member: skia-x\/link/,
   );
   assert.equal(existsSync(join(root, 'cache', 'skia-x')), false);
+});
+
+test('ANGLE keeps shader and header credits and rejects unknown third-party sources', () => {
+  const root = temporary();
+  const source = join(root, 'angle').replaceAll('\\', '/');
+  const out = join(root, 'licenses');
+  const files = join(root, 'targets.cmake');
+  const vulkan = 'src/libANGLE/renderer/vulkan';
+  const shaders = `${vulkan}/shaders/src/third_party`;
+  const write = (name, value) => {
+    mkdirSync(join(source, name, '..'), { recursive: true });
+    writeFileSync(join(source, name), value);
+  };
+  const header = '/* Copyright 2025 Header Authors. Permission granted. */';
+  write('LICENSE', 'ANGLE');
+  write('include/KHR/khrplatform.h', header);
+  for (const dir of [
+    'src/common/third_party/xxhash',
+    'src/third_party/volk',
+    `${shaders}/ffx_spd`,
+    `${shaders}/etc_decoder`,
+  ])
+    write(`${dir}/LICENSE`, 'directory license');
+  write('src/common/third_party/xxhash/xxhash.h', header);
+  write('src/third_party/volk/volk.h', header);
+  write(
+    `${shaders}/ffx_spd/ffx_a.h`,
+    '// Copyright 2014 Shader Author\n// Permission is hereby granted\n// DEALINGS IN THE SOFTWARE.\n',
+  );
+  const volk = 'src/third_party/volk/volk.c';
+  const collect = (...sources) => {
+    writeFileSync(
+      files,
+      sources.map((path) => `"${source}/${path}"`).join('\n'),
+    );
+    execFileSync(
+      python,
+      [
+        '-I',
+        fileURLToPath(
+          new URL('../../engine/cmake/angle/notices.py', import.meta.url),
+        ),
+        source,
+        out,
+        files,
+      ],
+      { stdio: 'pipe' },
+    );
+  };
+  collect(`${vulkan}/backend.cpp`, volk);
+  assert.match(
+    readFileSync(join(out, 'angle_ffx_spd/NOTICE'), 'utf8'),
+    /Shader Author/,
+  );
+  assert.match(
+    readFileSync(join(out, 'angle_volk/NOTICE'), 'utf8'),
+    /Header Authors/,
+  );
+  // Windows compiles Volk for GPU detection without the Vulkan renderer.
+  collect(volk);
+  assert.match(
+    readFileSync(join(out, 'angle_volk/NOTICE'), 'utf8'),
+    /Header Authors/,
+  );
+  assert.equal(existsSync(join(out, 'angle_ffx_spd')), false);
+  collect('src/libANGLE/renderer/metal/backend.mm');
+  assert.equal(existsSync(join(out, 'angle_volk')), false);
+  assert.throws(
+    () => collect('third_party/new/library.cpp'),
+    /compiled third-party code without a license/,
+  );
 });

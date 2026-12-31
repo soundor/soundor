@@ -163,17 +163,42 @@ list(REMOVE_DUPLICATES soundor_stage_system)
 set(soundor_stage_licenses
   "engine|${SoundorEngine_SOURCE_DIR}/LICENSE"
   "engine|${SoundorEngine_SOURCE_DIR}/NOTICE.md"
+  "engine|${SoundorEngine_SOURCE_DIR}/licenses/babel"
+  "engine|${SoundorEngine_SOURCE_DIR}/licenses/webgl"
   "hermes|${soundor_stage_hermes}/LICENSE"
-  "hermes|${SoundorEngine_SOURCE_DIR}/licenses/hermes/llvh"
-  "hermes|${SoundorEngine_SOURCE_DIR}/licenses/hermes/dtoa"
   "ada|${SoundorEngine_SOURCE_DIR}/licenses/ada"
+  "ada|${SoundorEngine_SOURCE_DIR}/licenses/unicode"
   "yoga|${SoundorEngine_SOURCE_DIR}/licenses/yoga"
   "skia|${SOUNDOR_SKIA_DIR}/LICENSE"
-  "skia|${SoundorEngine_SOURCE_DIR}/licenses/skia"
   "angle|${SOUNDOR_ANGLE_DIR}/licenses")
-if(soundor_stage_os STREQUAL "linux")
-  list(APPEND soundor_stage_licenses "hermes|${SoundorEngine_SOURCE_DIR}/licenses/hermes/quickjs-ng")
-endif()
+include("${CMAKE_CURRENT_LIST_DIR}/SoundorDependencyNotices.cmake")
+foreach(component skia hermes)
+  soundor_notice_files(files "${component}" "${soundor_stage_os}")
+  foreach(name IN LISTS files)
+    get_filename_component(folder "${SoundorEngine_SOURCE_DIR}/licenses/${name}" DIRECTORY)
+    list(APPEND soundor_stage_licenses "${component}|${folder}")
+  endforeach()
+endforeach()
+list(REMOVE_DUPLICATES soundor_stage_licenses)
+
+# Skia's own license leaves out the libraries compiled into it.
+foreach(dependency IN LISTS SOUNDOR_SKIA_DEPENDENCIES)
+  file(GLOB notices "${SoundorEngine_SOURCE_DIR}/licenses/skia/${dependency}/*")
+  if(NOT notices)
+    message(FATAL_ERROR "Skia is built with ${dependency}, but licenses/skia/${dependency} has no notice for it")
+  endif()
+endforeach()
+
+# Nor do these name all the code embedded in them: see the README.
+file(READ "${SoundorEngine_SOURCE_DIR}/licenses/README.md" notices)
+foreach(pin "Skia `${SOUNDOR_SKIA_REVISION}`" "Hermes `${SOUNDOR_HERMES_REVISION}`" "Ada `${SOUNDOR_ADA_VERSION}`"
+            "Yoga `${SOUNDOR_YOGA_REVISION}`" "QuickJS-NG `${SOUNDOR_QUICKJS_REVISION}`")
+  string(FIND "${notices}" "- ${pin}" found)
+  if(found EQUAL -1)
+    message(FATAL_ERROR "licenses/README.md does not list ${pin}: check the notices of the sources it compiles, "
+                        "update licenses/, then the revision there")
+  endif()
+endforeach()
 
 function(soundor_stage_json_list out)
   set(items "")

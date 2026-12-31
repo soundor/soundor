@@ -7,8 +7,11 @@ npm package.
 
 | Dependency            | License                                         | Use                                      |
 | --------------------- | ----------------------------------------------- | ---------------------------------------- |
-| Hermes                | MIT                                             | JavaScript VM and host bytecode compiler |
-| QuickJS-NG libunicode | MIT                                             | Linux Hermes Unicode tables              |
+| Hermes                | MIT, plus compiled third-party notices          | JavaScript VM and host bytecode compiler |
+| QuickJS-NG libunicode | MIT, Unicode-3.0                                | Linux Hermes Unicode tables              |
+| Unicode data          | Unicode-3.0                                     | Hermes's and Ada's character tables      |
+| Khronos WebGL IDL     | MIT                                             | Generated WebGL bindings                 |
+| Babel helpers         | MIT                                             | The runtime's lowered JavaScript modules |
 | Ada                   | MIT / Apache-2.0                                | URL parsing                              |
 | Yoga                  | MIT                                             | Layout                                   |
 | Skia                  | BSD-3-Clause, plus compiled third-party notices | Rasterization                            |

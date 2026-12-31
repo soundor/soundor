@@ -177,6 +177,7 @@ export async function writeUiBundle(
       ],
     }),
   );
+  await writeFile(join(dir, 'modules.json'), '{"modules":[]}');
   await writeFile(join(dir, 'build-id'), buildId);
   return { dir, module: 'bundle.mjs' };
 }

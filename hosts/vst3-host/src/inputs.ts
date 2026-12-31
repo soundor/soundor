@@ -14,6 +14,7 @@ const INPUTS = [
   'CMakePresets.json',
   'protocol.json',
   'cmake',
+  'licenses',
   'native/src',
   'native/tools',
 ];

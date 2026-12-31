@@ -60,6 +60,7 @@ endfunction()
 message(STATUS "Skia: fetching ${REVISION}")
 checkout("${source}" "${REPOSITORY}" "${REVISION}")
 
+include("${CMAKE_CURRENT_LIST_DIR}/SoundorDependencyNotices.cmake")
 file(READ "${source}/DEPS" deps)
 foreach(dependency IN LISTS DEPENDENCIES)
   string(REGEX MATCH "\"third_party/externals/${dependency}\"[ \t]*:[ \t]*\"([^\"@]+)@([0-9a-f]+)\"" found "${deps}")
@@ -68,7 +69,20 @@ foreach(dependency IN LISTS DEPENDENCIES)
   endif()
   message(STATUS "Skia: fetching ${dependency} ${CMAKE_MATCH_2}")
   checkout("${source}/third_party/externals/${dependency}" "${CMAKE_MATCH_1}" "${CMAKE_MATCH_2}")
+  set(dir "${source}/third_party/externals/${dependency}")
+  file(GLOB upstream LIST_DIRECTORIES false RELATIVE "${dir}"
+       "${dir}/LICENSE*" "${dir}/COPYING*" "${dir}/NOTICE*" "${dir}/PATENTS*" "${dir}/README.ijg")
+  if(NOT upstream)
+    message(FATAL_ERROR "Skia dependency ${dependency} has no license file")
+  endif()
+  foreach(name IN LISTS upstream)
+    soundor_check_notice("skia/${dependency}/${name}" "${dir}/${name}")
+  endforeach()
 endforeach()
+foreach(header spirv.h GLSL.std.450.h)
+  soundor_check_notice(skia/spirv/NOTICE "${source}/src/sksl/${header}" "/*")
+endforeach()
+soundor_install_notices(skia "${TARGET_OS}" "${work}/install")
 
 # libwebp defines VP8GetValue and VP8GetSignedValue as function-like macros of
 # the same names (they drop the bit-trace label), which replace the prefix

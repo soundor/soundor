@@ -22,6 +22,9 @@ for (const path of [
   'include',
   'cmake',
   'scripts',
+  'licenses',
+  'LICENSE',
+  'NOTICE.md',
   'CMakeLists.txt',
   'package.json',
   'dist',
@@ -32,6 +35,26 @@ test('the built engine has the same identity after packaging without node_module
   assert.equal(
     engineInputs(packaged).fingerprint,
     engineInputs(engine).fingerprint,
+  );
+});
+
+test('the bundled browser data carries its credit alongside the CC BY license', () => {
+  const dir = join(packaged, 'dist/licenses');
+  const { components } = JSON.parse(
+    readFileSync(join(dir, 'licenses.json'), 'utf8'),
+  );
+  const data = components.find((item) => item.name === 'caniuse-lite');
+  assert.ok(data, 'missing notices for bundled caniuse-lite');
+  assert.ok(data.files.some((file) => file.endsWith('/LICENSE')));
+  const credit = data.files.find((file) => file.endsWith('/ATTRIBUTION.txt'));
+  assert.ok(credit);
+  const text = readFileSync(join(dir, credit), 'utf8');
+  assert.match(text, /Ben Briggs/);
+  assert.match(text, /browserslist\/caniuse-lite/);
+  assert.ok(
+    readFileSync(join(dir, 'THIRD-PARTY-NOTICES.txt'), 'utf8').includes(
+      text.trim(),
+    ),
   );
 });
 
