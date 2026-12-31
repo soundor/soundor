@@ -326,9 +326,11 @@ jobs:
       - name: Download the offered builds
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          # Each in its own directory: jobs of one dependency group offer the
+          # same file names, and downloads run at once, so merging them would
+          # mix two archives' bytes in one file.
           pattern: native-deps-candidate-*
           path: ${{ runner.temp }}/native-deps-candidates
-          merge-multiple: true
       - name: Keep what no release has
         id: prepare
         env:

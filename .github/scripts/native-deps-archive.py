@@ -5,11 +5,13 @@ it: skia-<...>, angle-<...>, or one flavor of a Hermes build, hermes-<...>/<flav
 Archives are read as data: never follow links or archive paths outside the
 install, and write it under a temporary name renamed into place when complete.
 """
+import gzip
 import os
 import re
 import shutil
 import sys
 import tarfile
+import zlib
 from pathlib import Path, PurePosixPath
 
 MAX_BYTES = 8 * 1024**3
@@ -68,9 +70,43 @@ def pack(cache, install, output):
         archive.add(root, arcname=install)
 
 
+def checked_entries(archive, install):
+    # Reject traversal, links, devices and duplicates before writing anything.
+    entries = archive.getmembers()
+    names = set()
+    total = 0
+    for item in entries:
+        path = PurePosixPath(item.name)
+        if (path.is_absolute() or ".." in path.parts or "\\" in item.name or ":" in item.name
+                or item.name.rstrip("/") != path.as_posix() or item.name in names
+                or not (item.isdir() or item.isfile())
+                or (item.name != install and not item.name.startswith(install + "/"))):
+            raise ValueError("Unsafe archive member: " + item.name)
+        names.add(item.name)
+        total += item.size
+        if total > MAX_BYTES:
+            raise ValueError("Archive exceeds size limit")
+    if install + "/" + marker(install) not in names:
+        raise ValueError("Archive is not a complete install: " + install)
+    return entries
+
+
+def check(source, install):
+    # Before a release, which is permanent. tarfile takes damage for the
+    # archive's end, so read it to gzip's own checksum first.
+    checked(install)
+    try:
+        with gzip.open(source) as stream:
+            while stream.read(1024**2):
+                pass
+    except (OSError, EOFError, zlib.error) as error:
+        raise ValueError(f"Damaged archive: {install}: {error}") from error
+    with tarfile.open(source, "r:gz") as archive:
+        checked_entries(archive, install)
+
+
 def unpack(source, cache, install):
-    # Called after the archive's digest and attestation are verified. Still reject
-    # traversal, links, devices and duplicates before writing anything.
+    # Called after the archive's digest and attestation are verified.
     checked(install)
     final = cache / install
     if (final / marker(install)).exists():
@@ -78,22 +114,7 @@ def unpack(source, cache, install):
     partial = final.with_name(final.name + ".fetching")
     shutil.rmtree(partial, ignore_errors=True)
     with tarfile.open(source, "r:gz") as archive:
-        entries = archive.getmembers()
-        names = set()
-        total = 0
-        for item in entries:
-            path = PurePosixPath(item.name)
-            if (path.is_absolute() or ".." in path.parts or "\\" in item.name or ":" in item.name
-                    or item.name.rstrip("/") != path.as_posix() or item.name in names
-                    or not (item.isdir() or item.isfile())
-                    or (item.name != install and not item.name.startswith(install + "/"))):
-                raise ValueError("Unsafe archive member: " + item.name)
-            names.add(item.name)
-            total += item.size
-            if total > MAX_BYTES:
-                raise ValueError("Archive exceeds size limit")
-        if install + "/" + marker(install) not in names:
-            raise ValueError("Archive is not a complete install: " + install)
+        entries = checked_entries(archive, install)
         partial.mkdir(parents=True)
         for item in entries:
             relative = PurePosixPath(item.name).relative_to(install)
@@ -117,6 +138,8 @@ if __name__ == "__main__":
     command, *args = sys.argv[1:]
     if command == "pack":
         pack(Path(args[0]), args[1], Path(args[2]))
+    elif command == "check":
+        check(Path(args[0]), args[1])
     elif command == "unpack":
         unpack(Path(args[0]), Path(args[1]), args[2])
     else:

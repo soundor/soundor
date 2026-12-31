@@ -2216,7 +2216,8 @@ branch, and the release workflow's engine builds.
   release has, they build from clean sources.
 - **Publishing:** on a push to main, each Verify job that passed offers the
   complete installs no release has, and Verify's `Release native dependencies`
-  job attests and publishes what is still unreleased as the next revision. A
+  job attests and publishes what is still unreleased as the next revision: one
+  copy of an install that several jobs offer, read to its end first. A
   release only adds: nothing is uploaded twice, and a later run completes what
   an earlier one did not build. Pull requests and release builds never publish.
 - **Revoking:** delete the release that holds a bad install. Its tag is not
