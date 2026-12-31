@@ -2,6 +2,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { glob } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { thirdPartyNotices } from '@soundor/tsdown-config';
 import tailwindcss from '@tailwindcss/vite';
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
 import react from '@vitejs/plugin-react';
@@ -108,15 +109,45 @@ export default defineConfig({
         crawlLinks: true,
         failOnError: true,
         // The examples are static builds, copied into public/ as they are.
-        filter: (page) => !page.path.startsWith('/examples/'),
+        // So are the third-party notices, which the build emits.
+        filter: (page) =>
+          !page.path.startsWith('/examples/') &&
+          !page.path.startsWith('/licenses/'),
       },
       pages,
     }),
     react(),
+    // What the pages' scripts inline: /licenses/THIRD-PARTY-NOTICES.txt, which
+    // the footer links to.
+    {
+      ...thirdPartyNotices({
+        title: 'soundor.dev',
+        // In the stylesheet, which its plugin writes.
+        packages: [
+          new URL('./node_modules/tailwindcss', import.meta.url).pathname,
+        ],
+        // Fumadocs' packages share one license; this one ships without it.
+        licenses: {
+          'fumadocs-ui': new URL(
+            './node_modules/fumadocs-core/LICENSE',
+            import.meta.url,
+          ).pathname,
+        },
+      }),
+      applyToEnvironment: (environment) => environment.name === 'client',
+    },
   ],
   // The editor's worker: TypeScript (CommonJS), bundled once, not on load.
   optimizeDeps: { include: ['typescript-6'] },
-  worker: { format: 'es' },
+  worker: {
+    format: 'es',
+    plugins: () => [
+      thirdPartyNotices({
+        title: "soundor.dev's code editor",
+        directory: 'licenses/editor',
+      }),
+    ],
+  },
   resolve: {
     tsconfigPaths: true,
     alias: {

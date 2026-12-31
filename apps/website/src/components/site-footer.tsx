@@ -13,7 +13,8 @@ const link = 'hover:text-fd-foreground focus-visible:text-fd-foreground';
 
 /**
  * The legal line every page ends with: the copyright, the software's
- * license, and the Soundor-wide Privacy Policy and Brand Guidelines.
+ * license, the site's third-party notices (vite.config.ts), and the
+ * Soundor-wide Privacy Policy and Brand Guidelines.
  */
 function Legal() {
   return (
@@ -36,6 +37,9 @@ function Legal() {
         <Link className={link} to="/brand/">
           Brand
         </Link>
+        <a className={link} href="/licenses/THIRD-PARTY-NOTICES.txt">
+          Third-party notices
+        </a>
       </nav>
     </div>
   );

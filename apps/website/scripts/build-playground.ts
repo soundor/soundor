@@ -6,12 +6,15 @@
  * sets it before loading the script).
  */
 
+import { thirdPartyNotices } from '@soundor/tsdown-config';
 import { build } from 'rolldown';
 
 await build({
   input: new URL('../playground/kit.ts', import.meta.url).pathname,
   platform: 'browser',
   external: [/^soundor:/],
+  // React and Sucrase ship inlined: their notices are served beside the script.
+  plugins: [thirdPartyNotices({ title: 'the soundor.dev playground' })],
   transform: {
     define: { 'process.env.NODE_ENV': JSON.stringify('production') },
   },

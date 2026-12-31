@@ -41,6 +41,9 @@ function fixture() {
       dependencies: {},
     }),
   );
+  write(join(root, 'LICENSE'), 'MIT');
+  write(join(root, 'NOTICE.md'), 'notices');
+  write(join(root, 'licenses/skia/LICENSE'), 'Skia');
   write(join(root, 'src/engine.cpp'), 'original\n');
   write(join(root, 'include/engine.h'), 'header\n');
   write(join(root, 'CMakeLists.txt'), 'build\n');
@@ -98,7 +101,14 @@ test('identity excludes docs, tests and unrelated lockfile changes but sees dirt
 });
 
 test('identity normalizes CRLF in generated includes, IDL and embedded documentation', () => {
-  for (const path of ['src/generated.inc', 'src/webgl.idl', 'src/README.md']) {
+  for (const path of [
+    'src/generated.inc',
+    'src/webgl.idl',
+    'src/README.md',
+    'licenses/hermes/dtoa/NOTICE',
+    'LICENSE',
+    'NOTICE.md',
+  ]) {
     const root = fixture();
     write(join(root, path), 'first line\nsecond line\n');
     const before = engineInputs(root).fingerprint;

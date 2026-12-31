@@ -70,12 +70,18 @@ export function recipeHash(root = '.', read = readFileSync) {
           visit(path);
       } else if (
         relative ||
-        /^Soundor(?:Dependencies|Skia|Angle|Hermes|WindowsCrt)/.test(entry.name)
+        /^Soundor(?:Dependencies|DependencyNotices|Skia|Angle|Hermes|WindowsCrt)/.test(
+          entry.name,
+        )
       )
         files.push(path);
     }
   };
   visit('');
+  for (const component of ['skia', 'hermes', 'unicode']) {
+    const path = `../licenses/${component}`;
+    if (existsSync(join(directory, path))) visit(path);
+  }
   const hash = createHash('sha256').update('native-deps-v1\0');
   for (const file of files.sort())
     hash

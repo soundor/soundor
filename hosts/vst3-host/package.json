@@ -20,6 +20,7 @@
     "protocol.json",
     "targets.json",
     "cmake",
+    "licenses",
     "native/src",
     "native/tools",
     "dist"

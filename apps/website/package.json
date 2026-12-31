@@ -36,6 +36,7 @@
   "devDependencies": {
     "@playwright/test": "catalog:",
     "@soundor/react": "workspace:*",
+    "@soundor/tsdown-config": "workspace:^",
     "@soundor/web-runtime": "workspace:*",
     "@tailwindcss/vite": "catalog:",
     "@types/mdast": "catalog:",

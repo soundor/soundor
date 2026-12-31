@@ -72,6 +72,7 @@ const MAIN = '@soundor/vst3-host';
 export const THIRD_PARTY_NOTICES = [
   'licenses/vst3sdk/LICENSE.txt',
   'licenses/sdl/LICENSE.txt',
+  'licenses/sdl/NOTICE.txt',
   'licenses/miniaudio/LICENSE.txt',
   'licenses/imgui/LICENSE.txt',
   'licenses/inter/LICENSE.txt',

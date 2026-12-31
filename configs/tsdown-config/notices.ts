@@ -10,10 +10,10 @@
 // A rolldown plugin, for tsdown and Vite alike. Only what tree shaking kept
 // counts, and only packages in node_modules: this repository's own packages
 // are under its license, which every published package carries. A bundled
-// package without a license file fails the build.
+// package without a license file fails the build, unless `licenses` names one.
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import { basename, join, sep } from 'node:path';
 
 interface RenderedChunk {
   readonly type: 'chunk';
@@ -43,21 +43,29 @@ export interface NoticesPlugin {
   ): void;
 }
 
+// The names @soundor/core's isLicenseFile() takes.
 const LICENSE_FILE =
-  /^(?:licen[cs]e|copying|notice|third[-_ ]party[-_ ]notices?)(?:$|[-_.])/i;
-const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|json|map)$/i;
+  /^(?:(?:mit|apache|bsd|un)[-_]?licen[cs]e|licen[cs]es?|copying|copyright(?:[-_ ]?notices?)?|notices?|ofl|third[-_ ]?party[-_ ]?(?:notices?(?:text)?|licen[cs]es?))(?:$|[-_.])/i;
+const SOURCE_FILE =
+  /\.(?:[cm]?[jt]sx?|json|map|rs|go|py|[ch](?:pp|xx|c|h)?|m|mm|swift|java|sh|cs|rb|php|wasm)$/i;
+
+/** Whether a file name is a license or notice file's. */
+export function isLicenseFile(name: string): boolean {
+  return LICENSE_FILE.test(name) && !SOURCE_FILE.test(name);
+}
 
 interface Bundled {
   readonly name: string;
   readonly version: string;
   readonly license?: string;
   readonly root: string;
-  readonly files: readonly string[];
+  /** Its license files: the name each ships under, and where it is. */
+  readonly files: Readonly<Record<string, string>>;
 }
 
 /** The package a module in node_modules belongs to: the folder below the last node_modules. */
 function packageRoot(id: string): string | undefined {
-  const parts = id.split('?')[0]!.split(sep);
+  const parts = id.split('?')[0]!.split(/[\\/]/);
   const last = parts.lastIndexOf('node_modules');
   if (last === -1 || last + 1 >= parts.length) return undefined;
   return parts
@@ -65,7 +73,10 @@ function packageRoot(id: string): string | undefined {
     .join(sep);
 }
 
-function readPackage(root: string): Bundled | undefined {
+function readPackage(
+  root: string,
+  licenses: Readonly<Record<string, string>>,
+): Bundled | undefined {
   let manifest: { name?: unknown; version?: unknown; license?: unknown };
   try {
     manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
@@ -73,10 +84,19 @@ function readPackage(root: string): Bundled | undefined {
     return undefined;
   }
   if (typeof manifest.name !== 'string') return undefined;
-  const files = readdirSync(root)
-    .filter((name) => LICENSE_FILE.test(name) && !SOURCE_FILE.test(name))
-    .filter((name) => statSync(join(root, name)).isFile())
+  const names = readdirSync(root)
+    .filter(isLicenseFile)
+    .filter((name) => {
+      const file = statSync(join(root, name));
+      return file.isFile() && file.size > 0;
+    })
     .sort();
+  const files = Object.fromEntries(
+    names.map((name) => [name, join(root, name)]),
+  );
+  const elsewhere = licenses[manifest.name];
+  if (names.length === 0 && elsewhere !== undefined)
+    files[basename(elsewhere)] = elsewhere;
   return {
     name: manifest.name,
     version: typeof manifest.version === 'string' ? manifest.version : '0.0.0',
@@ -90,10 +110,17 @@ function readPackage(root: string): Bundled | undefined {
 
 /**
  * Emits the notices of the npm packages a bundle inlines into `directory`
- * of its output (default `licenses`), named in `title`'s heading.
+ * of its output (default `licenses`), named in `title`'s heading. `licenses`
+ * has the license file of each package that ships none, by package name;
+ * `packages` the folders of packages the output has parts of that are not
+ * modules of it (a stylesheet's).
  */
 export function thirdPartyNotices(options: {
   readonly directory?: string;
+  readonly licenses?: Readonly<Record<string, string>>;
+  readonly packages?: readonly string[];
+  /** Extra attribution shipped alongside a package's own license files. */
+  readonly attributions?: Readonly<Record<string, string>>;
   readonly title: string;
 }): NoticesPlugin {
   const directory = options.directory ?? 'licenses';
@@ -101,22 +128,32 @@ export function thirdPartyNotices(options: {
     name: 'soundor:third-party-notices',
     generateBundle(_options, bundle) {
       const packages = new Map<string, Bundled>();
+      const add = (root: string) => {
+        const found = readPackage(root, options.licenses ?? {});
+        if (found === undefined) return;
+        const extra = options.attributions?.[found.name];
+        // An attribution must never stand in for the actual license.
+        if (extra && Object.keys(found.files).length > 0) {
+          const files = { ...found.files, [basename(extra)]: extra };
+          packages.set(`${found.name}@${found.version}`, { ...found, files });
+        } else packages.set(`${found.name}@${found.version}`, found);
+      };
+      for (const root of options.packages ?? []) add(root);
       for (const output of Object.values(bundle)) {
         if (output.type !== 'chunk') continue;
         for (const [id, module] of Object.entries(output.modules)) {
           if (module.renderedLength === 0 || id.startsWith('\0')) continue;
           const root = packageRoot(id);
-          if (root === undefined) continue;
-          const found = readPackage(root);
-          if (found !== undefined)
-            packages.set(`${found.name}@${found.version}`, found);
+          if (root !== undefined) add(root);
         }
       }
       const sorted = [...packages.values()].sort(
         (a, b) =>
           a.name.localeCompare(b.name) || a.version.localeCompare(b.version),
       );
-      const missing = sorted.filter((entry) => entry.files.length === 0);
+      const missing = sorted.filter(
+        (entry) => Object.keys(entry.files).length === 0,
+      );
       if (missing.length > 0)
         this.error(
           `Bundled packages without a license file to ship: ${missing
@@ -148,14 +185,14 @@ export function thirdPartyNotices(options: {
           '='.repeat(78),
           '',
         );
-        for (const file of entry.files) {
-          const text = readFileSync(join(entry.root, file), 'utf8');
+        for (const [file, path] of Object.entries(entry.files)) {
+          const text = readFileSync(path, 'utf8');
           this.emitFile({
             type: 'asset',
             fileName: `${directory}/${folder(entry)}/${file}`,
             source: text,
           });
-          if (entry.files.length > 1)
+          if (Object.keys(entry.files).length > 1)
             lines.push(`--- ${folder(entry)}/${file}`, '');
           lines.push(text.trimEnd(), '');
         }
@@ -180,7 +217,9 @@ export function thirdPartyNotices(options: {
                 : { license: entry.license }),
               origin: 'found',
               directory: folder(entry),
-              files: entry.files.map((file) => `${folder(entry)}/${file}`),
+              files: Object.keys(entry.files).map(
+                (file) => `${folder(entry)}/${file}`,
+              ),
             })),
           },
           null,

@@ -20,6 +20,7 @@ import {
   addedNotices,
   crateNotices,
   directoryNotices,
+  EnvError,
   javascriptNotices,
   readUiModules,
   rustStdNotice,
@@ -65,6 +66,36 @@ export interface Vst3NoticesInput {
   readonly onMissing?: (error: Error) => void;
 }
 
+/** Check both native archives before collecting the project's notices. */
+export function nativeNotices(
+  input: Pick<
+    Vst3NoticesInput,
+    'engineDirectory' | 'adapterDirectory' | 'onMissing'
+  >,
+) {
+  const engine = directoryNotices(
+    'engine',
+    join(input.engineDirectory, 'licenses'),
+  );
+  const sdk = directoryNotices(
+    'vst3-sdk',
+    join(input.adapterDirectory, 'licenses', 'vst3sdk'),
+    { name: 'VST3 SDK' },
+  );
+  const missing = ['engine', 'skia', 'hermes', 'angle', 'yoga', 'ada'].filter(
+    (name) => !engine.some((notice) => notice.name === name),
+  );
+  if (!sdk.length) missing.push('VST3 SDK');
+  if (missing.length) {
+    const error = new EnvError(
+      `Missing native license notices for ${missing.join(', ')}. Restore the engine and adapter archives.`,
+    );
+    if (!input.onMissing) throw error;
+    input.onMissing(error);
+  }
+  return [...engine, ...sdk];
+}
+
 /** Everything a VST3 build of the project contains that has a notice. */
 export async function vst3Notices(
   input: Vst3NoticesInput,
@@ -73,12 +104,7 @@ export async function vst3Notices(
   const collections: NoticeCollection[] = [
     {
       notices: [
-        ...directoryNotices('engine', join(input.engineDirectory, 'licenses')),
-        ...directoryNotices(
-          'vst3-sdk',
-          join(input.adapterDirectory, 'licenses', 'vst3sdk'),
-          { name: 'VST3 SDK' },
-        ),
+        ...nativeNotices(input),
         ...addedNotices(licenses),
         // The engine's lowering inlines Babel's helpers into the UI's code.
         ...(input.ui === undefined

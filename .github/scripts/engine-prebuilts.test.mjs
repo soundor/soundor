@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -42,6 +43,29 @@ const planned = plan({ version: '0.2.1', commit, revision: 1 });
 const wasmModule = Buffer.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]);
 const webFingerprint = 'c'.repeat(64);
 
+function stageNotices(directory, target) {
+  const copy = (from, to) =>
+    cpSync(
+      new URL(`../../engine/${from}`, import.meta.url),
+      join(directory, 'licenses', to),
+      { recursive: true },
+    );
+  copy('LICENSE', 'engine/LICENSE');
+  copy('NOTICE.md', 'engine/NOTICE.md');
+  copy('licenses/yoga', 'yoga');
+  if (target === 'web') {
+    copy('licenses/emscripten', 'emscripten');
+    return;
+  }
+  for (const name of ['ada', 'hermes', 'skia']) copy(`licenses/${name}`, name);
+  if (target !== 'linux-x64')
+    rmSync(join(directory, 'licenses/hermes/quickjs-ng'), { recursive: true });
+  copy('licenses/unicode', 'ada/unicode');
+  copy('licenses/unicode', 'hermes/unicode');
+  copy('licenses/babel', 'engine/babel');
+  copy('licenses/webgl', 'engine/webgl');
+}
+
 /** A staged WebAssembly core, as engine({ target: 'web', mode: 'source' }) lays one out. */
 function webStage(edit = (metadata) => metadata) {
   const directory = mkdtempSync(join(work, 'web-stage-'));
@@ -71,10 +95,7 @@ function webStage(edit = (metadata) => metadata) {
     JSON.stringify(metadata),
   );
   writeFileSync(join(directory, 'soundor-core.wasm'), wasmModule);
-  for (const component of ['engine', 'yoga', 'emscripten']) {
-    mkdirSync(join(directory, 'licenses', component), { recursive: true });
-    writeFileSync(join(directory, 'licenses', component, 'LICENSE'), component);
-  }
+  stageNotices(directory, 'web');
   return directory;
 }
 
@@ -137,7 +158,8 @@ function stage(target, variant, edit = (metadata) => metadata) {
   ])
     write(file, `${target} ${variant} ${file}`);
   write('hermes/bin/hermesc', 'hermesc');
-  for (const component of ['engine', 'hermes', 'ada', 'yoga', 'skia', 'angle'])
+  stageNotices(directory, target);
+  for (const component of ['hermes', 'skia', 'angle/angle'])
     write(`licenses/${component}/LICENSE`, `${component} license`);
   // Longer than a ustar name holds.
   write(`hermes/include/${'deeply/'.repeat(14)}nested.h`, '#pragma once\n');
@@ -298,6 +320,18 @@ describe('pack', () => {
       pack(unlicensed, join(work, 'rejected'), planned),
       /license notice for skia/,
     );
+    const partial = stage('linux-x64', 'release');
+    const codec = join(partial, 'licenses/skia/libwebp/COPYING');
+    for (const damage of [
+      () => writeFileSync(codec, 'stale'),
+      () => rmSync(codec),
+    ]) {
+      damage();
+      await assert.rejects(
+        pack(partial, join(work, 'rejected'), planned),
+        /license notice for skia\/libwebp\/COPYING/,
+      );
+    }
     const linked = stage('linux-x64', 'debug');
     symlinkSync('LICENSE', join(linked, 'licenses/engine/COPY'));
     await assert.rejects(

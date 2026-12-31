@@ -18,6 +18,7 @@
     "lint:fix": "oxlint --fix --deny-warnings .",
     "prepare": "husky",
     "release": "pnpm build && pnpm ci:publish",
+    "test:licenses": "pnpm turbo run build --filter=@soundor/vst3-runtime... && node --test .github/scripts/native-deps-release.test.mjs .github/scripts/engine-prebuilts.test.mjs .github/scripts/vst3-adapters.test.mjs engine/tests/tooling/bundled-lowering.test.mjs && pnpm --filter @soundor/core --filter @soundor/vst3-runtime exec vitest run src/notices.test.ts && pnpm --filter @soundor/vst3-host exec vitest run tests/unit/release.test.ts",
     "test:native": "turbo run test:native",
     "test": "turbo run test --filter=!./examples/* --filter=!./tools/* --filter=!@soundor/react-tests",
     "test:watch": "turbo run dev test:watch --parallel --filter=!./examples/* --filter=!./tools/* --filter=!@soundor/react-tests",

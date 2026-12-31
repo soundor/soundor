@@ -27,6 +27,32 @@ def marker(install):
     return MARKERS[install.split("-", 1)[0]]
 
 
+def check_notices(root, install):
+    # These tarballs are released on their own, before engine staging.
+    kind = install.split("-", 1)[0]
+    linux = "-linux-" in install
+    if kind == "angle":
+        required = ["licenses/angle/LICENSE", "licenses/khronos-headers/NOTICE",
+                    "licenses/khronos-headers/COPYRIGHT", "licenses/xxhash-header/NOTICE",
+                    "licenses/third_party_spirv-headers_src/COPYRIGHT"]
+        if linux:
+            required += ["licenses/angle_ffx_spd/NOTICE", "licenses/angle_volk/NOTICE",
+                         "licenses/third_party_libdrm_src/NOTICE"]
+    else:
+        source = Path(__file__).resolve().parents[2] / "engine/licenses" / kind
+        required = ["LICENSE"]
+        for file in sorted(source.rglob("*")):
+            relative = file.relative_to(source)
+            if file.is_file() and (linux or relative.parts[0] != "quickjs-ng"):
+                required.append("licenses/" + relative.as_posix())
+        if kind == "hermes":
+            required.append("licenses/unicode/LICENSE")
+    for name in required:
+        path = root / name
+        if not path.is_file() or not path.read_bytes().strip():
+            raise ValueError(f"{install}: missing license notice {name}")
+
+
 def pack(cache, install, output):
     checked(install)
     root = cache / install
@@ -35,6 +61,7 @@ def pack(cache, install, output):
     for child in root.rglob("*"):
         if child.is_symlink() or not (child.is_file() or child.is_dir()):
             raise ValueError("Installs cannot contain links or special files: " + str(child))
+    check_notices(root, install)
     output.parent.mkdir(parents=True, exist_ok=True)
     with tarfile.open(output, "w:gz") as archive:
         archive.add(root, arcname=install)

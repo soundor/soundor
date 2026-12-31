@@ -19,4 +19,5 @@ endif()
 # Detect additions/deletions as well as edits when building an existing tree.
 file(GLOB_RECURSE soundor_input_paths CONFIGURE_DEPENDS
   "${SoundorEngine_SOURCE_DIR}/src/*" "${SoundorEngine_SOURCE_DIR}/include/*"
+  "${SoundorEngine_SOURCE_DIR}/licenses/*"
   "${SoundorEngine_SOURCE_DIR}/cmake/*" "${SoundorEngine_SOURCE_DIR}/scripts/*")

@@ -6,8 +6,10 @@
  * `@soundor/react`'s types), so the editor knows exactly what `tsc` does.
  */
 
+import { readdirSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 
+import { isLicenseFile } from '@soundor/tsdown-config';
 import ts from 'typescript-6';
 
 import type { ExampleTypes } from '../src/editor/language-service.ts';
@@ -84,6 +86,20 @@ export function exampleTypes(dir: string): ExampleTypes {
     }
     if (!file.isDeclarationFile) delete files[path];
   }
+
+  // The packages the declarations are from, whose licenses go with them.
+  const licenses = (from: string, to: string) => {
+    for (const name of readdirSync(from))
+      if (isLicenseFile(name))
+        files[`${to}/${name}`] = ts.sys.readFile(join(from, name)) ?? '';
+  };
+  licenses(dirname(libDir), dirname(LIB_DIR));
+  for (const root of new Set(
+    Object.keys(files).flatMap(
+      (path) => /^\/node_modules\/(?:@[^/]+\/)?[^/]+/.exec(path) ?? [],
+    ),
+  ))
+    if (root !== dirname(LIB_DIR)) licenses(join(dir, root), root);
 
   const options: Record<string, unknown> = { ...config.options };
   for (const option of BUILD_OPTIONS) delete options[option];

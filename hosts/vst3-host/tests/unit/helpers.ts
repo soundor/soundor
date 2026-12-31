@@ -35,6 +35,7 @@ export function packageCopy(
     'CMakePresets.json',
     'protocol.json',
     'cmake',
+    'licenses',
     'native',
     'README.md',
     'LICENSE',
@@ -76,6 +77,10 @@ export function artifact(
       `${component} license\n`,
     );
   }
+  writeFileSync(
+    join(directory, 'licenses', 'sdl', 'NOTICE.txt'),
+    'notices in the SDL sources\n',
+  );
   const { bytes: _, ...rest } = fields;
   const provenance: Provenance = {
     format: 1,

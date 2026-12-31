@@ -73,6 +73,8 @@ if(NOT SOUNDOR_SKIA_DIR)
   endif()
 
   # The cache key: anything that changes the build changes the directory.
+  include("${CMAKE_CURRENT_LIST_DIR}/SoundorDependencyNotices.cmake")
+  soundor_notice_hash(notice_hash skia "${soundor_skia_os}")
   file(SHA256 "${CMAKE_CURRENT_LIST_DIR}/SoundorSkiaBuild.cmake" script_hash)
   file(SHA256 "${CMAKE_CURRENT_LIST_DIR}/skia/SoundorSkiaPrefix.h" prefix_hash)
   get_filename_component(skia_cxx_name "${skia_cxx}" NAME)
@@ -83,7 +85,7 @@ if(NOT SOUNDOR_SKIA_DIR)
     set(skia_win_vc "${CMAKE_MATCH_1}")
     set(skia_win_toolchain "${CMAKE_MATCH_2}")
   endif()
-  string(SHA256 key "${SOUNDOR_SKIA_REVISION};${SOUNDOR_SKIA_DEPENDENCIES};${script_hash};${prefix_hash};${skia_cxx_name};${skia_win_toolchain};${SOUNDOR_WINDOWS_CRT_RELEASE};${SOUNDOR_ENABLE_GANESH}")
+  string(SHA256 key "${SOUNDOR_SKIA_REVISION};${SOUNDOR_SKIA_DEPENDENCIES};${script_hash};${prefix_hash};${notice_hash};${skia_cxx_name};${skia_win_toolchain};${SOUNDOR_WINDOWS_CRT_RELEASE};${SOUNDOR_ENABLE_GANESH}")
   if(SOUNDOR_ENABLE_SANITIZERS)
     # ASan adds state to Skia's inline containers. A non-ASan archive has a
     # different SVG node layout and cannot be read through these headers.
