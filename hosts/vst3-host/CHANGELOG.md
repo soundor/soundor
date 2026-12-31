@@ -1,5 +1,13 @@
 # @soundor/vst3-host
 
+## 0.4.1
+
+### Patch Changes
+
+- [#550](https://github.com/soundor/soundor/pull/550) [`9015f36`](https://github.com/soundor/soundor/commit/9015f36860d6656adbed2c86e691ff89128469e3) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Ship the notices of the code inside SDL that its own license leaves out, and leave Dear ImGui's built-in fonts, which the host never used, out of the executable.
+- Updated dependencies [[`9015f36`](https://github.com/soundor/soundor/commit/9015f36860d6656adbed2c86e691ff89128469e3)]:
+  - @soundor/core@0.26.3
+
 ## 0.4.0
 
 ### Minor Changes

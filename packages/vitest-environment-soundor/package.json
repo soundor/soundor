@@ -1,6 +1,6 @@
 {
   "name": "vitest-environment-soundor",
-  "version": "0.26.2",
+  "version": "0.26.3",
   "description": "Simulated Soundor environment for Vitest",
   "license": "MIT",
   "repository": {
