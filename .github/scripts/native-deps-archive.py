@@ -37,6 +37,7 @@ def check_notices(root, install):
                     "licenses/third_party_spirv-headers_src/COPYRIGHT"]
         if linux:
             required += ["licenses/angle_ffx_spd/NOTICE", "licenses/angle_volk/NOTICE",
+                         "licenses/angle_etc_decoder/NOTICE",
                          "licenses/third_party_libdrm_src/NOTICE"]
     else:
         source = Path(__file__).resolve().parents[2] / "engine/licenses" / kind

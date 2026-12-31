@@ -14,7 +14,7 @@
 # | ada        | v3.4.4  | MIT/Apache-2.0 | WHATWG URL parser (shipped) |
 # | Yoga       | v3.2.1  | MIT     | flexbox layout (shipped)    |
 # | Skia       | m144    | BSD-3-Clause | 2D rendering (shipped; built from source, see SoundorSkia.cmake) |
-# | ANGLE      | chromium/7922 (M151) | BSD-3-Clause | OpenGL ES 3 / WebGL 2 over Metal, D3D11, Vulkan (shipped; built from source, see SoundorAngle.cmake) |
+# | ANGLE      | chromium/8195 (M160) | BSD-3-Clause | OpenGL ES 3 / WebGL 2 over Metal, D3D11, Vulkan (shipped; built from source, see SoundorAngle.cmake) |
 # | doctest    | v2.5.3  | MIT     | native unit tests (tests)   |
 
 include_guard(GLOBAL)
@@ -47,11 +47,11 @@ set(SOUNDOR_SKIA_REVISION "ed427fd003ba3bc6eb4a8ae0337f9cdafc39e5fb")
 set(SOUNDOR_SKIA_REPOSITORY "https://skia.googlesource.com/skia")
 set(SOUNDOR_SKIA_DEPENDENCIES "libjpeg-turbo;libpng;libwebp;zlib;expat")
 
-# ANGLE's chromium/7922 branch (Chrome 151); its third-party code at the
+# ANGLE's chromium/8195 branch (Chrome 160); its third-party code at the
 # commits ANGLE's DEPS pins. Only what the static libraries need is fetched;
 # `path=dirs` fetches just those directories of a repository.
-set(SOUNDOR_ANGLE_VERSION "chromium/7922")
-set(SOUNDOR_ANGLE_REVISION "7e08726e32026a0bbabd6ec8a1a90f5ab533ed66")
+set(SOUNDOR_ANGLE_VERSION "chromium/8195")
+set(SOUNDOR_ANGLE_REVISION "2172a759c1f3d803f85c7cf0c1425a13e14541fa")
 set(SOUNDOR_ANGLE_REPOSITORY "https://chromium.googlesource.com/angle/angle")
 set(SOUNDOR_ANGLE_DEPENDENCIES
   build
@@ -72,12 +72,12 @@ set(SOUNDOR_ANGLE_DEPENDENCIES
   "third_party/rust=cxx/chromium_integration")
 set(SOUNDOR_ANGLE_LINUX_DEPENDENCIES third_party/libdrm/src)
 # gn, as ANGLE's DEPS pins it (CIPD package gn/gn/<platform>).
-set(SOUNDOR_ANGLE_GN_VERSION "git_revision:e331ddb6e93389abfc75c611690bb82f5274029e")
-set(SOUNDOR_ANGLE_GN_SHA256_linux_amd64 "ce231fa54cffb078feba7a71f584a40fc6a590ffd270b7146c4eed680962dece")
-set(SOUNDOR_ANGLE_GN_SHA256_linux_arm64 "77c8309d4461bf14d1cbf7b122d0f086382ac0c3a3f16f931347190963ba3f5d")
-set(SOUNDOR_ANGLE_GN_SHA256_mac_amd64 "97462b6898f395c30dd033818799f4e24876cf8a2cc8efbbf846ccb63046cfdd")
-set(SOUNDOR_ANGLE_GN_SHA256_mac_arm64 "790504cc8153dc1ffdeca83aae6cecf39b509f9c0b36b16dca7d7386ab476193")
-set(SOUNDOR_ANGLE_GN_SHA256_windows_amd64 "bcc61349a63d26d9179c81b84a039ea03af1b0b50101eea831cff55091b29008")
+set(SOUNDOR_ANGLE_GN_VERSION "git_revision:0e41dcd9b564dc1b48a4bc10e4a88eeb8724eea7")
+set(SOUNDOR_ANGLE_GN_SHA256_linux_amd64 "2140d39767e8d925f371b0d8005898350cb920b5a259922172a262e573ed0ee3")
+set(SOUNDOR_ANGLE_GN_SHA256_linux_arm64 "70d377d9ff67856b5c65c2523f632bd652595779736db1aead1e59efe0859c7f")
+set(SOUNDOR_ANGLE_GN_SHA256_mac_amd64 "76134f1410d1cb2121d7299d7e09b0a6200847c34c335b0bc9dfd6a0a833b25d")
+set(SOUNDOR_ANGLE_GN_SHA256_mac_arm64 "ef19488b7350a8d0dbe3ac44e70731c1d7dd88f9611f0ded759a64d597bd50cb")
+set(SOUNDOR_ANGLE_GN_SHA256_windows_amd64 "4cdd4236a0388c7f259f9966306edcece5bed21b5b33e2e13929a20eeaea978d")
 
 set(SOUNDOR_DOCTEST_VERSION "2.5.3")
 set(SOUNDOR_DOCTEST_REVISION "2d0a9359a60c51affe2a9bebb1be1dca47868151")

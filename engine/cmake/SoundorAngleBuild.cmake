@@ -94,7 +94,7 @@ angle_enable_null = false
 angle_enable_swiftshader = false
 angle_enable_wgpu = false
 angle_enable_cl = false
-angle_enable_d3d9 = false
+angle_enable_perfetto = false
 angle_enable_vulkan_validation_layers = false
 angle_use_custom_libvulkan = false
 ]=])
@@ -161,7 +161,8 @@ foreach(cpu IN LISTS CPUS)
   file(WRITE "${gn_out}/args.gn" "${common_args}target_os = \"${TARGET_OS}\"\ntarget_cpu = \"${cpu}\"\n")
   message(STATUS "ANGLE: configuring ${cpu}")
   set(cwd "${source}")
-  run("${gn}" gen "out/${cpu}" --ide=json)
+  # ANGLE's .gn names a Python of its own, which is not fetched.
+  run("${gn}" gen "out/${cpu}" --ide=json "--script-executable=${Python3_EXECUTABLE}")
   run(${Python3_EXECUTABLE} "${scripts}/targets.py" "${gn_out}/project.json" "${source}" "${work}/targets-${cpu}.cmake"
       ${roots} --skip=//third_party/zlib --keep=//third_party/zlib/google)
   # Headers ANGLE generates (version, tables): gn's own actions, run by ninja.

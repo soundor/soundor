@@ -31,11 +31,12 @@ LIBDRM_HEADERS = ['*.h', 'include/drm/drm.h', 'include/drm/drm_mode.h', 'include
 # component, the compiled source that brings it in (None: always, a public
 # header), and the file with its license, or whose heading is its notice.
 EMBEDDED = [
-    ('angle_overlay-font', 'src/libANGLE/Overlay_font_autogen.cpp', 'src/libANGLE/overlay/LICENSE.txt'),
     ('khronos-headers', None, 'include/KHR/khrplatform.h'),
-    ('xxhash-header', None, 'src/common/third_party/xxhash/xxhash.h'),
+    ('xxhash-header', None, 'src/common/third_party/xxhash/src/xxhash.h'),
     ('vulkan-loader_cjson', 'third_party/vulkan-loader/src/loader/cJSON.c', 'third_party/vulkan-loader/src/loader/cJSON.c'),
 ]
+# Someone else's, but empty in this build: Perfetto's tracing is off.
+EMPTY = ['src/common/base/anglebase/trace_event/trace_categories.cc']
 # Whose copyright ANGLE's own sources have: its authors, Chromium's (whose
 # license is ANGLE's), and Bison's skeleton (free in a parser it generates).
 OWN = re.compile('ANGLE Project|Chromium Authors|Free Software Foundation')
@@ -151,13 +152,15 @@ def main():
     if spirv in components:
         header_credits(Path(root, spirv, 'include/spirv/unified1'), Path(out, components[spirv], 'COPYRIGHT'))
     if VOLK in vendored:
-        volk = Path(root, VOLK, 'volk.h')
+        volk = Path(root, VOLK, 'src/volk.h')
         Path(out, 'angle_volk', 'NOTICE').write_text(heading_notices([volk]), encoding='utf-8')
     if vulkan:
-        shaders = Path(root, 'src/libANGLE/renderer/vulkan/shaders/src/third_party/ffx_spd')
-        Path(out, 'angle_ffx_spd', 'NOTICE').write_text(shader_notices(shaders), encoding='utf-8')
+        shaders = Path(root, 'src/libANGLE/renderer/vulkan/shaders/src/third_party')
+        Path(out, 'angle_ffx_spd', 'NOTICE').write_text(shader_notices(shaders / 'ffx_spd/src'), encoding='utf-8')
+        # Newer years than its LICENSE.
+        Path(out, 'angle_etc_decoder', 'NOTICE').write_text(heading_notices([shaders / 'etc_decoder/src/etc_decoder.h']), encoding='utf-8')
 
-    known = {source for _, source, _ in EMBEDDED}
+    known = {source for _, source, _ in EMBEDDED} | set(EMPTY)
     foreign = []
     for source in compiled:
         if 'third_party/' in source or source in known or not os.path.isfile(os.path.join(root, source)):

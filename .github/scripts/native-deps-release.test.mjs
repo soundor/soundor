@@ -472,13 +472,14 @@ test('ANGLE keeps shader and header credits and rejects unknown third-party sour
     `${shaders}/etc_decoder`,
   ])
     write(`${dir}/LICENSE`, 'directory license');
-  write('src/common/third_party/xxhash/xxhash.h', header);
-  write('src/third_party/volk/volk.h', header);
+  write('src/common/third_party/xxhash/src/xxhash.h', header);
+  write('src/third_party/volk/src/volk.h', header);
+  write(`${shaders}/etc_decoder/src/etc_decoder.h`, header);
   write(
-    `${shaders}/ffx_spd/ffx_a.h`,
+    `${shaders}/ffx_spd/src/ffx_a.h`,
     '// Copyright 2014 Shader Author\n// Permission is hereby granted\n// DEALINGS IN THE SOFTWARE.\n',
   );
-  const volk = 'src/third_party/volk/volk.c';
+  const volk = 'src/third_party/volk/src/volk.c';
   const collect = (...sources) => {
     writeFileSync(
       files,
@@ -502,6 +503,10 @@ test('ANGLE keeps shader and header credits and rejects unknown third-party sour
   assert.match(
     readFileSync(join(out, 'angle_ffx_spd/NOTICE'), 'utf8'),
     /Shader Author/,
+  );
+  assert.match(
+    readFileSync(join(out, 'angle_etc_decoder/NOTICE'), 'utf8'),
+    /Header Authors/,
   );
   assert.match(
     readFileSync(join(out, 'angle_volk/NOTICE'), 'utf8'),

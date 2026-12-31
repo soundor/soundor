@@ -2147,7 +2147,7 @@ lowers its modules for the native GPU tests without downloading another copy.
 | ada        | v3.4.4 (`8d50724`)      | MIT / Apache-2.0 | WHATWG URL parser (shipped, ~370 KB stripped)                   |
 | Yoga       | v3.2.1 (`042f501`)      | MIT              | flexbox layout (shipped)                                        |
 | Skia       | m144 (`ed427fd`)        | BSD-3-Clause     | 2D rendering (shipped; built from source)                       |
-| ANGLE      | M151 (`7e08726`)        | BSD-3-Clause     | OpenGL ES 3 on the GPU (shipped; built from source)             |
+| ANGLE      | M160 (`2172a75`)        | BSD-3-Clause     | OpenGL ES 3 on the GPU (shipped; built from source)             |
 | doctest    | v2.5.3 (`2d0a935`)      | MIT              | test framework (tests only)                                     |
 | three      | workspace catalog (npm) | MIT              | WebGL compatibility tests (tests only)                          |
 
@@ -2371,8 +2371,8 @@ complete SVG specification compliance.
 Direct3D 11 on Windows, Vulkan on Linux. Soundor uses it for the GPU
 compositor and WebGL (see "The GPU").
 
-- **The pin:** the head of ANGLE's `chromium/7922` branch (Chrome 151),
-  `7e08726`. Its third-party code comes at the commits ANGLE's `DEPS` pins,
+- **The pin:** the head of ANGLE's `chromium/8195` branch (Chrome 160),
+  `2172a75`. Its third-party code comes at the commits ANGLE's `DEPS` pins,
   and only what the static libraries need: Chromium's `build/` configuration,
   abseil, zlib, and on Linux the Vulkan headers, SPIR-V tools, the Vulkan
   memory allocator and libdrm. `cmake/angle/deps.py` reads `DEPS` without
