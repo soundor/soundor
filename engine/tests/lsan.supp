@@ -4,3 +4,9 @@
 # live as long as the process; LeakSanitizer reports them at exit. Skia's and
 # Chromium's own LSan suppressions carry the same entry.
 leak:libfontconfig
+#
+# Lavapipe, Mesa's software Vulkan driver, which these tests render with, loses
+# a 64 KB table that its queue thread allocates while flushing (Mesa 25.2.8),
+# even when ANGLE has destroyed every Vulkan object it created. What ANGLE
+# allocates itself is still reported.
+leak:libvulkan_lvp

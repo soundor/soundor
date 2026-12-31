@@ -29,9 +29,10 @@ KEEP_FLAG = re.compile(
     r'|-f(no-)?(strict-aliasing|exceptions|rtti|objc-arc)'
     r'|/arch:\S+|/GR-?)$'
 )
-# Chromium's own configuration, not ANGLE's.
+# Chromium's own configuration, not ANGLE's. NTDDI_VERSION names the newest
+# Windows SDK; without it, the SDK in use defines its own.
 DROP_DEFINE = re.compile(
-    r'^(USE_(AURA|GLIB|OZONE|UDEV)\b|_LIBCPP_|_GLIBCXX_|CR_|_FORTIFY_SOURCE|COMPONENT_BUILD|NDEBUG|NVALGRIND'
+    r'^(NTDDI_VERSION\b|USE_(AURA|GLIB|OZONE|UDEV)\b|_LIBCPP_|_GLIBCXX_|CR_|_FORTIFY_SOURCE|COMPONENT_BUILD|NDEBUG|NVALGRIND'
     r'|DYNAMIC_ANNOTATIONS_ENABLED|_DEBUG|__STDC_|__DATE__|__TIME__|__TIMESTAMP__)'
 )
 COMPILED = ('.c', '.cc', '.cpp', '.cxx', '.m', '.mm')

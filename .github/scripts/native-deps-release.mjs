@@ -14,7 +14,8 @@
 //            engine/cmake/SoundorDependencies.cmake)
 //   fetch    downloads one, checks its digest and attestation, and unpacks it
 //   offer    (a successful job on main) packs the complete installs no release has
-//   prepare  (Verify's publish job) keeps what is still unreleased, names the release
+//   prepare  (Verify's publish job) keeps one copy of what is still unreleased, checks
+//            that each archive is whole, names the release
 //   publish  creates it: native-deps-<recipes>-r<n>, a prerelease, never latest
 //
 // A release only adds installs that earlier ones lack: nothing is uploaded twice,
@@ -31,7 +32,6 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
@@ -182,6 +182,28 @@ export function releasedIndex(releases) {
     }
   }
   return assets;
+}
+
+/**
+ * The offered archives by name, one file each: jobs of the same group offer the
+ * same installs, each job's in the directory of its artifact.
+ */
+export function offeredArchives(candidates) {
+  const offered = new Map();
+  if (!existsSync(candidates)) return offered;
+  const visit = (directory, nested) => {
+    for (const entry of readdirSync(directory, { withFileTypes: true }).sort(
+      (a, b) => (a.name < b.name ? -1 : 1),
+    )) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory() && !nested) visit(path, true);
+      else if (!entry.isFile() || !parseAsset(entry.name))
+        throw new Error(`Unexpected native dependency candidate ${path}`);
+      else if (!offered.has(entry.name)) offered.set(entry.name, path);
+    }
+  };
+  visit(candidates, false);
+  return offered;
 }
 
 /** The next release for these recipes; drafts count, a failed publish's included. */
@@ -409,14 +431,14 @@ async function main() {
     const releases = await client.releases();
     const assets = releasedIndex(releases);
     mkdirSync(out, { recursive: true });
-    const names = existsSync(candidates) ? readdirSync(candidates).sort() : [];
     const kept = [];
-    for (const name of names) {
-      if (!parseAsset(name))
-        throw new Error(`Unexpected native dependency candidate ${name}`);
+    for (const [name, file] of offeredArchives(candidates)) {
       if (assets[name]) continue;
-      const file = join(candidates, name);
-      if (!statSync(file).isFile()) throw new Error(`${name} is not a file`);
+      execFileSync(
+        python,
+        [archiveTool, 'check', file, parseAsset(name).install],
+        { stdio: 'inherit' },
+      );
       copyFileSync(file, join(out, name));
       kept.push(name);
     }

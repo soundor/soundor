@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -20,6 +20,7 @@ import {
   download,
   fetchInstall,
   nextTag,
+  offeredArchives,
   parseAsset,
   recipeHash,
   releasedIndex,
@@ -422,6 +423,54 @@ test('an install packs and unpacks whole, under its own name only', () => {
   );
 });
 
+test('jobs offering the same installs keep one whole copy of each', () => {
+  const root = temporary();
+  const name = assetName('verify-ubuntu24-clang18', skia);
+  const other = assetName('linux-clang', skia);
+  for (const [job, file] of [
+    ['static-analysis', name],
+    ['benchmark', name],
+    ['build', other],
+  ]) {
+    mkdirSync(join(root, job), { recursive: true });
+    writeFileSync(join(root, job, file), job);
+  }
+  assert.deepEqual(
+    [...offeredArchives(root)],
+    [
+      [name, join(root, 'benchmark', name)],
+      [other, join(root, 'build', other)],
+    ],
+  );
+  assert.equal(offeredArchives(join(root, 'none')).size, 0);
+  writeFileSync(join(root, 'build', 'other.zip'), '');
+  assert.throws(() => offeredArchives(root), /Unexpected native dependency/);
+});
+
+test('a damaged archive is refused before its release', () => {
+  const root = temporary();
+  const install = 'hermes-a-linux-x86_64-1/release';
+  mkdirSync(join(root, install), { recursive: true });
+  writeFileSync(join(root, install, 'hermes.txt'), 'revision a\n');
+  writeFileSync(join(root, install, 'big'), randomBytes(200_000));
+  installNotices(root, install, 'hermes', 'linux');
+  const file = join(root, 'install.tar.gz');
+  archive('pack', root, install, file);
+  archive('check', file, install);
+  const bytes = readFileSync(file);
+  assert.throws(
+    () => archive('check', file, 'hermes-a-linux-x86_64-1/md'),
+    /Unsafe archive member/,
+  );
+  // Another archive's bytes over the middle, and a file cut short.
+  const mixed = Buffer.from(bytes);
+  randomBytes(4096).copy(mixed, 100_000);
+  writeFileSync(file, mixed);
+  assert.throws(() => archive('check', file, install), /Damaged archive/);
+  writeFileSync(file, bytes.subarray(0, 100_000));
+  assert.throws(() => archive('check', file, install), /Damaged archive/);
+});
+
 test('archives with links or paths outside the install are refused', () => {
   const root = temporary();
   const file = join(root, 'evil.tar.gz');
@@ -472,13 +521,14 @@ test('ANGLE keeps shader and header credits and rejects unknown third-party sour
     `${shaders}/etc_decoder`,
   ])
     write(`${dir}/LICENSE`, 'directory license');
-  write('src/common/third_party/xxhash/xxhash.h', header);
-  write('src/third_party/volk/volk.h', header);
+  write('src/common/third_party/xxhash/src/xxhash.h', header);
+  write('src/third_party/volk/src/volk.h', header);
+  write(`${shaders}/etc_decoder/src/etc_decoder.h`, header);
   write(
-    `${shaders}/ffx_spd/ffx_a.h`,
+    `${shaders}/ffx_spd/src/ffx_a.h`,
     '// Copyright 2014 Shader Author\n// Permission is hereby granted\n// DEALINGS IN THE SOFTWARE.\n',
   );
-  const volk = 'src/third_party/volk/volk.c';
+  const volk = 'src/third_party/volk/src/volk.c';
   const collect = (...sources) => {
     writeFileSync(
       files,
@@ -502,6 +552,10 @@ test('ANGLE keeps shader and header credits and rejects unknown third-party sour
   assert.match(
     readFileSync(join(out, 'angle_ffx_spd/NOTICE'), 'utf8'),
     /Shader Author/,
+  );
+  assert.match(
+    readFileSync(join(out, 'angle_etc_decoder/NOTICE'), 'utf8'),
+    /Header Authors/,
   );
   assert.match(
     readFileSync(join(out, 'angle_volk/NOTICE'), 'utf8'),

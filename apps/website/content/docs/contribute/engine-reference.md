@@ -2146,8 +2146,8 @@ lowers its modules for the native GPU tests without downloading another copy.
 | QuickJS-NG | v0.17.0 (`6d46d07`)     | MIT              | Unicode tables for Hermes on Linux (shipped: libunicode)        |
 | ada        | v3.4.4 (`8d50724`)      | MIT / Apache-2.0 | WHATWG URL parser (shipped, ~370 KB stripped)                   |
 | Yoga       | v3.2.1 (`042f501`)      | MIT              | flexbox layout (shipped)                                        |
-| Skia       | m144 (`ed427fd`)        | BSD-3-Clause     | 2D rendering (shipped; built from source)                       |
-| ANGLE      | M151 (`7e08726`)        | BSD-3-Clause     | OpenGL ES 3 on the GPU (shipped; built from source)             |
+| Skia       | m160 (`6a0ecb7`)        | BSD-3-Clause     | 2D rendering (shipped; built from source)                       |
+| ANGLE      | M160 (`2172a75`)        | BSD-3-Clause     | OpenGL ES 3 on the GPU (shipped; built from source)             |
 | doctest    | v2.5.3 (`2d0a935`)      | MIT              | test framework (tests only)                                     |
 | three      | workspace catalog (npm) | MIT              | WebGL compatibility tests (tests only)                          |
 
@@ -2216,7 +2216,8 @@ branch, and the release workflow's engine builds.
   release has, they build from clean sources.
 - **Publishing:** on a push to main, each Verify job that passed offers the
   complete installs no release has, and Verify's `Release native dependencies`
-  job attests and publishes what is still unreleased as the next revision. A
+  job attests and publishes what is still unreleased as the next revision: one
+  copy of an install that several jobs offer, read to its end first. A
   release only adds: nothing is uploaded twice, and a later run completes what
   an earlier one did not build. Pull requests and release builds never publish.
 - **Revoking:** delete the release that holds a bad install. Its tag is not
@@ -2233,14 +2234,14 @@ behavior.
 
 ### Skia
 
-Skia is built from source at the pinned `chrome/m144` commit, with raster
+Skia is built from source at the pinned `chrome/m160` commit, with raster
 support everywhere and Ganesh/GLES enabled by default on macOS, Windows and Linux.
 The same integration supports offscreen GPU tests without an X11 display.
 An overridden `SOUNDOR_SKIA_DIR`
 must contain the matching variant (the build script takes `-DGANESH=ON`). It
 gets its PNG, JPEG, WebP, zlib and Expat code, each at the commit Skia's `DEPS`
 pins. SVG documents use `modules/svg`, resources and primitive shaping. The
-build excludes PDF, ICU and HarfBuzz.
+build excludes PDF, ICU, HarfBuzz and Chromium's PartitionAlloc.
 
 - **The build:** `cmake/SoundorSkiaBuild.cmake` runs gn and ninja.
   `cmake/SoundorSkia.cmake` runs it during the first configure on a machine
@@ -2371,8 +2372,8 @@ complete SVG specification compliance.
 Direct3D 11 on Windows, Vulkan on Linux. Soundor uses it for the GPU
 compositor and WebGL (see "The GPU").
 
-- **The pin:** the head of ANGLE's `chromium/7922` branch (Chrome 151),
-  `7e08726`. Its third-party code comes at the commits ANGLE's `DEPS` pins,
+- **The pin:** the head of ANGLE's `chromium/8195` branch (Chrome 160),
+  `2172a75`. Its third-party code comes at the commits ANGLE's `DEPS` pins,
   and only what the static libraries need: Chromium's `build/` configuration,
   abseil, zlib, and on Linux the Vulkan headers, SPIR-V tools, the Vulkan
   memory allocator and libdrm. `cmake/angle/deps.py` reads `DEPS` without
