@@ -154,6 +154,8 @@ if(NOT TARGET_OS STREQUAL "win")
 endif()
 
 set(roots "//:libGLESv2_static" "//:libEGL_static")
+set(all_targets "${work}/notice-targets.cmake")
+file(WRITE "${all_targets}" "")
 foreach(cpu IN LISTS CPUS)
   set(gn_out "${source}/out/${cpu}")
   file(WRITE "${gn_out}/args.gn" "${common_args}target_os = \"${TARGET_OS}\"\ntarget_cpu = \"${cpu}\"\n")
@@ -168,6 +170,16 @@ foreach(cpu IN LISTS CPUS)
     run(${NINJA_EXE} -C "${gn_out}" ${ANGLE_GENERATED})
   endif()
 
+  file(READ "${work}/targets-${cpu}.cmake" targets)
+  file(APPEND "${all_targets}" "${targets}\n")
+endforeach()
+
+# Check every architecture's notices before compiling any library.
+set(cwd "${work}")
+run(${Python3_EXECUTABLE} "${scripts}/notices.py" "${source}" "${work}/install/licenses" "${all_targets}"
+    ${DEPENDENCIES})
+
+foreach(cpu IN LISTS CPUS)
   foreach(flavor IN LISTS FLAVORS)
     set(build "${work}/build/${flavor}-${cpu}")
     set(options
@@ -248,16 +260,6 @@ file(WRITE "${work}/install/frameworks.txt" "${frameworks}\n")
 
 file(COPY "${source}/include/" DESTINATION "${work}/install/include"
      FILES_MATCHING PATTERN "*.h" PATTERN "*.inc")
-# The notices of everything compiled; the build fails when one is missing.
-set(cwd "${work}")
-set(all_targets "${work}/notice-targets.cmake")
-file(WRITE "${all_targets}" "")
-foreach(cpu IN LISTS CPUS)
-  file(READ "${work}/targets-${cpu}.cmake" targets)
-  file(APPEND "${all_targets}" "${targets}\n")
-endforeach()
-run(${Python3_EXECUTABLE} "${scripts}/notices.py" "${source}" "${work}/install/licenses" "${all_targets}"
-    ${DEPENDENCIES})
 
 file(REMOVE_RECURSE "${OUT}")
 file(RENAME "${work}/install" "${OUT}")

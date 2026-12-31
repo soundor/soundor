@@ -18,8 +18,8 @@ from pathlib import Path
 # In ANGLE's tree: compiled, or (the shaders) compiled into the SPIR-V that
 # the Vulkan backend embeds, which no source list shows.
 VENDORED = ['src/common/third_party/xxhash']
+VOLK = 'src/third_party/volk'
 VENDORED_VULKAN = [
-    'src/third_party/volk',
     'src/libANGLE/renderer/vulkan/shaders/src/third_party/etc_decoder',
     'src/libANGLE/renderer/vulkan/shaders/src/third_party/ffx_spd',
 ]
@@ -102,6 +102,9 @@ def main():
         sys.exit(f'notices.py: no sources of {root} in {targets}')
 
     vendored = list(VENDORED)
+    # Windows builds Volk for GPU detection even with only the D3D11 renderer.
+    if any(s.startswith(VOLK + '/') for s in compiled):
+        vendored.append(VOLK)
     vulkan = any(s.startswith('src/libANGLE/renderer/vulkan/') for s in compiled)
     if vulkan:
         vendored += VENDORED_VULKAN
@@ -147,9 +150,10 @@ def main():
     spirv = 'third_party/spirv-headers/src'
     if spirv in components:
         header_credits(Path(root, spirv, 'include/spirv/unified1'), Path(out, components[spirv], 'COPYRIGHT'))
-    if vulkan:
-        volk = Path(root, 'src/third_party/volk/volk.h')
+    if VOLK in vendored:
+        volk = Path(root, VOLK, 'volk.h')
         Path(out, 'angle_volk', 'NOTICE').write_text(heading_notices([volk]), encoding='utf-8')
+    if vulkan:
         shaders = Path(root, 'src/libANGLE/renderer/vulkan/shaders/src/third_party/ffx_spd')
         Path(out, 'angle_ffx_spd', 'NOTICE').write_text(shader_notices(shaders), encoding='utf-8')
 
