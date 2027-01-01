@@ -54,14 +54,14 @@ catalog:
   codemirror: ^6.0.2
   fastify: ^5.12.10
   fake-indexeddb: ^6.2.9
-  fumadocs-core: 17.0.4
+  fumadocs-core: 17.0.8
   fumadocs-mdx: ^16.1.7
   fumadocs-typescript: ^6.0.2
-  fumadocs-ui: 17.0.4
+  fumadocs-ui: 17.0.8
   happy-dom: ^21.0.4
   husky: ^9.1.7
   lint-staged: ^17.7.1
-  lucide-react: ^1.96.0
+  lucide-react: ^1.97.0
   mermaid: ^13.0.0
   npm-to-yarn: ^3.2.0
   oxfmt: ^0.85.0
@@ -71,17 +71,17 @@ catalog:
   react-dom: ^19.3.1
   react-reconciler: ^0.34.0
   rolldown: ^1.6.0
-  shiki: ^4.8.2
+  shiki: ^4.8.3
   sucrase: ^3.35.1
   tailwindcss: ^4.3.5
   three: 0.188.0
   tsdown: ^0.23.13
-  turbo: ^2.11.17
+  turbo: ^2.11.18
   typescript: ^7.1.2
   # The last TypeScript with a JavaScript API: the website's editor runs its
   # language service in the browser (TypeScript 7 is a native binary).
   typescript-6: npm:typescript@^6.0.3
-  vfile: ^6.0.3
+  vfile: ^6.0.4
   pixelmatch: ^8.0.0
   pngjs: ^7.0.0
   '@types/pngjs': ^6.0.5
