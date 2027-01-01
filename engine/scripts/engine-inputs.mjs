@@ -82,7 +82,10 @@ export function engineInputs(root) {
  */
 export function webInputs(root) {
   root = resolve(root);
-  const read = (path) => readFileSync(join(root, path), 'utf8');
+  // As committed: a Windows checkout may have CRLF, which would also hide
+  // every #include from the closure below.
+  const read = (path) =>
+    readFileSync(join(root, path), 'utf8').replaceAll('\r\n', '\n');
   if (!existsSync(join(root, 'wasm/CMakeLists.txt')))
     throw new Error(
       `${root} is not an engine source checkout: the WebAssembly core's inputs are not in the npm package`,
@@ -136,7 +139,7 @@ export function webInputs(root) {
   };
   for (const unit of [...units].sort()) visit(unit);
 
-  const top = read('CMakeLists.txt').replaceAll('\r\n', '\n');
+  const top = read('CMakeLists.txt');
   const end =
     /if\(EMSCRIPTEN\)\n\s*add_subdirectory\(wasm\)\n\s*return\(\)\n/.exec(top);
   if (!end)
@@ -181,7 +184,7 @@ export function webInputs(root) {
   hash.update(digest(JSON.stringify(preset('wasm')))).update('\0');
   for (const path of files) {
     hash.update(path).update('\0');
-    hash.update(digest(read(path).replaceAll('\r\n', '\n'))).update('\0');
+    hash.update(digest(read(path))).update('\0');
   }
   return {
     fingerprint: hash.digest('hex'),

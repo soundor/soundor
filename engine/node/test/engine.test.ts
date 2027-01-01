@@ -605,6 +605,21 @@ describe('the npm manifest', () => {
     assert.equal(again.files.wasm, artifact.files.wasm);
   });
 
+  test('a checkout with Windows line endings has the same inputs', () => {
+    const [unix, windows] = ['\n', '\r\n'].map((end) => {
+      const root = checkout();
+      mkdirSync(join(root, 'src'), { recursive: true });
+      writeFileSync(
+        join(root, 'wasm/Engine.cpp'),
+        `#include "Used.h"${end}int main() {}${end}`,
+      );
+      writeFileSync(join(root, 'src/Used.h'), `#pragma once${end}`);
+      return webInputs(root);
+    });
+    assert.equal(windows!.fingerprint, unix!.fingerprint);
+    assert.ok(windows!.files.some((file) => file.endsWith('Used.h')));
+  });
+
   test('an unpublished version builds in a checkout, and fails in published mode', async () => {
     const root = checkout();
     let built = 0;
