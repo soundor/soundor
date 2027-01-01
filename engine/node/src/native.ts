@@ -86,9 +86,9 @@ interface BuildContext {
 }
 
 /**
- * The environment CMake runs in (@soundor/native-toolchain): Clang on Linux
- * wherever CC or CXX names none, MSVC's on Windows (Ninja needs it at every
- * step), macOS's own.
+ * The environment CMake runs in (@soundor/native-toolchain): Clang wherever
+ * CC or CXX names none (macOS's own there), on Windows in MSVC's environment,
+ * which Ninja needs at every step.
  */
 function buildEnvironment(context: BuildContext): NodeJS.ProcessEnv {
   try {
@@ -113,7 +113,7 @@ function cmake(args: string[], cwd: string, context: BuildContext): void {
   if (result.error)
     throw new EngineError(
       'build',
-      `Could not run cmake: ${result.error.message} (building the native engine needs CMake, Ninja and Clang (on Windows, Visual Studio's C++ tools), and Node)`,
+      `Could not run cmake: ${result.error.message} (building the native engine needs CMake, Ninja, Clang, on Windows Visual Studio's C++ tools, and Node)`,
       { cause: result.error },
     );
   if (result.status !== 0)

@@ -3,8 +3,7 @@
 #
 #   cmake -DOUT=<dir> -DREVISION=<sha> -DREPOSITORY=<url> -DDEPENDENCIES=<a;b=sparse,dirs>
 #         -DTARGET_OS=<linux|mac|win> -DCPUS=<x64;arm64> -DFLAVORS=<release|md;mdd>
-#         -DGN_URL=<url> -DGN_SHA256=<sha> -DZLIB=<dir> [-DCC=<c compiler> -DCXX=<c++ compiler>]
-#         [-DGENERATOR=<the project's CMake generator>] [-DTOOLSET=<and its toolset>]
+#         -DGN_URL=<url> -DGN_SHA256=<sha> -DZLIB=<dir> -DCC=<c compiler> -DCXX=<c++ compiler>
 #         -P SoundorAngleBuild.cmake
 #
 # ANGLE is fetched at REVISION and its third-party code only for DEPENDENCIES,
@@ -28,7 +27,7 @@
 
 cmake_minimum_required(VERSION 3.22)
 
-foreach(required OUT REVISION REPOSITORY DEPENDENCIES TARGET_OS CPUS FLAVORS GN_URL GN_SHA256 ZLIB)
+foreach(required OUT REVISION REPOSITORY DEPENDENCIES TARGET_OS CPUS FLAVORS GN_URL GN_SHA256 ZLIB CC CXX)
   if(NOT DEFINED ${required} OR "${${required}}" STREQUAL "")
     message(FATAL_ERROR "SoundorAngleBuild.cmake: ${required} is required")
   endif()
@@ -124,7 +123,7 @@ angle_enable_gl = false
 ]=])
 elseif(TARGET_OS STREQUAL "win")
   string(APPEND common_args [=[
-is_clang = false
+is_clang = true
 angle_enable_d3d11 = true
 angle_enable_vulkan = false
 angle_enable_gl = false
@@ -134,6 +133,10 @@ else()
 endif()
 
 if(TARGET_OS STREQUAL "win")
+  # abseil names Chromium's debugger visualizers, which are not fetched and
+  # change nothing that is compiled: an empty stand-in.
+  file(WRITE "${source}/tools/win/DebugVisualizers/BUILD.gn" "config(\"absl\") {\n}\n")
+  file(WRITE "${source}/tools/win/DebugVisualizers/absl.natvis" "")
   # gn finds Visual Studio itself; it must not look for Chromium's toolchain.
   set(ENV{DEPOT_TOOLS_WIN_TOOLCHAIN} 0)
   # Chromium's scripts name the one Windows SDK it builds with, which gn then
@@ -157,15 +160,10 @@ function(angle_target)
 endfunction()
 
 # gn never compiles here, but it reads what Chromium's own Clang would be
-# unless told where a Clang is: the one that does compile, when known.
-if(NOT TARGET_OS STREQUAL "win")
-  set(clang_prefix "/usr")
-  if(DEFINED CXX AND NOT CXX STREQUAL "")
-    get_filename_component(clang_prefix "${CXX}" DIRECTORY)
-    get_filename_component(clang_prefix "${clang_prefix}" DIRECTORY)
-  endif()
-  string(APPEND common_args "clang_base_path = \"${clang_prefix}\"\n")
-endif()
+# unless told where a Clang is: the one that does compile.
+get_filename_component(clang_prefix "${CXX}" DIRECTORY)
+get_filename_component(clang_prefix "${clang_prefix}" DIRECTORY)
+string(APPEND common_args "clang_base_path = \"${clang_prefix}\"\n")
 
 set(roots "//:libGLESv2_static" "//:libEGL_static")
 set(all_targets "${work}/notice-targets.cmake")
@@ -199,22 +197,9 @@ foreach(cpu IN LISTS CPUS)
     set(build "${work}/build/${flavor}-${cpu}")
     set(options
       "-DANGLE_TARGETS=${work}/targets-${cpu}.cmake"
-      "-DCMAKE_INSTALL_PREFIX=${build}/install")
-    # Windows: the project's generator, which finds MSVC (Visual Studio), or
-    # runs where it is already set up (Ninja in a developer prompt).
-    if(TARGET_OS STREQUAL "win" AND GENERATOR MATCHES "^Visual Studio")
-      if(cpu STREQUAL "arm64")
-        list(APPEND options -G "${GENERATOR}" -A ARM64)
-      else()
-        list(APPEND options -G "${GENERATOR}" -A x64)
-      endif()
-      # The project's compiler: with -G, CMake ignores a toolset in the environment.
-      if(DEFINED TOOLSET AND NOT TOOLSET STREQUAL "")
-        list(APPEND options -T "${TOOLSET}")
-      endif()
-    else()
-      list(APPEND options -G Ninja -DCMAKE_BUILD_TYPE=Release)
-    endif()
+      "-DCMAKE_INSTALL_PREFIX=${build}/install"
+      -G Ninja -DCMAKE_BUILD_TYPE=Release
+      "-DCMAKE_C_COMPILER=${CC}" "-DCMAKE_CXX_COMPILER=${CXX}")
     if(TARGET_OS STREQUAL "win")
       # The C runtime has to match the plugin's: /MD and /MDd, or /MT and /MTd.
       if(flavor STREQUAL "mdd")
@@ -234,11 +219,8 @@ foreach(cpu IN LISTS CPUS)
         list(APPEND options -DCMAKE_OSX_ARCHITECTURES=arm64)
       endif()
     endif()
-    if(DEFINED CC AND NOT CC STREQUAL "")
-      list(APPEND options "-DCMAKE_C_COMPILER=${CC}" "-DCMAKE_CXX_COMPILER=${CXX}")
-      if(TARGET_OS STREQUAL "mac")
-        list(APPEND options "-DCMAKE_OBJC_COMPILER=${CC}" "-DCMAKE_OBJCXX_COMPILER=${CXX}")
-      endif()
+    if(TARGET_OS STREQUAL "mac")
+      list(APPEND options "-DCMAKE_OBJC_COMPILER=${CC}" "-DCMAKE_OBJCXX_COMPILER=${CXX}")
     endif()
     message(STATUS "ANGLE: building ${flavor}-${cpu}")
     set(cwd "${work}")

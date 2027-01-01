@@ -61,21 +61,13 @@ if(NOT SOUNDOR_HERMES_DIR)
   endif()
   soundor_cache_root(cache_root)
 
-  # Built with the project's compiler: Clang on Linux and macOS
-  # (SoundorCompilerOptions.cmake), MSVC on Windows.
-  set(hermes_cc "")
-  set(hermes_cxx "")
-  if(NOT WIN32)
-    set(hermes_cc "${CMAKE_C_COMPILER}")
-    set(hermes_cxx "${CMAKE_CXX_COMPILER}")
-  endif()
-  # Ninja where it is installed, as the project builds with it (on Windows in
-  # the project's environment: its MSVC, @soundor/native-toolchain). Under
-  # Visual Studio's generator, Hermes's own default: Visual Studio finds
-  # MSVC, with the toolset the environment names (CMAKE_GENERATOR_TOOLSET).
+  # Built with the project's compiler: Clang (SoundorCompilerOptions.cmake).
+  set(hermes_cc "${CMAKE_C_COMPILER}")
+  set(hermes_cxx "${CMAKE_CXX_COMPILER}")
+  # Ninja where it is installed, as the project builds with it.
   find_program(SOUNDOR_HERMES_NINJA NAMES ninja)
   set(hermes_generator "")
-  if(SOUNDOR_HERMES_NINJA AND NOT CMAKE_GENERATOR MATCHES "^Visual Studio")
+  if(SOUNDOR_HERMES_NINJA)
     set(hermes_generator Ninja)
   endif()
   set(hermes_unicode_revision "")
@@ -96,7 +88,7 @@ if(NOT SOUNDOR_HERMES_DIR)
   get_filename_component(hermes_cxx_name "${hermes_cxx}" NAME)
   string(SHA256 key "${SOUNDOR_HERMES_REVISION};${hermes_unicode_revision};${hermes_inputs};${hermes_cxx_name};${CMAKE_OSX_DEPLOYMENT_TARGET};${SOUNDOR_HERMES_LTO}")
   if(WIN32)
-    string(SHA256 key "${key};${CMAKE_CXX_COMPILER_VERSION}")
+    string(SHA256 key "${key};${CMAKE_CXX_COMPILER_VERSION};${CMAKE_CXX_SIMULATE_VERSION}")
   endif()
   string(SUBSTRING "${key}" 0 12 key)
   string(SUBSTRING "${SOUNDOR_HERMES_REVISION}" 0 10 short_revision)

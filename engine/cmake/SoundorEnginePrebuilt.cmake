@@ -146,12 +146,13 @@ function(soundor_prebuilt_read variant)
   endif()
   if(WIN32)
     if(NOT MSVC)
-      message(FATAL_ERROR "${where} is built with MSVC; build with MSVC too")
+      message(FATAL_ERROR "${where} has MSVC's ABI; build with clang-cl")
     endif()
-    # A linker reads what its own version or an older one compiled, and no newer.
-    soundor_prebuilt_get(compiler_version toolchain compilerVersion)
-    string(REGEX MATCH "^[0-9]+\\.[0-9]+" needed_msvc "${compiler_version}")
-    string(REGEX MATCH "^[0-9]+\\.[0-9]+" this_msvc "${CMAKE_CXX_COMPILER_VERSION}")
+    # Compiled against one MSVC's standard library, it links with that one's
+    # or a newer one's. The compiler that read its headers may be any Clang.
+    soundor_prebuilt_get(msvc_version toolchain msvcVersion)
+    string(REGEX MATCH "^[0-9]+\\.[0-9]+" needed_msvc "${msvc_version}")
+    string(REGEX MATCH "^[0-9]+\\.[0-9]+" this_msvc "${CMAKE_CXX_SIMULATE_VERSION}")
     if(this_msvc VERSION_LESS needed_msvc)
       message(FATAL_ERROR "${where} needs MSVC ${needed_msvc} or newer, and this build uses ${this_msvc}: "
                           "update Visual Studio, or build the engine from source "

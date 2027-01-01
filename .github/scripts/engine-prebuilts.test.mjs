@@ -125,6 +125,7 @@ function stage(target, variant, edit = (metadata) => metadata) {
     toolchain: {
       compiler: 'Clang',
       compilerVersion: '18.1.3',
+      msvcVersion: target === 'windows-x64' ? '19.44.35219' : '',
       msvcRuntime:
         target === 'windows-x64'
           ? `MultiThreaded${debug ? 'Debug' : ''}${staticCrt ? '' : 'DLL'}`

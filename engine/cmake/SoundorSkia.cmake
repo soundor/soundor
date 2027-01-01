@@ -63,14 +63,9 @@ list(REMOVE_DUPLICATES soundor_skia_cpus)
 if(NOT SOUNDOR_SKIA_DIR)
   soundor_cache_root(cache_root)
 
-  # Built with the project's compiler: Clang on Linux and macOS
-  # (SoundorCompilerOptions.cmake), MSVC on Windows.
-  set(skia_cc "")
-  set(skia_cxx "")
-  if(NOT WIN32)
-    set(skia_cc "${CMAKE_C_COMPILER}")
-    set(skia_cxx "${CMAKE_CXX_COMPILER}")
-  endif()
+  # Built with the project's compiler: Clang (SoundorCompilerOptions.cmake).
+  set(skia_cc "${CMAKE_C_COMPILER}")
+  set(skia_cxx "${CMAKE_CXX_COMPILER}")
 
   # The cache key: anything that changes the build changes the directory.
   include("${CMAKE_CURRENT_LIST_DIR}/SoundorDependencyNotices.cmake")
@@ -78,12 +73,19 @@ if(NOT SOUNDOR_SKIA_DIR)
   file(SHA256 "${CMAKE_CURRENT_LIST_DIR}/SoundorSkiaBuild.cmake" script_hash)
   file(SHA256 "${CMAKE_CURRENT_LIST_DIR}/skia/SoundorSkiaPrefix.h" prefix_hash)
   get_filename_component(skia_cxx_name "${skia_cxx}" NAME)
-  # On Windows, with the project's MSVC: gn would take the newest installed.
+  # On Windows, against the MSVC whose environment this runs in: gn would take
+  # the newest installed.
   set(skia_win_vc "")
   set(skia_win_toolchain "")
-  if(WIN32 AND CMAKE_CXX_COMPILER MATCHES "^(.*/VC)/Tools/MSVC/([^/]+)/bin/")
+  if(WIN32)
+    file(TO_CMAKE_PATH "$ENV{VCToolsInstallDir}" skia_vc_tools)
+    if(NOT skia_vc_tools MATCHES "^(.*/VC)/Tools/MSVC/([^/]+)/?$")
+      message(FATAL_ERROR "Building Skia needs MSVC's environment (VCToolsInstallDir): run CMake through "
+                          "@soundor/native-toolchain, or in a developer prompt")
+    endif()
     set(skia_win_vc "${CMAKE_MATCH_1}")
     set(skia_win_toolchain "${CMAKE_MATCH_2}")
+    string(APPEND skia_cxx_name "-${CMAKE_CXX_COMPILER_VERSION}")
   endif()
   string(SHA256 key "${SOUNDOR_SKIA_REVISION};${SOUNDOR_SKIA_DEPENDENCIES};${script_hash};${prefix_hash};${notice_hash};${skia_cxx_name};${skia_win_toolchain};${SOUNDOR_WINDOWS_CRT_RELEASE};${SOUNDOR_ENABLE_GANESH}")
   if(SOUNDOR_ENABLE_SANITIZERS)

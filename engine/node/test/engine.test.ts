@@ -840,7 +840,7 @@ describe('native targets', () => {
         os: target.split('-')[0],
         architectures: ['x64'],
       },
-      toolchain: { compiler: 'MSVC', compilerVersion: '19.44' },
+      toolchain: { compiler: 'Clang', compilerVersion: '20.1.8' },
       hermes: { compiler: 'hermes/bin/hermesc' },
       link: {
         engine: ['lib/soundor_runtime.lib'],
