@@ -46,8 +46,12 @@ add_library(soundor_vst3_sdk_plugin STATIC
   "${sdk}/public.sdk/source/vst/vstcomponentbase.cpp"
   "${sdk}/public.sdk/source/vst/vstinitiids.cpp"
   "${sdk}/public.sdk/source/vst/vstparameters.cpp"
-  # Includes vsteditcontroller.cpp.
+  "${sdk}/public.sdk/source/vst/vsteditcontroller.cpp"
   "${sdk}/public.sdk/source/vst/vstsinglecomponenteffect.cpp")
+# Both are used: without this, vstsinglecomponenteffect.cpp compiles its own
+# EditController, with setState and getState renamed.
+set_source_files_properties("${sdk}/public.sdk/source/vst/vstsinglecomponenteffect.cpp"
+  PROPERTIES COMPILE_DEFINITIONS PROJECT_INCLUDES_VSTEDITCONTROLLER=1)
 target_include_directories(soundor_vst3_sdk_plugin SYSTEM PUBLIC "${sdk}")
 target_compile_definitions(soundor_vst3_sdk_plugin PUBLIC $<IF:$<CONFIG:Debug>,DEVELOPMENT=1,RELEASE=1>)
 target_link_libraries(soundor_vst3_sdk_plugin PUBLIC Threads::Threads)
@@ -100,7 +104,7 @@ soundor_vst3_host_warnings(SoundorHostFixtures)
 # The SDK's module entry points are compiled into the bundle, but are not ours to lint.
 get_target_property(fixture_sources SoundorHostFixtures SOURCES)
 list(FILTER fixture_sources INCLUDE REGEX "public\\.sdk")
-set_source_files_properties(${fixture_sources} PROPERTIES SKIP_LINTING ON COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/W0,-w>")
+set_source_files_properties(${fixture_sources} PROPERTIES SKIP_LINTING ON COMPILE_OPTIONS -w)
 
 if(UNIX AND NOT APPLE)
   add_executable(soundor_vst3_host_window_test window/X11Window.cpp)

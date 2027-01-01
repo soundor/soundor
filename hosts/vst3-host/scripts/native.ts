@@ -1,15 +1,16 @@
 // node scripts/native.ts test [--preset dev|release|sanitize]
 //
 // Builds the executable, the self-test and the fixture plugins with a CMake
-// workflow preset (with Ninja unless CMAKE_GENERATOR names another; on
-// Windows in MSVC's environment, @soundor/native-toolchain), then runs the
-// Node integration tests (tests/native) against them. On Linux without a display, the editor tests run under
-// xvfb-run when it is installed, and are skipped otherwise.
+// workflow preset (with Clang, and Ninja unless CMAKE_GENERATOR names another;
+// on Windows clang-cl in MSVC's environment, @soundor/native-toolchain), then
+// runs the Node integration tests (tests/native) against them. On Linux
+// without a display, the editor tests run under xvfb-run when it is installed,
+// and are skipped otherwise.
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { toolEnvironment, withNinja } from '@soundor/native-toolchain';
+import { compilerEnvironment, withNinja } from '@soundor/native-toolchain';
 
 import { packageRoot } from '../src/targets.ts';
 
@@ -42,7 +43,7 @@ function run(
 run(
   'cmake',
   ['--workflow', '--preset', preset],
-  withNinja(toolEnvironment(process.env)),
+  withNinja(compilerEnvironment(process.env)),
 );
 
 const build = join(packageRoot, 'build', preset);

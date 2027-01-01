@@ -39,7 +39,7 @@ jobs:
               cc: clang,
               cxx: clang++,
             }
-          - { target: win32-x64, os: windows-2025, cc: cl, cxx: cl }
+          - { target: win32-x64, os: windows-2025 }
     defaults:
       run:
         shell: bash
@@ -64,12 +64,12 @@ jobs:
         if: runner.os == 'macOS'
         run: command -v ninja || brew install ninja
 
-      # Ninja everywhere; on Windows, the MSVC toolset releases are built with.
+      # Ninja everywhere; on Windows, the Clang and MSVC releases are built with.
       - name: Native toolchain
         uses: ./.github/actions/native-toolchain
 
       # Universal; its CMakeLists.txt names the oldest macOS it supports.
-      # Through @soundor/native-toolchain: on Windows in MSVC's environment,
+      # Through @soundor/native-toolchain: on Windows clang-cl in MSVC's environment,
       # which Ninja needs.
       - name: Build and self-test
         working-directory: hosts/vst3-host

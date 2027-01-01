@@ -75,9 +75,6 @@ if(WIN32)
     "${sdk}/public.sdk/source/vst/hosting/module_win32.cpp"
     "${sdk}/public.sdk/source/common/threadchecker_win32.cpp")
   target_link_libraries(soundor_vst3_sdk_hosting PUBLIC ole32 shell32)
-  # Written for C++17, where u8string() returns std::string.
-  set_source_files_properties("${sdk}/public.sdk/source/vst/hosting/module_win32.cpp"
-    PROPERTIES COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:MSVC>:/Zc:char8_t->")
   target_compile_definitions(soundor_vst3_sdk_hosting PUBLIC UNICODE _UNICODE NOMINMAX)
 elseif(APPLE)
   target_sources(soundor_vst3_sdk_hosting PRIVATE
@@ -108,14 +105,17 @@ endif()
 
 function(soundor_vst3_host_warnings target)
   if(MSVC)
-    # Warnings are errors with Clang and GCC (the dev, release and tidy
-    # presets); MSVC's /W4 reports, but does not fail, the build.
+    # clang-cl: /W4 is -Wall -Wextra.
     target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8)
+    # getenv and the like are standard C; Microsoft marks them deprecated.
+    target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS)
   else()
-    target_compile_options(${target} PRIVATE -Wall -Wextra -Wno-unused-parameter)
-    if(SOUNDOR_VST3_HOST_WARNINGS_AS_ERRORS)
-      target_compile_options(${target} PRIVATE -Werror)
-    endif()
+    target_compile_options(${target} PRIVATE -Wall -Wextra)
+  endif()
+  target_compile_options(${target} PRIVATE -Wno-unused-parameter)
+  # Errors in the dev, release and tidy presets.
+  if(SOUNDOR_VST3_HOST_WARNINGS_AS_ERRORS)
+    target_compile_options(${target} PRIVATE -Werror)
   endif()
   if(SOUNDOR_VST3_HOST_CLANG_TIDY)
     find_program(SOUNDOR_CLANG_TIDY_EXE NAMES clang-tidy-18 clang-tidy REQUIRED)
