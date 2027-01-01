@@ -222,6 +222,57 @@ describe('the Windows SDK', () => {
   });
 });
 
+describe('Clang on Windows (source mode)', () => {
+  const clang = async (
+    env: NodeJS.ProcessEnv,
+    find: () => { path: string; directory: string; version: string },
+  ) =>
+    (
+      await vst3Doctor(
+        {} as never,
+        { options: { engine: { mode: 'source' } }, paths },
+        {
+          platform: 'win32',
+          arch: 'x64',
+          probe,
+          msvc: () => ({
+            linker: 'C:/VS/link.exe',
+            libraryPaths: [],
+            source: 'C:/VS',
+            env,
+          }),
+          clang: find,
+          exists: () => false,
+        },
+      )
+    ).checks.find((check) => check.label === 'Clang (source mode)');
+
+  it('names the clang-cl builds use', async () => {
+    expect(
+      await clang({}, () => ({
+        path: 'C:\\LLVM\\bin\\clang-cl.exe',
+        directory: 'C:\\LLVM\\bin',
+        version: '20.1.8',
+      })),
+    ).toMatchObject({
+      status: 'ok',
+      detail: '20.1.8: C:\\LLVM\\bin\\clang-cl.exe',
+    });
+  });
+
+  it('fails, saying how to add it, when it is nowhere', async () => {
+    expect(
+      await clang({}, () => {
+        throw new Error('Clang was not found.');
+      }),
+    ).toMatchObject({
+      status: 'fail',
+      detail: 'Clang was not found.',
+      suggestion: expect.stringContaining('C++ Clang Compiler for Windows'),
+    });
+  });
+});
+
 describe('Ninja on Windows (source mode)', () => {
   const doctor = (present: string[]) =>
     vst3Doctor(

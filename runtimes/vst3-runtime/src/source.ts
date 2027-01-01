@@ -6,9 +6,9 @@
  * a plugin, into the Soundor cache.
  *
  * Generator: Ninja on every platform, unless CMAKE_GENERATOR names another;
- * compilers and their environment from @soundor/native-toolchain (Clang on
- * Linux, MSVC's environment on Windows, which Ninja needs at every step;
- * SOUNDOR_MSVC_VERSION pins its toolset, as CI does).
+ * compilers and their environment from @soundor/native-toolchain (Clang; on
+ * Windows clang-cl in MSVC's environment, which Ninja needs at every step, and
+ * SOUNDOR_CLANG_VERSION and SOUNDOR_MSVC_VERSION pin the two, as CI does).
  *
  * Imports carry their extension: `scripts/adapter.ts` runs this with Node.
  */
@@ -75,8 +75,8 @@ function packageVersion(packageRoot: string): string {
 }
 
 /**
- * The environment CMake runs in: Clang on Linux unless CC/CXX name a
- * compiler (the only one the adapter builds with), MSVC's on Windows.
+ * The environment CMake runs in: Clang, the only compiler the adapter
+ * builds with, unless CC/CXX name one; on Windows, in MSVC's environment.
  */
 export function buildEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   try {
@@ -102,7 +102,7 @@ function run(
   });
   if (result.error)
     throw new Error(
-      `Could not run cmake: ${result.error.message} (building the VST3 adapter needs CMake, Ninja and Clang (on Windows, Visual Studio's C++ tools))`,
+      `Could not run cmake: ${result.error.message} (building the VST3 adapter needs CMake, Ninja and Clang, and on Windows Visual Studio's C++ tools)`,
       { cause: result.error },
     );
   if (result.status !== 0)

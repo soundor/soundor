@@ -12,7 +12,7 @@
 cmake_minimum_required(VERSION 3.22)
 # One adapter per engine target: linux-x64 (Clang), macos-universal
 # (Apple Clang, arm64 and x86_64 in one archive, as the engine's) and
-# windows-x64 (MSVC, with the static C runtime: the engine's -static
+# windows-x64 (clang-cl, with the static C runtime: the engine's -static
 # archives; scripts/adapter.ts sets CMAKE_MSVC_RUNTIME_LIBRARY).
 if(APPLE)
   set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "The adapter's architectures, as the engine's")
@@ -101,7 +101,7 @@ if(APPLE)
 endif()
 # Upstream code: compiled with the adapter, linted and warned about by nobody.
 set_source_files_properties(${SOUNDOR_VST3_SDK_SOURCES} PROPERTIES SKIP_LINTING ON
-                                                                COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/w,-w>")
+                                                                COMPILE_OPTIONS -w)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   # The X11 headers, for types only: the editor loads libX11 at run time.
   find_path(SOUNDOR_X11_INCLUDE_DIR X11/Xlib.h REQUIRED)
