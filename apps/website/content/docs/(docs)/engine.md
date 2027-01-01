@@ -127,9 +127,10 @@ Nothing is downloaded or compiled when a package is installed: only when
 engine only in mode `source` (the VST3 runtime's
 `vst3Runtime({ engine: { mode: 'source' } })`): a missing release is an
 error in the other modes, never a reason to compile for minutes. That build
-needs CMake, Ninja and Clang (on Windows, Visual Studio 2022 or later, or its
-Build Tools, with "Desktop development with C++": its MSVC, and its Ninja,
-which the build finds without a developer prompt).
+needs CMake, Ninja and Clang. On Windows, it needs Visual Studio 2022 or later, or
+its Build Tools, with "Desktop development with C++" and the individual component
+"C++ Clang Compiler for Windows" (or LLVM's own installer); the build finds them,
+and Visual Studio's Ninja, without a developer prompt.
 
 ## Debug and Release
 
@@ -149,7 +150,7 @@ UI for tests ([debug builds](/docs/cli/build#debug-builds)).
 | --------------- | ----------------------------- | ---------------------------------- |
 | macOS universal | arm64 and x86_64, one archive | macOS 12                           |
 | Linux x64       | x86_64, glibc                 | glibc 2.39 (Ubuntu 24.04) or newer |
-| Windows x64     | x64, MSVC                     | no Visual C++ Redistributable      |
+| Windows x64     | x64, MSVC's ABI               | no Visual C++ Redistributable      |
 
 Each platform builds its own plugins; there are none for other platforms.
 
@@ -203,7 +204,7 @@ it. Everything linked into a plugin has to use the same runtime, so a
 precompiled library your crate links needs an `MT` build (Rust's
 `crt-static`, which the runtime sets). A mismatch fails to link with `LNK2038`.
 
-Prebuilt engines are built with MSVC 19.44, so linking one needs Visual Studio 2022
+Prebuilt engines are built with Clang against MSVC 14.44's C++ library, so linking one needs Visual Studio 2022
 17.14 or newer.
 
 ## ABI versioning

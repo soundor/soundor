@@ -197,7 +197,7 @@ the public API. On Linux without a display, the editor tests run under
 
 `.github/workflows/vst3-host-artifacts.yml` (read-only) builds the release
 configuration on Linux x64 (clang), macOS (universal, macOS 12) and Windows
-x64 (MSVC), stages each executable with its provenance, runs the integration
+x64 (clang-cl), stages each executable with its provenance, runs the integration
 tests against the staged executable, headless without a display and then the
 editor tests (Xvfb on Linux), checks both slices of the macOS executable, and
 keeps `vst3-host-<sha>-<target>` for seven days. With `checks`, a Linux job,

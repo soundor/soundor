@@ -210,9 +210,9 @@ DirectWrite and the rest of `SoundorPlatformLibraries.cmake`'s).
 Everything links the static C runtime: the adapter and the engine's `-static`
 archives (`/MT`, `/MTd`), Rust with `+crt-static`; Rust's standard library
 names the release runtime in Debug builds too, so they drop it
-(`/NODEFAULTLIB`). CI compiles the adapter, with Ninja, with the MSVC toolset
-`engine/cmake/toolchain.json` pins (`v143`, 14.44), so authors' later `link.exe`
-read it.
+(`/NODEFAULTLIB`). CI compiles the adapter, with Ninja, with the `clang-cl`
+and against the MSVC toolset `engine/cmake/toolchain.json` pins (20.1.8; `v143`,
+14.44), so authors' later `link.exe` read it.
 
 ### The adapter and the engine
 

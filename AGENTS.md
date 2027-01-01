@@ -338,14 +338,16 @@ read the docs bundled with the installed package
   `@soundor/vst3-runtime` as a required one, for `soundor dev`, which opens
   the plugin in it. See `contribute/vst3-host.md`.
 - `native-toolchain` (`@soundor/native-toolchain`) — private, never
-  published: finds the compilers native builds use (Ninja; Clang on Linux;
-  on Windows MSVC, from the developer prompt or vswhere + `vcvars64.bat`,
-  `SOUNDOR_MSVC_VERSION` pinning the toolset) and sets up their environment,
-  never adding a flag. The engine, the VST3 runtime and the VST3 host take it
+  published: finds the compilers native builds use (Ninja; Clang, on
+  Windows `clang-cl` in MSVC's environment, from the developer prompt or
+  vswhere and `vcvars64.bat`; `SOUNDOR_CLANG_VERSION` and
+  `SOUNDOR_MSVC_VERSION` pin them) and sets up their environment, never
+  adding a flag. The engine, the VST3 runtime and the VST3 host take it
   as a `workspace:*` dev dependency and inline it into `dist`; a change
   reaches users only with a changeset for each consumer that should carry
   it. It is not an engine fingerprint input; `engine/cmake/toolchain.json` (the
-  MSVC toolset releases are built with, which CI applies) is. See
+  Clang and MSVC toolset Windows releases are built with, which CI applies)
+  is. See
   `contribute/native-toolchain.md`.
 - `configs/*` — private shared tsconfig and tsdown presets.
 - `apps/website` — soundor.dev (private, never published): Fumadocs on
@@ -491,9 +493,9 @@ framework or runtime package, rather than user-owned starter templates.
   source mode compiles the engine and the adapter, once per version, into the
   Soundor cache (an installed `engine()` builds only in mode `source`).
   Native builds (the engine, the adapter, the VST3 host) use Ninja on every
-  platform unless `CMAKE_GENERATOR` names another; on Windows in MSVC's
-  environment, which `@soundor/native-toolchain` sets up from `vcvars64.bat`
-  (CMake run by hand: a developer prompt, or
+  platform unless `CMAKE_GENERATOR` names another, and Clang only (MSVC's
+  `cl` is refused); on Windows `clang-cl` in MSVC's environment, which
+  `@soundor/native-toolchain` sets up from `vcvars64.bat` (CMake run by hand:
   `node native-toolchain/src/cli.ts run cmake ...`; CI never exports it into
   a job, as Git Bash's `link.exe` would shadow MSVC's). The supported
   platforms are these three.
