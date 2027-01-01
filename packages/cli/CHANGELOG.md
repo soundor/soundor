@@ -1,5 +1,20 @@
 # soundor
 
+## 0.26.3
+
+### Patch Changes
+
+- [#550](https://github.com/soundor/soundor/pull/550) [`9015f36`](https://github.com/soundor/soundor/commit/9015f36860d6656adbed2c86e691ff89128469e3) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Plugin builds now also find notices named `ThirdPartyNotices.txt`, `ThirdPartyNoticeText.txt`, `CopyrightNotice.txt`, `THIRD-PARTY-LICENSE`, `MIT-LICENSE` or `UNLICENSE` in npm packages and crates. The `soundor` and `@soundor/devtools-client` packages carry their own `LICENSE`, and the WebGL declarations carry Khronos' notice.
+
+  A font license no longer hides a missing code license in the same package. Builds report missing UI manifests and missing VST3 engine and SDK notices.
+
+- Updated dependencies [[`9015f36`](https://github.com/soundor/soundor/commit/9015f36860d6656adbed2c86e691ff89128469e3)]:
+  - @soundor/core@0.26.3
+  - @soundor/devtools-client@0.26.3
+  - @soundor/driver@0.26.3
+  - @soundor/config@0.26.3
+  - @soundor/devtools-server@0.26.3
+
 ## 0.26.2
 
 ### Patch Changes

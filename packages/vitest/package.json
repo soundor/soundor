@@ -1,6 +1,6 @@
 {
   "name": "@soundor/vitest",
-  "version": "0.26.2",
+  "version": "0.26.3",
   "description": "Soundor Vitest integration",
   "license": "MIT",
   "repository": {

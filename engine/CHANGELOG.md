@@ -1,5 +1,17 @@
 # @soundor/engine
 
+## 0.18.0
+
+### Minor Changes
+
+- [#553](https://github.com/soundor/soundor/pull/553) [`c8b6b7a`](https://github.com/soundor/soundor/commit/c8b6b7ad05eff65b317d1f1475ca56d0c7a2a5be) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Update ANGLE to M160 (`chromium/8195`), with upstream's fixes to its Metal, Direct3D 11 and Vulkan backends. In WebGL 2, primitive restart is always enabled, as the specification requires. The Vulkan backend now needs `VK_KHR_image_format_list`.
+
+- [#553](https://github.com/soundor/soundor/pull/553) [`63c75fe`](https://github.com/soundor/soundor/commit/63c75fe1409de53510e8422a087cfdb4b1287b07) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Update Skia to M160 (`chrome/m160`), the milestone ANGLE is at. It brings libpng 1.6.56 and Expat 2.7.4, with their security fixes for PNG images and SVG documents.
+
+### Patch Changes
+
+- [#550](https://github.com/soundor/soundor/pull/550) [`9015f36`](https://github.com/soundor/soundor/commit/9015f36860d6656adbed2c86e691ff89128469e3) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Expand native license coverage and include attribution for caniuse-lite in the bundled JavaScript tools. Standalone Skia and Hermes archives now include the reviewed notices, which are checked against upstream sources. The archives now also carry those of libdrm, volk, cJSON, AMD's FidelityFX SPD, Granite's ETC decoder and the Khronos headers (ANGLE), LLVM's support library, OpenBSD's and libc++'s regular expressions and ConvertUTF (Hermes), the SPIR-V headers (Skia), the Unicode data behind Hermes's and ada's tables, Khronos' WebGL IDL and Babel's helpers. Rebuild plugins with this version to ship them. The build now fails when ANGLE compiles third-party code without a notice, or when a dependency's pin changes without its notices being checked.
+
 ## 0.17.0
 
 ### Minor Changes

@@ -1,5 +1,13 @@
 # @soundor/web-runtime
 
+## 0.24.1
+
+### Patch Changes
+
+- Updated dependencies [[`c8b6b7a`](https://github.com/soundor/soundor/commit/c8b6b7ad05eff65b317d1f1475ca56d0c7a2a5be), [`9015f36`](https://github.com/soundor/soundor/commit/9015f36860d6656adbed2c86e691ff89128469e3), [`63c75fe`](https://github.com/soundor/soundor/commit/63c75fe1409de53510e8422a087cfdb4b1287b07)]:
+  - @soundor/engine@0.18.0
+  - @soundor/runtime-sdk@0.26.3
+
 ## 0.24.0
 
 ### Minor Changes

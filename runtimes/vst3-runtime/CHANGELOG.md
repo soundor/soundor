@@ -1,5 +1,17 @@
 # @soundor/vst3-runtime
 
+## 0.7.3
+
+### Patch Changes
+
+- [#550](https://github.com/soundor/soundor/pull/550) [`9015f36`](https://github.com/soundor/soundor/commit/9015f36860d6656adbed2c86e691ff89128469e3) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Plugin builds now also find notices named `ThirdPartyNotices.txt`, `ThirdPartyNoticeText.txt`, `CopyrightNotice.txt`, `THIRD-PARTY-LICENSE`, `MIT-LICENSE` or `UNLICENSE` in npm packages and crates. The `soundor` and `@soundor/devtools-client` packages carry their own `LICENSE`, and the WebGL declarations carry Khronos' notice.
+
+  A font license no longer hides a missing code license in the same package. Builds report missing UI manifests and missing VST3 engine and SDK notices.
+
+- Updated dependencies [[`c8b6b7a`](https://github.com/soundor/soundor/commit/c8b6b7ad05eff65b317d1f1475ca56d0c7a2a5be), [`9015f36`](https://github.com/soundor/soundor/commit/9015f36860d6656adbed2c86e691ff89128469e3), [`63c75fe`](https://github.com/soundor/soundor/commit/63c75fe1409de53510e8422a087cfdb4b1287b07)]:
+  - @soundor/engine@0.18.0
+  - @soundor/runtime-sdk@0.26.3
+
 ## 0.7.2
 
 ### Patch Changes

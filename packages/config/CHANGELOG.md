@@ -1,5 +1,13 @@
 # @soundor/config
 
+## 0.26.3
+
+### Patch Changes
+
+- Updated dependencies [[`9015f36`](https://github.com/soundor/soundor/commit/9015f36860d6656adbed2c86e691ff89128469e3)]:
+  - @soundor/core@0.26.3
+  - @soundor/expression@0.26.3
+
 ## 0.26.2
 
 ### Patch Changes
