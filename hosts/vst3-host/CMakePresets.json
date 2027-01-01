@@ -46,69 +46,132 @@
     }
   ],
   "buildPresets": [
-    { "name": "dev", "configurePreset": "dev", "configuration": "Debug" },
+    {
+      "name": "dev",
+      "configurePreset": "dev",
+      "configuration": "Debug",
+      "nativeToolOptions": [
+        "-k",
+        "0"
+      ]
+    },
     {
       "name": "release",
       "configurePreset": "release",
-      "configuration": "Release"
+      "configuration": "Release",
+      "nativeToolOptions": [
+        "-k",
+        "0"
+      ]
     },
     {
       "name": "sanitize",
       "configurePreset": "sanitize",
-      "configuration": "Debug"
+      "configuration": "Debug",
+      "nativeToolOptions": [
+        "-k",
+        "0"
+      ]
     },
-    { "name": "tidy", "configurePreset": "tidy", "configuration": "Debug" }
+    {
+      "name": "tidy",
+      "configurePreset": "tidy",
+      "configuration": "Debug",
+      "nativeToolOptions": [
+        "-k",
+        "0"
+      ]
+    }
   ],
   "testPresets": [
     {
       "name": "dev",
       "configurePreset": "dev",
       "configuration": "Debug",
-      "output": { "outputOnFailure": true }
+      "output": {
+        "outputOnFailure": true
+      }
     },
     {
       "name": "release",
       "configurePreset": "release",
       "configuration": "Release",
-      "output": { "outputOnFailure": true }
+      "output": {
+        "outputOnFailure": true
+      }
     },
     {
       "name": "sanitize",
       "configurePreset": "sanitize",
       "configuration": "Debug",
-      "output": { "outputOnFailure": true }
+      "output": {
+        "outputOnFailure": true
+      }
     }
   ],
   "workflowPresets": [
     {
       "name": "dev",
       "steps": [
-        { "type": "configure", "name": "dev" },
-        { "type": "build", "name": "dev" },
-        { "type": "test", "name": "dev" }
+        {
+          "type": "configure",
+          "name": "dev"
+        },
+        {
+          "type": "build",
+          "name": "dev"
+        },
+        {
+          "type": "test",
+          "name": "dev"
+        }
       ]
     },
     {
       "name": "release",
       "steps": [
-        { "type": "configure", "name": "release" },
-        { "type": "build", "name": "release" },
-        { "type": "test", "name": "release" }
+        {
+          "type": "configure",
+          "name": "release"
+        },
+        {
+          "type": "build",
+          "name": "release"
+        },
+        {
+          "type": "test",
+          "name": "release"
+        }
       ]
     },
     {
       "name": "sanitize",
       "steps": [
-        { "type": "configure", "name": "sanitize" },
-        { "type": "build", "name": "sanitize" },
-        { "type": "test", "name": "sanitize" }
+        {
+          "type": "configure",
+          "name": "sanitize"
+        },
+        {
+          "type": "build",
+          "name": "sanitize"
+        },
+        {
+          "type": "test",
+          "name": "sanitize"
+        }
       ]
     },
     {
       "name": "tidy",
       "steps": [
-        { "type": "configure", "name": "tidy" },
-        { "type": "build", "name": "tidy" }
+        {
+          "type": "configure",
+          "name": "tidy"
+        },
+        {
+          "type": "build",
+          "name": "tidy"
+        }
       ]
     }
   ]

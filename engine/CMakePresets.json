@@ -166,72 +166,135 @@
     {
       "name": "dev",
       "configurePreset": "dev",
-      "configuration": "Debug"
+      "configuration": "Debug",
+      "nativeToolOptions": [
+        "-k",
+        "0"
+      ]
     },
     {
       "name": "sanitize",
       "configurePreset": "sanitize",
-      "configuration": "Debug"
+      "configuration": "Debug",
+      "nativeToolOptions": [
+        "-k",
+        "0"
+      ]
     },
     {
       "name": "tidy",
       "configurePreset": "tidy",
-      "configuration": "Debug"
+      "configuration": "Debug",
+      "nativeToolOptions": [
+        "-k",
+        "0"
+      ]
     },
     {
       "name": "bench",
       "configurePreset": "bench",
       "configuration": "Release",
-      "targets": ["soundor_run_ui", "soundor_stream_benchmark"]
+      "targets": [
+        "soundor_run_ui",
+        "soundor_stream_benchmark"
+      ],
+      "nativeToolOptions": [
+        "-k",
+        "0"
+      ]
     },
     {
       "name": "prebuilt-debug",
       "configurePreset": "prebuilt-debug",
       "configuration": "Debug",
-      "targets": ["soundor_engine_stage"]
+      "targets": [
+        "soundor_engine_stage"
+      ],
+      "nativeToolOptions": [
+        "-k",
+        "0"
+      ]
     },
     {
       "name": "prebuilt-debug-static",
       "configurePreset": "prebuilt-debug-static",
       "configuration": "Debug",
-      "targets": ["soundor_engine_stage"]
+      "targets": [
+        "soundor_engine_stage"
+      ],
+      "nativeToolOptions": [
+        "-k",
+        "0"
+      ]
     },
     {
       "name": "prebuilt-check-debug",
       "configurePreset": "prebuilt-check-debug",
-      "configuration": "Debug"
+      "configuration": "Debug",
+      "nativeToolOptions": [
+        "-k",
+        "0"
+      ]
     },
     {
       "name": "prebuilt-check-debug-static",
       "configurePreset": "prebuilt-check-debug-static",
-      "configuration": "Debug"
+      "configuration": "Debug",
+      "nativeToolOptions": [
+        "-k",
+        "0"
+      ]
     },
     {
       "name": "prebuilt-release",
       "configurePreset": "prebuilt-release",
       "configuration": "Release",
-      "targets": ["soundor_engine_stage"]
+      "targets": [
+        "soundor_engine_stage"
+      ],
+      "nativeToolOptions": [
+        "-k",
+        "0"
+      ]
     },
     {
       "name": "prebuilt-release-static",
       "configurePreset": "prebuilt-release-static",
       "configuration": "Release",
-      "targets": ["soundor_engine_stage"]
+      "targets": [
+        "soundor_engine_stage"
+      ],
+      "nativeToolOptions": [
+        "-k",
+        "0"
+      ]
     },
     {
       "name": "prebuilt-check-release",
       "configurePreset": "prebuilt-check-release",
-      "configuration": "Release"
+      "configuration": "Release",
+      "nativeToolOptions": [
+        "-k",
+        "0"
+      ]
     },
     {
       "name": "prebuilt-check-release-static",
       "configurePreset": "prebuilt-check-release-static",
-      "configuration": "Release"
+      "configuration": "Release",
+      "nativeToolOptions": [
+        "-k",
+        "0"
+      ]
     },
     {
       "name": "wasm",
       "configurePreset": "wasm",
-      "configuration": "Release"
+      "configuration": "Release",
+      "nativeToolOptions": [
+        "-k",
+        "0"
+      ]
     }
   ],
   "testPresets": [
