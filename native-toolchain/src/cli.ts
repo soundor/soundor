@@ -1,12 +1,13 @@
 // node native-toolchain/src/cli.ts <command>
 //
 //   run <program> [args...]   runs <program> in the environment native builds
-//                             use (compilerEnvironment): on Windows, MSVC's,
-//                             without a developer prompt; on Linux, Clang
-//                             unless CC/CXX name a compiler; CMAKE_GENERATOR
+//                             use (compilerEnvironment): Clang unless CC/CXX
+//                             name a compiler; on Windows, clang-cl in MSVC's
+//                             without a developer prompt; CMAKE_GENERATOR
 //                             Ninja unless it names another. Exits with its
 //                             status.
 //   msvc                      prints the MSVC it finds (Windows)
+//   clang                     prints the clang-cl it finds (Windows)
 //
 // For this repository's scripts and CI, which call CMake directly
 // (`cmake --workflow --preset dev`): with Ninja, every configure, build and
@@ -17,6 +18,7 @@ import { spawnSync } from 'node:child_process';
 
 import {
   compilerEnvironment,
+  findClangCl,
   findMsvc,
   isNativeToolchainError,
   withNinja,
@@ -39,9 +41,12 @@ try {
   } else if (command === 'msvc') {
     const msvc = findMsvc(process.env);
     console.log(`MSVC ${msvc.version}: ${msvc.toolsDir} (${msvc.source})`);
+  } else if (command === 'clang') {
+    const clang = findClangCl(findMsvc(process.env));
+    console.log(`Clang ${clang.version}: ${clang.path}`);
   } else {
     console.error(
-      'usage: node native-toolchain/src/cli.ts run <program> [args...] | msvc',
+      'usage: node native-toolchain/src/cli.ts run <program> [args...] | msvc | clang',
     );
     process.exit(2);
   }

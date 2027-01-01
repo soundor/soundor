@@ -1,5 +1,5 @@
 name: Native toolchain
-description: Ninja on every platform, and on Windows the MSVC toolset the engine's releases are built with (engine/cmake/toolchain.json), found by @soundor/native-toolchain
+description: Ninja on every platform, and on Windows the Clang and the MSVC toolset the engine's releases are built with (engine/cmake/toolchain.json), found by @soundor/native-toolchain
 
 runs:
   using: composite
@@ -14,24 +14,28 @@ runs:
       shell: bash
       run: echo "CMAKE_GENERATOR=Ninja" >> "$GITHUB_ENV"
 
-    # What releases are built with, not the runner's newest: the oldest MSVC
-    # that can link a prebuilt engine (engine/cmake/toolchain.json). Never exported
+    # What releases are built with, not the runner's newest: clang-cl, and the
+    # oldest MSVC that can link a prebuilt engine (engine/cmake/toolchain.json). Never exported
     # into the job's environment: in Git Bash, Git's own link.exe comes first
     # on PATH, and Rust would link with it. Each native build sets MSVC's up
     # itself (@soundor/native-toolchain; steps that call CMake directly run
     # it through `node native-toolchain/src/cli.ts run`), reading
-    # SOUNDOR_MSVC_VERSION. SOUNDOR_MSVC_TOOLSET names the native dependency
+    # SOUNDOR_CLANG_VERSION and SOUNDOR_MSVC_VERSION. SOUNDOR_MSVC_TOOLSET names the native dependency
     # caches and releases.
-    - name: Select the MSVC toolset (Windows)
+    - name: Select Clang and the MSVC toolset (Windows)
       if: runner.os == 'Windows'
       shell: bash
       run: |
         version=$(node -p "require('./engine/cmake/toolchain.json').msvc.version")
+        clang=$(node -p "require('./engine/cmake/toolchain.json').clang.version")
         toolset=$(node -p "require('./engine/cmake/toolchain.json').msvc.toolset")
+        echo "SOUNDOR_CLANG_VERSION=$clang" >> "$GITHUB_ENV"
         echo "SOUNDOR_MSVC_VERSION=$version" >> "$GITHUB_ENV"
         echo "SOUNDOR_MSVC_TOOLSET=$toolset-$version" >> "$GITHUB_ENV"
 
-    - name: Find MSVC (Windows)
+    - name: Find MSVC and Clang (Windows)
       if: runner.os == 'Windows'
       shell: bash
-      run: node native-toolchain/src/cli.ts msvc
+      run: |
+        node native-toolchain/src/cli.ts msvc
+        node native-toolchain/src/cli.ts clang

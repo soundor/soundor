@@ -10,13 +10,20 @@
  *
  * Generator: Ninja on every platform, unless CMAKE_GENERATOR names another.
  * Compilers: Clang on Linux (unless CC/CXX name one), Apple Clang on macOS,
- * MSVC on Windows, from the developer environment or Visual Studio's
- * vcvars64.bat (./msvc.ts).
+ * clang-cl on Windows (./clang.ts), in MSVC's environment: the developer's, or
+ * Visual Studio's vcvars64.bat's (./msvc.ts).
  */
 
+import { findClangCl } from './clang.ts';
 import { getVariable, withVariables } from './environment.ts';
 import { findMsvc, type MsvcOptions } from './msvc.ts';
 
+export {
+  CLANG_VERSION_VARIABLE,
+  findClangCl,
+  type ClangCl,
+  type ClangOptions,
+} from './clang.ts';
 export { getVariable, withVariables } from './environment.ts';
 export { isNativeToolchainError, NativeToolchainError } from './errors.ts';
 export {
@@ -32,11 +39,12 @@ export {
 
 /**
  * The environment native builds run in (CMake's configure, build and tests,
- * which compile with it too):
+ * which compile with it too). Soundor's native code builds with Clang only:
  *
- * - Linux: Clang wherever CC or CXX does not name a compiler, as Soundor's
- *   native code builds with Clang only and `cc` may be GCC.
- * - Windows: MSVC's (findMsvc), which Ninja needs at every step.
+ * - Linux: Clang wherever CC or CXX does not name a compiler, as `cc` may be
+ *   GCC.
+ * - Windows: MSVC's (findMsvc), which Ninja needs at every step, with
+ *   clang-cl (findClangCl) unless CC or CXX names a compiler.
  * - macOS: as it is (Apple Clang).
  */
 export function compilerEnvironment(
@@ -50,20 +58,19 @@ export function compilerEnvironment(
       CC: env['CC'] || 'clang',
       CXX: env['CXX'] || 'clang++',
     };
-  return toolEnvironment(env, platform, options);
-}
-
-/**
- * The environment to run build tools in without choosing a compiler: MSVC's
- * on Windows (findMsvc), which Ninja needs at every step; elsewhere <env> as
- * it is. For builds that take any C++ compiler (the VST3 host).
- */
-export function toolEnvironment(
-  env: NodeJS.ProcessEnv = process.env,
-  platform: NodeJS.Platform = process.platform,
-  options: MsvcOptions = {},
-): NodeJS.ProcessEnv {
-  return platform === 'win32' ? findMsvc(env, options).env : env;
+  if (platform !== 'win32') return env;
+  const msvc = findMsvc(env, options);
+  const cc = getVariable(env, 'CC');
+  const cxx = getVariable(env, 'CXX');
+  if (cc && cxx) return msvc.env;
+  const clang = findClangCl(msvc, options.deps ? { deps: options.deps } : {});
+  // By name, its directory first on PATH: CC and CXX can hold arguments, so
+  // a path with spaces in them is ambiguous.
+  return withVariables(msvc.env, {
+    PATH: `${clang.directory};${getVariable(msvc.env, 'PATH') ?? ''}`,
+    CC: cc || 'clang-cl',
+    CXX: cxx || 'clang-cl',
+  });
 }
 
 /** CMake's generator arguments: Ninja, unless CMAKE_GENERATOR names one. */

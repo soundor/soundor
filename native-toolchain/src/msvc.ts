@@ -1,7 +1,7 @@
 /**
- * MSVC, as Soundor's Windows builds use it: its tools (cl.exe, link.exe,
- * rc.exe, ...) and the environment they run in (PATH, INCLUDE, LIB, ...),
- * which the Visual Studio generator used to set up itself and Ninja does not.
+ * MSVC, as Soundor's Windows builds use it: its headers, libraries and tools
+ * (link.exe, rc.exe, ...) and the environment they run in (PATH, INCLUDE, LIB,
+ * ...), which Ninja does not set up. Clang compiles in it (./clang.ts).
  *
  *   1. A developer environment that is already set up (a "x64 Native Tools"
  *      prompt, vcvars64.bat run before): used as it is.
@@ -80,7 +80,8 @@ export function clearMsvcCache(): void {
   found.clear();
 }
 
-function matches(version: string, wanted: string): boolean {
+/** Whether <version> is <wanted>, or a more exact one of it. */
+export function matchesVersion(version: string, wanted: string): boolean {
   return version === wanted || version.startsWith(`${wanted}.`);
 }
 
@@ -237,7 +238,7 @@ export function findMsvc(
       throw new NativeToolchainError(
         `The developer environment targets ${arch}: Soundor builds for x64. Use the "x64 Native Tools Command Prompt", or run vcvars64.bat.`,
       );
-    if (wanted !== undefined && !matches(version, wanted))
+    if (wanted !== undefined && !matchesVersion(version, wanted))
       throw new NativeToolchainError(
         `The developer environment has MSVC ${version || '(unknown version)'}, but ${MSVC_VERSION_VARIABLE} asks for ${wanted}: run vcvars64.bat -vcvars_ver=${wanted}, or build outside it.`,
       );
