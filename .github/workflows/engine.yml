@@ -45,20 +45,6 @@ jobs:
           # cache: the native dependency cache to share with Verify's jobs
           # where the builds are the same.
           - {
-              target: linux-x64,
-              os: ubuntu-24.04,
-              cc: clang,
-              cxx: clang++,
-              cache: linux-clang,
-            }
-          - {
-              target: macos-universal,
-              os: [self-hosted, macOS],
-              cc: clang,
-              cxx: clang++,
-              cache: macos-universal,
-            }
-          - {
               name: windows-x64-dynamic,
               target: windows-x64,
               os: windows-2025,
@@ -226,6 +212,7 @@ jobs:
   # engine({ target: 'web' }) from a manifest naming it.
   wasm:
     name: Build (web)
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

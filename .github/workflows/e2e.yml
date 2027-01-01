@@ -44,12 +44,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: linux-x64, os: ubuntu-24.04, host-target: linux-x64-gnu }
-          - {
-              target: macos-universal,
-              os: [self-hosted, macOS],
-              host-target: darwin-universal,
-            }
           - { target: windows-x64, os: windows-2025, host-target: win32-x64 }
     defaults:
       run:

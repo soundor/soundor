@@ -71,12 +71,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: linux-x64, os: ubuntu-24.04, host: linux-x64-gnu }
-          - {
-              target: macos-universal,
-              os: [self-hosted, macOS],
-              host: darwin-universal,
-            }
           - { target: windows-x64, os: windows-2025, host: win32-x64 }
     defaults:
       run:
@@ -237,6 +231,7 @@ jobs:
   # the sources are the same on every target.
   static-analysis:
     name: Static analysis
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:

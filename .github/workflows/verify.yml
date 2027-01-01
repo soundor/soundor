@@ -3,8 +3,6 @@ name: Verify
 on:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
 
 concurrency:
   group: verify-${{ github.event.pull_request.number || github.ref }}

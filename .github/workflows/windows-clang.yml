@@ -1,0 +1,47 @@
+name: Windows Clang (trial)
+
+# TEMPORARY: Verify's native jobs on Windows only. Never merged.
+on:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: windows-clang-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  engine:
+    name: Engine
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/engine.yml
+  host:
+    name: VST3 (host)
+    permissions:
+      contents: read
+    uses: ./.github/workflows/vst3-host-artifacts.yml
+    with:
+      checks: false
+  e2e:
+    name: E2E
+    needs: [engine, host]
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/e2e.yml
+    with:
+      build-engine: true
+      build-host: true
+  vst3:
+    name: VST3 (vst3-runtime)
+    needs: [engine, host]
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/vst3.yml
+    with:
+      build-engine: true
+      build-host: true

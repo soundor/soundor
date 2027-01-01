@@ -32,13 +32,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: linux-x64-gnu, os: ubuntu-24.04, cc: clang, cxx: clang++ }
-          - {
-              target: darwin-universal,
-              os: [self-hosted, macOS],
-              cc: clang,
-              cxx: clang++,
-            }
           - { target: win32-x64, os: windows-2025 }
     defaults:
       run:
