@@ -1,5 +1,13 @@
 # @soundor/vst3-host
 
+## 0.4.2
+
+### Patch Changes
+
+- [#557](https://github.com/soundor/soundor/pull/557) [`2e8fdb2`](https://github.com/soundor/soundor/commit/2e8fdb24cddf0eb30ea2566a960ee87994aa8dec) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Build the host with Clang on every platform, on Windows with `clang-cl`.
+- Updated dependencies []:
+  - @soundor/core@0.26.4
+
 ## 0.4.1
 
 ### Patch Changes

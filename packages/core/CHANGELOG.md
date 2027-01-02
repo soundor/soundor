@@ -1,5 +1,12 @@
 # @soundor/core
 
+## 0.26.4
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @soundor/environment@0.26.4
+
 ## 0.26.3
 
 ### Patch Changes

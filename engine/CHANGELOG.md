@@ -1,5 +1,13 @@
 # @soundor/engine
 
+## 0.19.0
+
+### Minor Changes
+
+- [#560](https://github.com/soundor/soundor/pull/560) [`d51b0bb`](https://github.com/soundor/soundor/commit/d51b0bbea74b9878f117c1f3346e6277e57bccfb) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Run JavaScript on Hermes V1 (`260318099.0.9`, the release React Native ships), still interpreted only. In Soundor's benchmarks the UI's own JavaScript takes about 20% less time in React updates, 30% less in draw-call-heavy Three.js scenes and 70% less in JSON work, and a UI's bytecode is about 16% smaller. The engine's heap starts about 0.4 MB larger. UI bundles are compiled again by the next build.
+
+- [#557](https://github.com/soundor/soundor/pull/557) [`2e8fdb2`](https://github.com/soundor/soundor/commit/2e8fdb24cddf0eb30ea2566a960ee87994aa8dec) Thanks [@dm-balakin](https://github.com/dm-balakin)! - Build the engine and its dependencies (Skia, ANGLE and Hermes) with Clang on Windows too: `clang-cl`, with MSVC's ABI, C++ library and linker. Skia's CPU drawing uses SIMD there now, which makes drawing UIs and 2D canvases faster. Plugins linking a prebuilt engine need nothing new. Building the engine from source on Windows now needs Clang ("C++ Clang Compiler for Windows" in the Visual Studio Installer, or LLVM) beside Visual Studio's C++ tools, and refuses MSVC's `cl`. In a source checkout on Windows, the published WebAssembly core is found again: its sources' line endings no longer count as a difference.
+
 ## 0.18.0
 
 ### Minor Changes

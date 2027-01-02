@@ -1,5 +1,9 @@
 # @soundor/react
 
+## 0.26.4
+
+No changes in this release.
+
 ## 0.26.3
 
 No changes in this release.

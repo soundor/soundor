@@ -1,5 +1,16 @@
 # soundor
 
+## 0.26.4
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @soundor/driver@0.26.4
+  - @soundor/config@0.26.4
+  - @soundor/core@0.26.4
+  - @soundor/devtools-client@0.26.4
+  - @soundor/devtools-server@0.26.4
+
 ## 0.26.3
 
 ### Patch Changes
