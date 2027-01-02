@@ -86,10 +86,17 @@ TEST_SUITE("Context")
         // functions (Hermes's print, gc, TextEncoder) are not part of it. The
         // Web platform layer adds deliberate globals later; none exist by
         // default.
-        for (const char* absent :
-             { "window",  "document", "self",        "global",       "process",   "require",   "module",
-               "console", "print",    "scriptArgs",  "std",          "os",        "gc",        "performance",
-               "atob",    "btoa",     "TextEncoder", "DOMException", "navigator", "setTimeout" })
+        for (const char* absent : { "window",      "document",
+                                    "self",        "global",
+                                    "process",     "require",
+                                    "module",      "console",
+                                    "print",       "scriptArgs",
+                                    "std",         "os",
+                                    "gc",          "performance",
+                                    "atob",        "btoa",
+                                    "TextEncoder", "DOMException",
+                                    "navigator",   "setTimeout",
+                                    "TextDecoder", "HermesAsyncIteratorsInternal" })
         {
             CAPTURE(absent);
             auto type = context.evaluateScript(std::string("typeof ") + absent);

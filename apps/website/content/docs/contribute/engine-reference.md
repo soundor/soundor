@@ -364,10 +364,9 @@ reject strings likewise.
 
 The host still compiles source where the compiler is linked
 (`Context::evaluateScript`, `evaluateModule`: development and the tests). That
-is what Hermes compiles itself, with block scoping: no classes (Hermes's
-experimental ones lose `super(message)` when extending Error) and no async
-arrow functions; top-level `let`/`const` belong to their script. Modules are
-lowered for it beforehand instead (below).
+is what Hermes compiles itself, with block scoping and without async
+generators; top-level `let`/`const` belong to their script. Modules are
+lowered for it beforehand (below).
 
 ### Modules
 
@@ -381,10 +380,10 @@ runs, so a cycle sees the exports made so far, as CommonJS does; `require()`
 is synchronous, so only an entry module may await at top level.
 
 `toNativeModule()` (`@soundor/engine/native-module`,
-`scripts/native-module.ts`) makes this form from an ES module with Babel, lowering the syntax Hermes compiles only experimentally or not at
-all: classes (their fields, private members and static blocks), `let`/`const`
+`scripts/native-module.ts`) makes this form from an ES module with Babel, lowering classes (their fields, private members and static blocks), `let`/`const`
 block scoping, async functions and generators (into generators) and
-`for await`. Private members become properties keyed by symbols of their own,
+`for await`. Hermes V1 compiles most of this itself (async generators and
+block scoping only behind flags); the lowering has not been reduced to it yet. Private members become properties keyed by symbols of their own,
 unchecked: much faster in the interpreter than the spec's WeakMaps, but
 visible to `Object.getOwnPropertySymbols()`, and reading one on an object
 without it gives `undefined` instead of throwing a TypeError. `let` and
@@ -1873,11 +1872,15 @@ back to that thread before touching JavaScript.
 
 Each `Context` is a Hermes runtime of its own, and each has a thread of
 Hermes's own: its collector (Hades) collects the old generation concurrently
-there, while JavaScript keeps running, and finalizes what it collects there
-too. That thread runs no JavaScript, and Soundor's finalizers only queue:
+there, while JavaScript keeps running. Native objects a collected one owned
+(host functions, native state) are destroyed on a second thread, Hermes's
+finalizer thread, which starts with the first of them and ends with the
+context. Neither runs JavaScript, and Soundor's finalizers only queue:
 FinalizationRegistry cells go to the context under a mutex, and are reported
 on the context's thread when its jobs drain (`ContextState::runFinalizers`). A host
-with ten plugin editors open has ten of these threads. With a time limit,
+with ten plugin editors open has ten of each. Where the compiler is linked (development),
+a third compiles source, and ends a second after its last use: production
+plugins have none. With a time limit,
 Hermes has one more thread per plugin binary (its `time-limit-monitor`),
 asleep until a deadline passes, when it asks the engine to stop.
 
@@ -2140,16 +2143,16 @@ verified by SHA-256, and built privately. See `cmake/SoundorDependencies.cmake`.
 Three.js is installed by `pnpm install` from the workspace catalog; CMake
 lowers its modules for the native GPU tests without downloading another copy.
 
-| Dependency | Version                 | License          | Role                                                            |
-| ---------- | ----------------------- | ---------------- | --------------------------------------------------------------- |
-| Hermes     | main (`602befe`)        | MIT              | JavaScript engine (shipped: the interpreter; built from source) |
-| QuickJS-NG | v0.17.0 (`6d46d07`)     | MIT              | Unicode tables for Hermes on Linux (shipped: libunicode)        |
-| ada        | v3.4.4 (`8d50724`)      | MIT / Apache-2.0 | WHATWG URL parser (shipped, ~370 KB stripped)                   |
-| Yoga       | v3.2.1 (`042f501`)      | MIT              | flexbox layout (shipped)                                        |
-| Skia       | m160 (`6a0ecb7`)        | BSD-3-Clause     | 2D rendering (shipped; built from source)                       |
-| ANGLE      | M160 (`2172a75`)        | BSD-3-Clause     | OpenGL ES 3 on the GPU (shipped; built from source)             |
-| doctest    | v2.5.3 (`2d0a935`)      | MIT              | test framework (tests only)                                     |
-| three      | workspace catalog (npm) | MIT              | WebGL compatibility tests (tests only)                          |
+| Dependency | Version                      | License          | Role                                                            |
+| ---------- | ---------------------------- | ---------------- | --------------------------------------------------------------- |
+| Hermes     | V1 260318099.0.9 (`68272ab`) | MIT              | JavaScript engine (shipped: the interpreter; built from source) |
+| QuickJS-NG | v0.17.0 (`6d46d07`)          | MIT              | Unicode tables for Hermes on Linux (shipped: libunicode)        |
+| ada        | v3.4.4 (`8d50724`)           | MIT / Apache-2.0 | WHATWG URL parser (shipped, ~370 KB stripped)                   |
+| Yoga       | v3.2.1 (`042f501`)           | MIT              | flexbox layout (shipped)                                        |
+| Skia       | m160 (`6a0ecb7`)             | BSD-3-Clause     | 2D rendering (shipped; built from source)                       |
+| ANGLE      | M160 (`2172a75`)             | BSD-3-Clause     | OpenGL ES 3 on the GPU (shipped; built from source)             |
+| doctest    | v2.5.3 (`2d0a935`)           | MIT              | test framework (tests only)                                     |
+| three      | workspace catalog (npm)      | MIT              | WebGL compatibility tests (tests only)                          |
 
 Hermes is built by its own CMake, once per machine and configuration
 (revision, Soundor's patches, compiler, platform, architectures), into
@@ -2809,7 +2812,8 @@ need no engine artifact build.
 Every archive carries `licenses/`: the notices that ship with each linked
 dependency (Skia, Hermes and ANGLE per third-party library), plus those
 in this package's `licenses/` for what they leave out: Skia's image libraries
-and SPIR-V headers, the code embedded in Hermes (LLVM's support library, dtoa,
+and SPIR-V headers, the code embedded in Hermes (LLVM's support library, dtoa, fast_float,
+Dragonbox, zip, the iterator helpers and `Math.sumPrecise`,
 OpenBSD's and libc++'s regular expressions), the Unicode data behind its and
 ada's tables, ada, Yoga, the WebGL IDL and Babel's helpers. Staging fails when
 a linked component has no notice, and when a pinned revision is not the one

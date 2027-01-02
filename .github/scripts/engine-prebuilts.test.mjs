@@ -104,8 +104,10 @@ function stage(target, variant, edit = (metadata) => metadata) {
   const directory = mkdtempSync(join(work, 'stage-'));
   const debug = variant.startsWith('debug');
   const staticCrt = variant.endsWith('-static');
-  const hermes = ['hermes/lib/libhermesVMRuntime.a', 'hermes/lib/libjsi.a'];
-  if (debug) hermes.push('hermes/lib/libhermesParser.a');
+  const hermes = [
+    `hermes/lib/libhermesvm${debug ? '' : 'lean'}_a.a`,
+    'hermes/lib/libjsi.a',
+  ];
   const metadata = edit({
     format: 1,
     engine: {
@@ -304,10 +306,10 @@ describe('pack', () => {
       ...m,
       link: {
         ...m.link,
-        hermes: [...m.link.hermes, 'hermes/lib/libhermesParser.a'],
+        hermes: [...m.link.hermes, 'hermes/lib/libhermesvm_a.a'],
       },
     }));
-    writeFileSync(join(source, 'hermes/lib/libhermesParser.a'), 'parser');
+    writeFileSync(join(source, 'hermes/lib/libhermesvm_a.a'), 'compiler');
     await assert.rejects(
       pack(source, join(work, 'rejected'), planned),
       /compiler/,

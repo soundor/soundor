@@ -38,8 +38,8 @@ endfunction()
 file(COPY "${FILES}/SoundorHermes.h" "${FILES}/SoundorHermes.inc" DESTINATION "${SOURCE}/API/hermes")
 
 soundor_hermes_patch(API/hermes/hermes.cpp
-  "#include \"hermes.h\"\n"
-  "#include \"hermes.h\"\n\n// Soundor: SoundorHermes.inc, appended below, reaches into HermesRuntimeImpl.\nstruct SoundorHermesAccess;\n")
+  "#include <hermes/hermes.h>\n"
+  "#include <hermes/hermes.h>\n\n// Soundor: SoundorHermes.inc, appended below, reaches into HermesRuntimeImpl.\nstruct SoundorHermesAccess;\n")
 soundor_hermes_patch(API/hermes/hermes.cpp
   "  friend struct ::HermesTestHelper;\n"
   "  friend struct ::HermesTestHelper;\n  friend struct ::SoundorHermesAccess;\n")

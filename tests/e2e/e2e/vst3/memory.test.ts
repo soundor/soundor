@@ -99,10 +99,14 @@ test.skipIf(process.platform !== 'linux')(
     // Allocator and driver noise, not a leak per open. Measured on Linux
     // (Vulkan, 4 CPUs): 10 opens grew it by 7.5 MB before the fixes for #376
     // and #377; 15 opens grew it by 2 to 3 MB after them.
+    // Since Hermes V1, 30 opens grow this debug plugin by 7 to 11 MB and then
+    // no further (130 opens measured): V1 compiles the UI's source on a thread
+    // of its own, whose memory glibc keeps in other arenas. A production
+    // plugin has no compiler; without that thread it grew by 1 to 2 MB.
     expect(
       after.anonymous - before.anonymous,
       `anonymous memory grew from ${megabytes(before.anonymous)} to ${megabytes(after.anonymous)}`,
-    ).toBeLessThan(5);
+    ).toBeLessThan(15);
   },
   180_000,
 );

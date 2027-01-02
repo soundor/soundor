@@ -81,6 +81,15 @@ foreach(file regcomp.c regstrlcpy.c)
   soundor_check_notice(hermes/openbsd-regex/NOTICE "${llvh}/lib/Support/${file}" "/*")
 endforeach()
 soundor_check_notice(hermes/convertutf/NOTICE "${llvh}/lib/Support/ConvertUTF.cpp" "/*\n * Copyright")
+soundor_check_notice(hermes/iterator-helpers/NOTICE
+  "${source}/lib/InternalJavaScript/05-IteratorHelperDependencies.js" "/**\n * MIT License")
+soundor_check_notice(hermes/math-sum/NOTICE
+  "${source}/lib/InternalJavaScript/20-MathPrototypeSumPrecise.js" "/**\n * BSD 3-Clause License")
+soundor_check_notice(hermes/fast_float/NOTICE
+  "${source}/external/fast_float/fast_float/fast_float.h" "// fast_float by" "\n\n")
+soundor_check_notice(hermes/dragonbox/NOTICE
+  "${source}/external/dragonbox/dragonbox/dragonbox.h" "// Copyright" "\n\n")
+soundor_check_notice(hermes/zip/UNLICENSE "${source}/external/zip/UNLICENSE")
 if(unicode)
   soundor_check_notice(hermes/quickjs-ng/LICENSE "${unicode_source}/LICENSE")
   soundor_check_notice(unicode/LICENSE "${unicode_source}/libunicode-table.h" "UNICODE LICENSE")
@@ -131,7 +140,7 @@ endif()
 message(STATUS "Hermes: configuring")
 run(${CMAKE_COMMAND} ${configure})
 message(STATUS "Hermes: building (once per machine; several minutes)")
-run(${CMAKE_COMMAND} --build "${build}" --config Release --target hermesvm hermesvmlean hermesc)
+run(${CMAKE_COMMAND} --build "${build}" --config Release --target hermesvm_a hermesvmlean_a hermesc)
 
 set(stage "${work}/out")
 file(MAKE_DIRECTORY "${stage}/include/hermes/Public" "${stage}/include/jsi" "${stage}/bin")

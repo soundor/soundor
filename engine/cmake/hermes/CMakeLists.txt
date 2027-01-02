@@ -23,7 +23,8 @@ set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
 # Hermes's API marks itself default-visible (or dllexport) for a shared
 # libhermes. Linked statically into a plugin, nothing of it may be exported:
 # Soundor's headers see the same empty definitions (SoundorHermes.cmake).
-add_compile_definitions(JSI_EXPORT= HERMES_EXPORT=)
+# SHERMES_EXPORT marks the C API that natively compiled units would call.
+add_compile_definitions(JSI_EXPORT= HERMES_EXPORT= SHERMES_EXPORT=)
 # A section per function and object, so that a plugin's link drops what it
 # never calls (the generated setup.cmake links Release plugins with
 # --gc-sections / -dead_strip). clang-cl's Release builds do this already (/O2).
@@ -34,6 +35,9 @@ else()
   # it does not know, in every file (-fvisibility=hidden, -frtti: both what it
   # does anyway).
   add_compile_options(-w)
+  # And it takes CMake's /EHsc away for its own -fexceptions, which clang-cl
+  # ignores.
+  add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/EHsc>")
 endif()
 
 # Only the VM, its JSI API and hermesc: no inspector/debugger, tests or other
@@ -48,9 +52,22 @@ set(HERMES_ENABLE_WERROR OFF CACHE BOOL "" FORCE)
 set(HERMES_THREAD_SAFETY_ANALYSIS OFF CACHE BOOL "" FORCE)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 # Running out of JavaScript heap throws (JSOutOfMemoryError) instead of
-# aborting: a plugin must not take its host down. The VM is then compiled
-# with exceptions and RTTI.
+# aborting: a plugin must not take its host down. Hermes then compiles the VM
+# with exceptions, but not with RTTI: its copies of the standard library's
+# typeinfo and vtables would differ from the engine's they are linked with, and
+# on macOS, which compares typeinfo by address, catch (const std::exception&)
+# would miss.
 set(HERMESVM_EXCEPTION_ON_OOM ON CACHE BOOL "" FORCE)
+set(HERMES_ENABLE_RTTI ON)
+# The interpreter only.
+set(HERMESVM_ALLOW_JIT 0 CACHE STRING "" FORCE)
+# No host additions to the global object (TextEncoder, TextDecoder): the Web
+# layer brings its own.
+set(HERMES_ENABLE_CORE_EXTENSIONS OFF CACHE BOOL "" FORCE)
+set(HERMES_ENABLE_CONTRIB_EXTENSIONS OFF CACHE BOOL "" FORCE)
+# The compiler's deep recursion runs on a thread with a large stack rather
+# than on Boost.Context's fibers, whose assembly a plugin would carry.
+set(HERMES_ALLOW_BOOST_CONTEXT 0 CACHE STRING "" FORCE)
 if(SOUNDOR_UNICODE_SOURCE)
   # Hermes's "lite" Unicode, which SoundorHermesPatch.cmake replaced with
   # Soundor's; ICU is then neither needed nor linked.
@@ -62,16 +79,21 @@ add_subdirectory("${HERMES_SOURCE}" hermes)
 
 if(SOUNDOR_UNICODE_SOURCE)
   # QuickJS-NG's Unicode tables, with QuickJS's own flags (it is developed
-  # with unsigned chars), in Hermes's Unicode library.
-  add_library(soundor_unicode OBJECT
+  # with unsigned chars), in Hermes's Unicode objects, which the VMs and
+  # hermesc are all made of.
+  set(unicode_sources
     "${HERMES_SOURCE}/lib/Platform/Unicode/SoundorUnicode.c"
     "${SOUNDOR_UNICODE_SOURCE}/libunicode.c")
-  target_include_directories(soundor_unicode PRIVATE "${SOUNDOR_UNICODE_SOURCE}")
-  target_compile_definitions(soundor_unicode PRIVATE _GNU_SOURCE)
-  target_compile_options(soundor_unicode PRIVATE -funsigned-char -w)
-  target_sources(hermesPlatformUnicode PRIVATE $<TARGET_OBJECTS:soundor_unicode>)
+  target_sources(hermesPlatformUnicode_obj PRIVATE ${unicode_sources})
+  set_source_files_properties(${unicode_sources} TARGET_DIRECTORY hermesPlatformUnicode_obj PROPERTIES
+    INCLUDE_DIRECTORIES "${SOUNDOR_UNICODE_SOURCE}"
+    COMPILE_DEFINITIONS _GNU_SOURCE
+    COMPILE_OPTIONS "-funsigned-char;-w")
 endif()
 
+# The VMs as static libraries: Hermes's own hermesvm is a shared one made of
+# hermesvm_a, which holds the objects of every component.
+#
 # The static libraries `target` consists of, depth first: each library is
 # recorded after everything it needs, so the reversed list links in one pass.
 function(soundor_collect target variant)
@@ -115,9 +137,9 @@ endfunction()
 
 foreach(variant full lean)
   if(variant STREQUAL "full")
-    soundor_collect(hermesvm ${variant})
+    soundor_collect(hermesvm_a ${variant})
   else()
-    soundor_collect(hermesvmlean ${variant})
+    soundor_collect(hermesvmlean_a ${variant})
   endif()
   get_property(order GLOBAL PROPERTY soundor_order_${variant})
   list(REVERSE order)

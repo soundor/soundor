@@ -54,9 +54,9 @@ export function variantsOf(target) {
     ? [...variants, 'debug-static', 'release-static']
     : variants;
 }
-// Hermes's compiler: only the debug engine links it.
-const compilerLibraries =
-  /hermes(Parser|Frontend|AST|Optimizer|Backend|SourceMap)\b/;
+// The Hermes VM with its compiler (the other one is hermesvmlean_a): only the
+// debug engine links it.
+const compilerLibraries = /hermesvm_a\b/;
 
 /** The engine's ABI namespace (cmake/SoundorAbi.cmake): 0.2.1 -> v0_2_1. */
 export function abiNamespace(version) {

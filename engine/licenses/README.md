@@ -21,6 +21,11 @@ ANGLE collects notices directly from the fetched sources.
 | `hermes/openbsd-regex` | Hermes            | the notices heading `regcomp.c` and `regstrlcpy.c` in `external/llvh/lib/Support`       |
 | `hermes/convertutf`    | Hermes            | the notice heading `external/llvh/lib/Support/ConvertUTF.cpp`                           |
 | `hermes/libcxx`        | Hermes            | `include/hermes/Regex/LICENSE.TXT` (its regular expressions derive from libc++)         |
+| `hermes/fast_float`    | Hermes            | the notice heading `external/fast_float/fast_float/fast_float.h` (string to number)     |
+| `hermes/dragonbox`     | Hermes            | the notice heading `external/dragonbox/dragonbox/dragonbox.h` (number to string)        |
+| `hermes/iterator-helpers` | Hermes         | the notice heading `lib/InternalJavaScript/05-IteratorHelperDependencies.js`            |
+| `hermes/math-sum`      | Hermes            | the notice heading `lib/InternalJavaScript/20-MathPrototypeSumPrecise.js`               |
+| `hermes/zip`           | Hermes            | `external/zip/UNLICENSE` (zip and miniz, public domain)                                 |
 | `hermes/quickjs-ng`    | Hermes (Linux)    | QuickJS-NG at its pinned revision (libunicode tables)                                   |
 | `unicode`              | Hermes, ada       | the notice heading QuickJS-NG's `libunicode-table.h`: their character tables are made from Unicode's data files |
 | `caniuse-lite`         | npm lowering bundle | Additional attribution for the bundled browser data, alongside its CC BY 4.0 license |
@@ -46,7 +51,7 @@ a new revision needs a look at the sources it compiles. They were last read at
 these; the staging step fails when a pin is not the one here:
 
 - Skia `6a0ecb79bd4a09d2c4e115e50e3bcd182fd06d0b`
-- Hermes `602befee340da188ea1560cde7a9cc33e6b180dc`
+- Hermes `68272abc6b3079246c1972be443f595be07dde08`
 - QuickJS-NG `6d46d07d04041b40f4f49eaa7fdebe44c314c699`
 - Ada `3.4.4`
 - Yoga `042f5013152eb81c1552dec945b88f7b95ca350f`
