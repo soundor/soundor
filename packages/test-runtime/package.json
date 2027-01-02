@@ -1,6 +1,6 @@
 {
   "name": "@soundor/test-runtime",
-  "version": "0.26.3",
+  "version": "0.26.4",
   "description": "Internal in-memory Soundor runtime for testing",
   "license": "MIT",
   "repository": {

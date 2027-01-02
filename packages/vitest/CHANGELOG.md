@@ -1,5 +1,14 @@
 # @soundor/vitest
 
+## 0.26.4
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @soundor/config@0.26.4
+  - @soundor/core@0.26.4
+  - @soundor/test-runtime@0.26.4
+
 ## 0.26.3
 
 ### Patch Changes
