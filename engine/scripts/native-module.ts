@@ -10,10 +10,10 @@
  *   modules; `import()` becomes a `require` in a promise, `import.meta` is
  *   `module.meta` (`{ url }`). Exports are CommonJS's: a namespace object
  *   whose bindings are copied when the exporting module first runs.
- * - **Syntax.** What this Hermes compiles only experimentally or not at all
- *   is lowered: classes with their fields, private members and static
+ * - **Syntax.** Classes with their fields, private members and static
  *   blocks, `let`/`const` block scoping, async functions and generators
- *   (into generators) and `for await`. Everything else (arrow functions,
+ *   (into generators) and `for await` are lowered. (Hermes V1 compiles most
+ *   of it itself; async generators and block scoping only behind flags.) Everything else (arrow functions,
  *   destructuring, generators, optional chaining...) Hermes runs as it is.
  *   Private members become properties keyed by symbols of their own,
  *   unchecked: fast, but visible to Object.getOwnPropertySymbols(), and

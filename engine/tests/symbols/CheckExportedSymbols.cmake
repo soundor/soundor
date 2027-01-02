@@ -70,6 +70,11 @@ foreach(symbol IN LISTS symbols)
   if(bare MATCHES "^_Z(Z?N?K?|T[ISV]N?)(St|9__gnu_cxx)")
     continue()
   endif()
+  # Typeinfo of the C++ runtime's own types, likewise (libstdc++'s <future>
+  # catches __forced_unwind).
+  if(bare MATCHES "^_ZT[IS]N10__cxxabiv1")
+    continue()
+  endif()
   list(APPEND unexpected "${symbol}")
 endforeach()
 

@@ -3,8 +3,9 @@
 // module.
 //
 // - Promise rejection tracking: Hermes's Promise (its internal bytecode, the
-//   `promise` package) calls Promise._m when a promise rejects without a
-//   handler and Promise._l whenever one is added. A rejection still unhandled
+//   `promise` package, its private names mangled) calls Promise._C when a
+//   promise rejects and Promise._B whenever a handler is added; a promise's
+//   _x counts its handlers. A rejection still unhandled
 //   when the job queue drains is reported (takeRejections()).
 // - FinalizationRegistry, which Hermes lacks: the engine reports collected
 //   targets (soundor:internal/language-native's watch(), on the object's
@@ -36,10 +37,10 @@ const isObject = (value) =>
 /** Rejected promises without a handler, and their reasons. */
 const unhandled = new Map();
 
-Promise._m = (promise, reason) => {
-  if (promise._h === 0) unhandled.set(promise, reason);
+Promise._C = (promise, reason) => {
+  if (promise._x === 0) unhandled.set(promise, reason);
 };
-Promise._l = (promise) => {
+Promise._B = (promise) => {
   if (unhandled.size !== 0) unhandled.delete(promise);
 };
 

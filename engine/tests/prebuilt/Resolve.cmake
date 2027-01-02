@@ -57,7 +57,7 @@ else()
 endif()
 set(top "soundor-engine-${version}-${target}-debug")
 set(libraries "lib/${lib}soundor_runtime${ext}" "lib/${lib}soundor_ada${ext}" "lib/${lib}soundor_yoga${ext}")
-set(hermes "hermes/lib/${lib}hermesvm${ext}")
+set(hermes "hermes/lib/${lib}hermesvm_a${ext}")
 set(skia "skia/lib/${lib}skia${ext}")
 set(angle "angle/lib/${lib}angle${ext}")
 set(hermesc "hermes/bin/hermesc")
@@ -84,7 +84,7 @@ function(archive name archive_commit)
   \"target\": { \"name\": \"${target}\", \"os\": \"${os}\", \"architectures\": [${archs}], \"minimumOsVersion\": \"${minimum}\" },
   \"toolchain\": { \"compiler\": \"test\", \"compilerVersion\": \"0\", \"msvcVersion\": \"0.0\", \"msvcRuntime\": \"${runtime}\" },
   \"features\": { \"devtools\": true, \"jsSource\": true, \"gpu\": true },
-  \"hermes\": { \"revision\": \"${SOUNDOR_HERMES_REVISION}\", \"bytecodeVersion\": \"96\", \"compiler\": \"${hermesc}\" },
+  \"hermes\": { \"revision\": \"${SOUNDOR_HERMES_REVISION}\", \"bytecodeVersion\": \"99\", \"compiler\": \"${hermesc}\" },
   \"link\": { \"engine\": [\"${engine}\"], \"hermes\": [\"${hermes}\"], \"skia\": [\"${skia}\"], \"angle\": [\"${angle}\"],
               \"system\": [], \"frameworks\": [] }
 }

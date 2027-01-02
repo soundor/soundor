@@ -176,7 +176,7 @@ next to the times. The `JS` column is what the interpreter charged;
 warm-up, so the group costs startup nothing.
 
 It exists to compare Hermes versions. The pin is
-`engine/cmake/SoundorDependencies.cmake` (`main@602befe`), and
+`engine/cmake/SoundorDependencies.cmake` (Hermes V1, `260318099.0.9`), and
 `SOUNDOR_HERMES_DIR` points the engine at another Hermes install instead.
 Build and save a build per version, then run them paired:
 

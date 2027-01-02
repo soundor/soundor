@@ -28,7 +28,8 @@ function(soundor_notice_hash out component os)
   set(${out} "${key}" PARENT_SCOPE)
 endfunction()
 
-# Check a complete upstream file, or the copyright block in a source file.
+# Check a complete upstream file, or the copyright block in a source file: from
+# the text ARGV2 to the end of its comment, or to the text ARGV3.
 # Normalize checkout line endings but preserve the exact text shipped.
 function(soundor_check_notice name upstream)
   set(path "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../licenses/${name}")
@@ -40,12 +41,16 @@ function(soundor_check_notice name upstream)
     return()
   endif()
   if(ARGC GREATER 2)
+    set(terminator "*/")
+    if(ARGC GREATER 3)
+      set(terminator "${ARGV3}")
+    endif()
     string(FIND "${original}" "${ARGV2}" start)
     if(NOT start EQUAL -1)
       string(SUBSTRING "${original}" ${start} -1 block)
-      string(FIND "${block}" "*/" end)
+      string(FIND "${block}" "${terminator}" end)
       if(NOT end EQUAL -1)
-        if(ARGV2 MATCHES "^/") # Include delimiters for complete block comments.
+        if(ARGC EQUAL 3 AND ARGV2 MATCHES "^/") # Include delimiters for complete block comments.
           math(EXPR end "${end} + 2")
         endif()
         string(SUBSTRING "${block}" 0 ${end} block)

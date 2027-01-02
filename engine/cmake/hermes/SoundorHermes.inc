@@ -71,7 +71,7 @@ namespace facebook::hermes::soundor
             out.kind = TypedArrayKind::None;
             out.detached = ! buffer->attached();
             out.byteLength = out.detached ? 0 : buffer->size();
-            out.data = out.byteLength == 0 ? nullptr : buffer->getDataBlock(rt);
+            out.data = out.byteLength == 0 ? nullptr : buffer->getDataBlock();
             return true;
         }
         if (auto* array = vm::dyn_vmcast<vm::JSTypedArrayBase>(hv))
@@ -79,7 +79,7 @@ namespace facebook::hermes::soundor
             out.kind = kindOf(array->getKind());
             out.detached = ! array->attached(rt);
             out.byteLength = out.detached ? 0 : array->getByteLength();
-            out.data = out.byteLength == 0 ? nullptr : array->begin(rt);
+            out.data = out.byteLength == 0 ? nullptr : array->data(rt);
             return true;
         }
         return false;
@@ -94,8 +94,8 @@ namespace facebook::hermes::soundor
         if (vm::dyn_vmcast<vm::JSArrayBuffer>(pinned) == nullptr)
             return false;
         vm::GCScope scope(rt);
-        return vm::JSArrayBuffer::detach(rt, vm::Handle<vm::JSArrayBuffer>::vmcast(&pinned))
-               != vm::ExecutionStatus::EXCEPTION;
+        vm::JSArrayBuffer::detach(rt, vm::Handle<vm::JSArrayBuffer>::vmcast(&pinned));
+        return true;
     }
 
     bool hasPendingJobs(jsi::Runtime& runtime) noexcept

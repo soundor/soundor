@@ -9,7 +9,7 @@
 #
 # | Dependency | Version | License | Used for                    |
 # | ---------- | ------- | ------- | --------------------------- |
-# | Hermes     | main@602befe | MIT | JavaScript engine (shipped: the interpreter; hermesc is a build tool; built from source, see SoundorHermes.cmake) |
+# | Hermes     | V1 260318099.0.9 | MIT | JavaScript engine (shipped: the interpreter; hermesc is a build tool; built from source, see SoundorHermes.cmake) |
 # | QuickJS-NG | v0.17.0 | MIT     | Unicode tables for Hermes on Linux (shipped: libunicode only) |
 # | ada        | v3.4.4  | MIT/Apache-2.0 | WHATWG URL parser (shipped) |
 # | Yoga       | v3.2.1  | MIT     | flexbox layout (shipped)    |
@@ -21,11 +21,11 @@ include_guard(GLOBAL)
 
 include(FetchContent)
 
-# Hermes's main branch (it publishes no tags of the engine alone): the
-# revision the JavaScript-engine comparison measured. GitHub's archive of it.
-set(SOUNDOR_HERMES_VERSION "main@602befe")
-set(SOUNDOR_HERMES_REVISION "602befee340da188ea1560cde7a9cc33e6b180dc")
-set(SOUNDOR_HERMES_SHA256 "6c615757374850ccb99991c4536aaf86ac0973661b1ae18aac45d2ca85143153")
+# Hermes V1 (its static_h line), the release React Native ships: the commit of
+# the tag hermes-v260318099.0.9, as GitHub's archive of it.
+set(SOUNDOR_HERMES_VERSION "260318099.0.9")
+set(SOUNDOR_HERMES_REVISION "68272abc6b3079246c1972be443f595be07dde08")
+set(SOUNDOR_HERMES_SHA256 "537fb351b2e35ea530eaebaffae0bf20c351bb014ecdd36ca7fb7289bbdfb50e")
 
 # Only its Unicode tables (libunicode.c): Hermes's case mapping and
 # normalization on Linux, where Hermes would otherwise need the system's ICU.

@@ -59,11 +59,10 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::js
                     .withMicrotaskQueue(true)
                     // Source compiled at run time (evaluateScript, with the
                     // compiler linked) is what Hermes compiles itself, with
-                    // block scoping: no classes (its experimental ones lose
-                    // `super(message)` in Error subclasses) and no async
-                    // functions. Modules come lowered for it instead
-                    // (@soundor/core's toNativeModule()), in development too.
-                    .withEnableBlockScoping(true)
+                    // block scoping, and without async generators. Modules
+                    // come lowered (@soundor/engine's toNativeModule()), in
+                    // development too.
+                    .withES6BlockScoping(true)
                     // What compiles source here checks for the time limit
                     // (RuntimeOptions::timeLimit) as hermesc does for
                     // bytecode (-emit-async-break-check, SoundorCompileJs.cmake).
@@ -81,11 +80,13 @@ namespace soundor::inline SOUNDOR_ABI_NAMESPACE::js
 
             // Hermes's host additions to the global object, which a Soundor
             // context does not have (the Web layer brings its own TextEncoder,
-            // atob and btoa). HermesInternal stays: the engine's Promise
+            // atob and btoa), and the helpers of async generators that Hermes
+            // compiles itself (modules come with those lowered).
+            // HermesInternal stays: the engine's Promise
             // implementation uses it.
-            constexpr std::array hostGlobals {
-                "print", "gc", "QuitError", "TimeoutError", "TextEncoder", "atob", "btoa"
-            };
+            constexpr std::array hostGlobals { "print",        "gc",          "QuitError",
+                                               "TimeoutError", "TextEncoder", "TextDecoder",
+                                               "atob",         "btoa",        "HermesAsyncIteratorsInternal" };
 
             Intrinsics captureIntrinsics(jsi::Runtime& rt)
             {
