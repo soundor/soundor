@@ -40,7 +40,7 @@ runs:
         command -v ccache || brew install ccache
 
     # ANGLE compiles Metal shaders, and Xcode since 26 does not include the
-    # compiler. Downloaded once per Xcode: it stays on the Mac.
+    # compiler. Downloaded only where the runner does not have it.
     - name: Metal toolchain (macOS)
       if: runner.os == 'macOS'
       shell: bash

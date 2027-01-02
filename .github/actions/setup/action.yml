@@ -19,8 +19,8 @@ runs:
         printf 'Acquire::http::Timeout "15";\nAcquire::Retries "5";\n' |
           sudo tee /etc/apt/apt.conf.d/90-soundor-ci > /dev/null
 
-    # macOS jobs run on the organization's own Mac (macOS 26), with the Xcode 27
-    # selected there (xcode-select). Another major version is a change to make
+    # macOS jobs run on the organization's `macos-tart` runners, with the Xcode
+    # 27 selected there (xcode-select). Another major version is a change to make
     # here. The full version names the native dependency caches and releases,
     # so another Xcode never reuses this one's builds.
     - name: Find Xcode
@@ -35,7 +35,7 @@ runs:
         echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"
         echo "SOUNDOR_XCODE=$xcode" >> "$GITHUB_ENV"
 
-    # What GitHub's images have, and a Mac of our own may not.
+    # What GitHub's images have, and our own macOS runners may not.
     - name: Install build tools (macOS)
       if: runner.os == 'macOS'
       shell: bash

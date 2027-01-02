@@ -2225,8 +2225,8 @@ branch, and the release workflow's engine builds.
   revision.
 
 The hosted runner is the one that attests and publishes. The macOS installs
-themselves are compiled on Soundor's own Mac, a self-hosted runner that keeps
-its state between jobs.
+themselves are compiled on Soundor's own `macos-tart` runners, which are
+self-hosted.
 
 The attestation authenticates the publishing workflow and the exact bytes; it does not
 establish that the reviewed sources or the compiler are free of malicious
@@ -2735,7 +2735,7 @@ DevTools code, ABI rejection).
 
 `.github/workflows/engine-prebuilts.yml` orchestrates releases and calls the
 `engine.yml` workflow to build all nine archives, the macOS ones on
-Soundor's own Mac and the others on GitHub's runners (the WebAssembly core with the pinned Emscripten, its Node and
+Soundor's own `macos-tart` runners and the others on GitHub's runners (the WebAssembly core with the pinned Emscripten, its Node and
 Chromium suites run against the packed archive as `engine()` prepares it). The Windows dynamic and static C runtime families build on separate
 runners with separate dependency caches. It tests the extracted archives with
 the engine's own native tests (what uses the engine, such as the VST3
