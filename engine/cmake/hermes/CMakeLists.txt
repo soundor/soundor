@@ -35,6 +35,9 @@ else()
   # it does not know, in every file (-fvisibility=hidden, -frtti: both what it
   # does anyway).
   add_compile_options(-w)
+  # And it takes CMake's /EHsc away for its own -fexceptions, which clang-cl
+  # ignores.
+  add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/EHsc>")
 endif()
 
 # Only the VM, its JSI API and hermesc: no inspector/debugger, tests or other
@@ -49,9 +52,13 @@ set(HERMES_ENABLE_WERROR OFF CACHE BOOL "" FORCE)
 set(HERMES_THREAD_SAFETY_ANALYSIS OFF CACHE BOOL "" FORCE)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 # Running out of JavaScript heap throws (JSOutOfMemoryError) instead of
-# aborting: a plugin must not take its host down. The VM is then compiled
-# with exceptions and RTTI.
+# aborting: a plugin must not take its host down. Hermes then compiles the VM
+# with exceptions, but not with RTTI: its copies of the standard library's
+# typeinfo and vtables would differ from the engine's they are linked with, and
+# on macOS, which compares typeinfo by address, catch (const std::exception&)
+# would miss.
 set(HERMESVM_EXCEPTION_ON_OOM ON CACHE BOOL "" FORCE)
+set(HERMES_ENABLE_RTTI ON)
 # The interpreter only.
 set(HERMESVM_ALLOW_JIT 0 CACHE STRING "" FORCE)
 # No host additions to the global object (TextEncoder, TextDecoder): the Web
