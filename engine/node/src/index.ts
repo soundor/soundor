@@ -19,8 +19,7 @@
  *                       when there is none, or the sources differ from it
  *   source              always a local build: of a source checkout, or
  *                       (native targets) of an installed package's sources,
- *                       into the cache (CMake with Ninja, and Clang or on
- *                       Windows MSVC)
+ *                       into the cache (CMake with Ninja, and Clang)
  *
  * A network, registry or integrity failure is an error: never taken for
  * "unpublished", never a reason to build instead. For the web target,

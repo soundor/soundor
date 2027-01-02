@@ -382,6 +382,8 @@ export function checkArtifact(
     the compiler and generator it was configured with. */
 export function sourceBuildDirectory(root = packageRoot): string {
   const toolchain = [
+    // Clang wherever CC and CXX are unset (buildEnvironment()).
+    'clang',
     process.platform,
     process.arch,
     process.env.CMAKE_GENERATOR || 'Ninja',
@@ -394,10 +396,10 @@ export function sourceBuildDirectory(root = packageRoot): string {
 }
 
 /**
- * The environment the build runs in, and CMake's generator arguments: on
- * Windows MSVC's environment, which Ninja needs at every step; elsewhere the
- * process's, with any C++20 compiler CMake finds. @soundor/native-toolchain
- * is loaded only here: the CLI runs from source before the workspace is
+ * The environment the build runs in, and CMake's generator arguments: Clang
+ * unless CC and CXX name a compiler, on Windows clang-cl in MSVC's environment,
+ * which Ninja needs at every step. @soundor/native-toolchain is loaded only
+ * here: the CLI runs from source before the workspace is
  * installed (selecting a CI artifact or a published host).
  */
 async function buildEnvironment(): Promise<{
@@ -406,7 +408,7 @@ async function buildEnvironment(): Promise<{
 }> {
   const toolchain = await import('@soundor/native-toolchain');
   try {
-    const env = toolchain.toolEnvironment(process.env);
+    const env = toolchain.compilerEnvironment(process.env);
     return { env, generator: toolchain.generatorArguments(env) };
   } catch (error) {
     if (toolchain.isNativeToolchainError(error))
@@ -428,7 +430,7 @@ function run(
   if (result.error)
     throw new Vst3HostError(
       'selection-failed',
-      `could not run ${command}: ${result.error.message} (building the VST3 host needs CMake, Ninja and a C++20 compiler; on Windows, Visual Studio's C++ tools)`,
+      `could not run ${command}: ${result.error.message} (building the VST3 host needs CMake, Ninja and Clang; on Windows, Visual Studio's C++ tools too)`,
     );
   if (result.status !== 0)
     throw new Vst3HostError(

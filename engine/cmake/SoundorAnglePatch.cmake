@@ -85,34 +85,6 @@ function(soundor_angle_replace file before after)
   file(WRITE "${SOURCE}/${file}" "${content}")
 endfunction()
 
-# MSVC 14.44 wants to copy what a returned `?:` makes, and these five functions
-# return types that can be neither copied nor moved. C++17 constructs the value
-# in place, as Clang does.
-soundor_angle_replace(src/libANGLE/validationEGL.cpp
-  "    return ValidateDisplay(nullptr, display) ? display->getContextRef(contextID)
-                                             : ScopedContextRef();"
-  "    if (!ValidateDisplay(nullptr, display))
-        return ScopedContextRef();
-    return display->getContextRef(contextID);")
-soundor_angle_replace(src/libANGLE/validationEGL.cpp
-  "    return objectType == ObjectType::Context
-               ? GetContextRefIfValid(display, PackParam<gl::ContextID>(object))
-               : ScopedContextRef();"
-  "    if (objectType != ObjectType::Context)
-        return ScopedContextRef();
-    return GetContextRefIfValid(display, PackParam<gl::ContextID>(object));")
-foreach(removed "Image;imageID" "Stream;stream" "Sync;syncID")
-  list(GET removed 0 type)
-  list(GET removed 1 id)
-  soundor_angle_replace(src/libANGLE/validationEGL.cpp
-    "    return ValidateDisplay(nullptr, display)
-               ? Scoped${type}Destroy(display, display->remove${type}(${id}))
-               : Scoped${type}Destroy();"
-    "    if (!ValidateDisplay(nullptr, display))
-        return Scoped${type}Destroy();
-    return Scoped${type}Destroy(display, display->remove${type}(${id}));")
-endforeach()
-
 # XCB presentation only: keep GLX and Xlib GPU discovery disabled. Both would
 # add mandatory X11 dependencies and are unnecessary for Vulkan presentation.
 soundor_angle_replace(src/libANGLE/renderer/vulkan/vulkan_backend.gni

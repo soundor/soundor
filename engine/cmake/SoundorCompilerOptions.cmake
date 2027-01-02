@@ -3,12 +3,21 @@
 
 include_guard(GLOBAL)
 
-# Soundor's native code builds with Clang (Apple Clang on macOS, Emscripten's
-# for the web core) or MSVC, as Skia, ANGLE and Hermes do: one compiler for
-# all of it, its warnings the ones CI checks.
-if(NOT MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-  message(FATAL_ERROR "Soundor's native code builds with Clang (MSVC on Windows), not ${CMAKE_CXX_COMPILER_ID}: "
-                      "set CC=clang and CXX=clang++, in a new build directory")
+# Soundor's native code builds with Clang (Apple Clang on macOS, clang-cl on
+# Windows, Emscripten's for the web core), as Skia, ANGLE and Hermes do: one
+# compiler for all of it, its warnings the ones CI checks. MSVC below is
+# clang-cl, which takes its options.
+if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  if(WIN32)
+    set(soundor_clang_hint "run CMake with Ninja through @soundor/native-toolchain, which finds clang-cl")
+  else()
+    set(soundor_clang_hint "set CC=clang and CXX=clang++")
+  endif()
+  message(FATAL_ERROR "Soundor's native code builds with Clang, not ${CMAKE_CXX_COMPILER_ID}: "
+                      "${soundor_clang_hint}, in a new build directory")
+endif()
+if(WIN32 AND NOT MSVC)
+  message(FATAL_ERROR "On Windows, Soundor's native code builds with clang-cl (MSVC's ABI), not ${CMAKE_CXX_COMPILER}")
 endif()
 
 option(SOUNDOR_WARNINGS_AS_ERRORS "Treat warnings in Soundor-owned code as errors" OFF)
@@ -39,14 +48,6 @@ if(SOUNDOR_ENABLE_CLANG_TIDY)
   endif()
 endif()
 
-# Visual Studio builds a project's sources one at a time unless cl.exe is
-# given /MP (Ninja and Makefiles run one compiler per source anyway), so every
-# target here, the dependencies Soundor compiles included, compiles in
-# parallel. It changes nothing in what is compiled.
-if(MSVC AND CMAKE_GENERATOR MATCHES "^Visual Studio")
-  add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/MP>)
-endif()
-
 # Sanitizers instrument every object this build compiles, the dependencies it
 # compiles itself included, so they are applied directory-wide rather than per
 # target. Skia has a matching ASan cache variant (its headers change layout);
@@ -70,29 +71,32 @@ function(soundor_configure_target target)
     POSITION_INDEPENDENT_CODE ON)
 
   if(MSVC)
+    # clang-cl: /W4 is -Wall -Wextra (its -Wall is every warning there is).
     target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8)
-    if(SOUNDOR_WARNINGS_AS_ERRORS)
-      target_compile_options(${target} PRIVATE /WX)
-    endif()
   else()
-    target_compile_options(${target} PRIVATE
-      -Wall
-      -Wextra
-      -Wpedantic
-      -Wshadow
-      -Wconversion
-      -Wsign-conversion
-      -Wnon-virtual-dtor
-      -Wold-style-cast
-      -Woverloaded-virtual
-      -Wnull-dereference
-      -Wimplicit-fallthrough
-      # Options structs are filled with designated initializers that rely on
-      # default member initializers; Clang < 19 flags every omitted field.
-      -Wno-missing-field-initializers)
-    if(SOUNDOR_WARNINGS_AS_ERRORS)
-      target_compile_options(${target} PRIVATE -Werror)
-    endif()
+    target_compile_options(${target} PRIVATE -Wall -Wextra)
+  endif()
+  target_compile_options(${target} PRIVATE
+    -Wpedantic
+    -Wshadow
+    -Wconversion
+    -Wsign-conversion
+    -Wnon-virtual-dtor
+    -Wold-style-cast
+    -Woverloaded-virtual
+    -Wnull-dereference
+    -Wimplicit-fallthrough
+    # Options structs are filled with designated initializers that rely on
+    # default member initializers; Clang < 19 flags every omitted field.
+    -Wno-missing-field-initializers)
+  if(MSVC)
+    # COM's __uuidof, which -Wpedantic reports as an extension.
+    target_compile_options(${target} PRIVATE -Wno-language-extension-token)
+    # getenv and the like are standard C; Microsoft marks them deprecated.
+    target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS)
+  endif()
+  if(SOUNDOR_WARNINGS_AS_ERRORS)
+    target_compile_options(${target} PRIVATE -Werror)
   endif()
 
   if(SOUNDOR_ENABLE_CLANG_TIDY)

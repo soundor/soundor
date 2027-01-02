@@ -84,14 +84,9 @@ if(NOT SOUNDOR_ANGLE_DIR)
   set(gn_url "https://chrome-infra-packages.appspot.com/dl/gn/gn/${gn_platform}/+/${SOUNDOR_ANGLE_GN_VERSION}")
   set(gn_sha256 "${SOUNDOR_ANGLE_GN_SHA256_${gn_key}}")
 
-  # Built with the project's compiler: Clang on Linux and macOS
-  # (SoundorCompilerOptions.cmake), MSVC on Windows.
-  set(angle_cc "")
-  set(angle_cxx "")
-  if(NOT WIN32)
-    set(angle_cc "${CMAKE_C_COMPILER}")
-    set(angle_cxx "${CMAKE_CXX_COMPILER}")
-  endif()
+  # Built with the project's compiler: Clang (SoundorCompilerOptions.cmake).
+  set(angle_cc "${CMAKE_C_COMPILER}")
+  set(angle_cxx "${CMAKE_CXX_COMPILER}")
 
   set(dependencies ${SOUNDOR_ANGLE_DEPENDENCIES})
   if(soundor_angle_os STREQUAL "linux")
@@ -119,7 +114,7 @@ if(NOT SOUNDOR_ANGLE_DIR)
   string(SHA256 key
     "${SOUNDOR_ANGLE_REVISION};${dependencies};${build_hash};${patch_hash};${project_hash};${targets_hash};${deps_hash};${notices_hash};${xcb_hash};${zlib_hashes};${angle_cxx_name}")
   if(WIN32)
-    string(SHA256 key "${key};${CMAKE_CXX_COMPILER_VERSION};${SOUNDOR_WINDOWS_CRT_RELEASE}")
+    string(SHA256 key "${key};${CMAKE_CXX_COMPILER_VERSION};${CMAKE_CXX_SIMULATE_VERSION};${SOUNDOR_WINDOWS_CRT_RELEASE}")
   endif()
   string(SUBSTRING "${key}" 0 12 key)
   string(SUBSTRING "${SOUNDOR_ANGLE_REVISION}" 0 10 short_revision)
@@ -150,8 +145,6 @@ if(NOT SOUNDOR_ANGLE_DIR)
           "-DZLIB=${SOUNDOR_SKIA_DIR}/zlib"
           "-DCC=${angle_cc}"
           "-DCXX=${angle_cxx}"
-          "-DGENERATOR=${CMAKE_GENERATOR}"
-          "-DTOOLSET=${CMAKE_GENERATOR_TOOLSET}"
           -P "${CMAKE_CURRENT_LIST_DIR}/SoundorAngleBuild.cmake"
         RESULT_VARIABLE status)
       if(NOT status EQUAL 0)

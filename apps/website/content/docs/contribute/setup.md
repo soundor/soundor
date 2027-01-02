@@ -99,8 +99,9 @@ the built site on port 4321.
 
 ## Native prerequisites
 
-The workflow presets require CMake 3.25 or newer. Use Ninja and Clang (MSVC on
-Windows), the only compilers the engine and the adapter build with;
+The workflow presets require CMake 3.25 or newer. Use Ninja and Clang
+(`clang-cl` on Windows, with Visual Studio's C++ tools), the only compiler the
+engine and the adapter build with;
 formatting uses clang-format 18 and analysis uses clang-tidy. Platform packages
 and cache setup used by CI are recorded in
 [native-deps/action.yml](https://github.com/soundor/soundor/blob/main/.github/actions/native-deps/action.yml).
@@ -108,8 +109,8 @@ and cache setup used by CI are recorded in
 Choose the compiler and generator before configuring a build directory. CMake
 retains both in that directory; use a fresh build tree after switching either.
 Native builds use Ninja on every platform, unless `CMAKE_GENERATOR` names
-another. On Windows, the scripts (`build:native`, `test:native`) set up
-MSVC's environment themselves, from Visual Studio's `vcvars64.bat`; CMake run
-by hand needs a developer prompt, or
+another. On Windows, the scripts (`build:native`, `test:native`) find
+`clang-cl` and set up MSVC's environment themselves, from Visual Studio's
+`vcvars64.bat`; run CMake by hand through
 `node native-toolchain/src/cli.ts run cmake ...`
 ([Native toolchain](/docs/contribute/native-toolchain)).

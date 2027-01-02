@@ -82,7 +82,7 @@ function(archive name archive_commit)
   \"variant\": \"debug\",
   \"configuration\": \"Debug\",
   \"target\": { \"name\": \"${target}\", \"os\": \"${os}\", \"architectures\": [${archs}], \"minimumOsVersion\": \"${minimum}\" },
-  \"toolchain\": { \"compiler\": \"test\", \"compilerVersion\": \"0\", \"msvcRuntime\": \"${runtime}\" },
+  \"toolchain\": { \"compiler\": \"test\", \"compilerVersion\": \"0\", \"msvcVersion\": \"0.0\", \"msvcRuntime\": \"${runtime}\" },
   \"features\": { \"devtools\": true, \"jsSource\": true, \"gpu\": true },
   \"hermes\": { \"revision\": \"${SOUNDOR_HERMES_REVISION}\", \"bytecodeVersion\": \"96\", \"compiler\": \"${hermesc}\" },
   \"link\": { \"engine\": [\"${engine}\"], \"hermes\": [\"${hermes}\"], \"skia\": [\"${skia}\"], \"angle\": [\"${angle}\"],

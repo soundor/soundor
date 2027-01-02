@@ -2,7 +2,9 @@
 #
 #   cmake -DOUT=<dir> -DREVISION=<sha> -DREPOSITORY=<url> -DDEPENDENCIES=<a;b>
 #         -DTARGET_OS=<linux|mac|win> -DCPUS=<x64;arm64> -DFLAVORS=<name;...>
-#         [-DGANESH=ON] [-DCC=<c compiler> -DCXX=<c++ compiler>] -P SoundorSkiaBuild.cmake
+#         [-DGANESH=ON] [-DCC=<c compiler> -DCXX=<c++ compiler>]
+#         [-DWIN_VC=<Visual Studio's VC> -DWIN_TOOLCHAIN=<MSVC version>]   (Windows, with CXX a clang-cl)
+#         -P SoundorSkiaBuild.cmake
 #
 # Skia is fetched at REVISION and its third-party code only for DEPENDENCIES,
 # each at the commit Skia's own DEPS file pins. GANESH adds the GLES backend
@@ -29,6 +31,14 @@ foreach(required OUT REVISION REPOSITORY DEPENDENCIES TARGET_OS CPUS FLAVORS)
     message(FATAL_ERROR "SoundorSkiaBuild.cmake: ${required} is required")
   endif()
 endforeach()
+
+if(TARGET_OS STREQUAL "win")
+  foreach(required CXX WIN_VC WIN_TOOLCHAIN)
+    if(NOT DEFINED ${required} OR "${${required}}" STREQUAL "")
+      message(FATAL_ERROR "SoundorSkiaBuild.cmake: ${required} is required on Windows")
+    endif()
+  endforeach()
+endif()
 
 find_package(Git REQUIRED)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
@@ -201,10 +211,12 @@ foreach(flavor IN LISTS FLAVORS)
         set(crt /MD)
       endif()
       string(APPEND args "extra_cflags = [ \"${crt}\", \"/FI${prefix_header}\" ]\n")
-      # The project's MSVC, and not the newest one installed.
-      if(DEFINED WIN_VC AND NOT WIN_VC STREQUAL "")
-        string(APPEND args "win_vc = \"${WIN_VC}\"\nwin_toolchain_version = \"${WIN_TOOLCHAIN}\"\n")
-      endif()
+      # The project's MSVC, and not the newest one installed; clang-cl by the
+      # LLVM directory it is in (<directory>/bin).
+      string(APPEND args "win_vc = \"${WIN_VC}\"\nwin_toolchain_version = \"${WIN_TOOLCHAIN}\"\n")
+      get_filename_component(clang_win "${CXX}" DIRECTORY)
+      get_filename_component(clang_win "${clang_win}" DIRECTORY)
+      string(APPEND args "clang_win = \"${clang_win}\"\n")
       # RTTI like the rest of the plugin (and UBSan's vptr checks) expect.
       string(APPEND args "extra_cflags_cc = [ \"/GR\" ]\n")
       if(ADDRESS_SANITIZER)

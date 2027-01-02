@@ -26,9 +26,14 @@ set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
 add_compile_definitions(JSI_EXPORT= HERMES_EXPORT=)
 # A section per function and object, so that a plugin's link drops what it
 # never calls (the generated setup.cmake links Release plugins with
-# --gc-sections / -dead_strip). MSVC's Release builds do this already (/Gy).
+# --gc-sections / -dead_strip). clang-cl's Release builds do this already (/O2).
 if(NOT MSVC)
   add_compile_options(-ffunction-sections -fdata-sections)
+else()
+  # Hermes adds Clang's GCC-style options for clang-cl too, which warns of each
+  # it does not know, in every file (-fvisibility=hidden, -frtti: both what it
+  # does anyway).
+  add_compile_options(-w)
 endif()
 
 # Only the VM, its JSI API and hermesc: no inspector/debugger, tests or other

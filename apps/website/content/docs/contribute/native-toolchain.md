@@ -1,6 +1,6 @@
 ---
 title: 'Native toolchain'
-description: 'How native builds find their compilers: Ninja on every platform, Clang on Linux, MSVC on Windows without a developer prompt, and the toolset releases are built with.'
+description: "How native builds find their compilers: Ninja and Clang on every platform, on Windows in MSVC's environment without a developer prompt, and the versions releases are built with."
 ---
 
 Source: [`native-toolchain/`](https://github.com/soundor/soundor/tree/main/native-toolchain).
@@ -27,11 +27,15 @@ flag: what changes a build's output belongs in the CMake of what is built.
   `withNinja()` for what cannot take `-G`, such as `cmake --workflow`),
   unless `CMAKE_GENERATOR` names another. Visual Studio's generator still
   works when named there; Soundor's builds and CI use Ninja.
-- **Compilers** (`compilerEnvironment()`): Clang on Linux wherever `CC` or
-  `CXX` names none (the engine and the adapter build with Clang only), Apple
-  Clang on macOS, MSVC on Windows. `toolEnvironment()` is the same without
-  choosing a compiler on Linux and macOS, for the VST3 host, which builds
-  with any.
+- **Compilers** (`compilerEnvironment()`): Clang, the only compiler the engine
+  and the adapter build with, wherever `CC` or `CXX` names none: `clang` on
+  Linux, Apple Clang on macOS, `clang-cl` in MSVC's environment on Windows.
+- **Clang on Windows** (`findClangCl()`): `clang-cl` takes MSVC's options,
+  compiles against its C++ library and the Windows SDK, and keeps its ABI, so
+  plugins still link with `link.exe`. It is Visual Studio's own ("C++ Clang
+  Compiler for Windows") where installed, then LLVM's in `Program Files\LLVM`,
+  then the one on `PATH`. MSVC's C++ library sets the oldest Clang it accepts
+  (19 for the 14.44 toolset).
 - **MSVC** (`findMsvc()`): Ninja, unlike Visual Studio's generator, does not
   set up MSVC itself, and every configure, build and test step needs its
   environment (`PATH`, `INCLUDE`, `LIB`, ...). A developer environment that
@@ -45,23 +49,26 @@ flag: what changes a build's output belongs in the CMake of what is built.
 - **The toolset:** `SOUNDOR_MSVC_VERSION` (`14.44`) asks for one instead of
   the newest (`vcvars64.bat -vcvars_ver`). A developer environment of
   another version is an error, never a silent mismatch.
+  `SOUNDOR_CLANG_VERSION` (`20.1.8`) does the same for `clang-cl`.
 
 Errors are `NativeToolchainError`s saying what to install, recognized by
 their name (`isNativeToolchainError()`): several inlined copies can share a
 process. Each package rethrows them as its own (`SoundorEngineError`,
 `EnvError`, `Vst3HostError`).
 
-## The toolset releases are built with
+## The versions releases are built with
 
-`engine/cmake/toolchain.json` names the MSVC toolset the engine's releases, the
-VST3 runtime's Windows adapters and the VST3 host are built with: the oldest
-that can link a prebuilt engine, as a linker reads what its own version or an
-older one compiled. It is an input of the engine's fingerprint
+`engine/cmake/toolchain.json` names the Clang version and the MSVC toolset the
+engine's Windows releases, the VST3 runtime's Windows adapters and the VST3 host
+are built with. The toolset is the oldest that can link a prebuilt engine: its
+C++ library is compiled into what is released, which only the same or a later
+one links with. Clang is the version GitHub's Windows runners have. The file is an input of the engine's fingerprint
 (`engine/scripts/engine-inputs.mjs`), so changing it builds new prebuilts.
 CI's [`native-toolchain` action](https://github.com/soundor/soundor/blob/main/.github/actions/native-toolchain/action.yml)
-exports it as `SOUNDOR_MSVC_VERSION` (and `SOUNDOR_MSVC_TOOLSET`, which
-names the native dependency caches and releases). Local builds use the
-newest installed toolset unless `SOUNDOR_MSVC_VERSION` is set.
+exports them as `SOUNDOR_CLANG_VERSION` and `SOUNDOR_MSVC_VERSION` (and
+`SOUNDOR_MSVC_TOOLSET`, which names the native dependency caches and releases).
+Local builds use the Clang and the newest toolset they find unless these are
+set.
 
 The package itself is not an input of the engine's fingerprint, and a
 development dependency releases nothing: a change to it reaches users when a
@@ -71,14 +78,15 @@ should carry it.
 ## Running CMake directly
 
 Scripts that go through the package (`build:native`, `test:native`) need no
-developer prompt. CMake run by hand on Windows needs MSVC's environment:
-run it in a developer prompt, or through the package's command, which sets
-up the same environment as the scripts (and `CMAKE_GENERATOR=Ninja` unless
-set):
+developer prompt. CMake run by hand on Windows needs MSVC's environment,
+and `clang-cl` in `CC` and `CXX`: run it through the package's command, which
+sets up the same environment as the scripts (and `CMAKE_GENERATOR=Ninja` unless
+set), or set both variables in a developer prompt:
 
 ```sh
 node native-toolchain/src/cli.ts run cmake --workflow --preset dev   # from engine/: ../native-toolchain
 node native-toolchain/src/cli.ts msvc                                # the MSVC it finds
+node native-toolchain/src/cli.ts clang                               # the clang-cl it finds
 ```
 
 CI runs its direct CMake calls the same way. It never exports MSVC's

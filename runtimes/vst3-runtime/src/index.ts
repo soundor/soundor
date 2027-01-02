@@ -16,7 +16,11 @@ import { join, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { engine, type NativeEngineArtifact } from '@soundor/engine';
-import { compilerEnvironment, getVariable } from '@soundor/native-toolchain';
+import {
+  compilerEnvironment,
+  findClangCl,
+  getVariable,
+} from '@soundor/native-toolchain';
 import {
   defineRuntime,
   describeController,
@@ -101,6 +105,12 @@ export const PACKAGE_ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 type Ctx = LifecycleContext<Vst3Options>;
 
+/** The clang-cl a Windows source build uses. */
+interface FoundClang {
+  readonly path: string;
+  readonly version: string;
+}
+
 /** Injectable for tests. */
 export interface Vst3PhaseDeps {
   readonly run?: CommandRunner;
@@ -117,6 +127,8 @@ export interface Vst3PhaseDeps {
   readonly env?: NodeJS.ProcessEnv;
   /** Windows: finds MSVC's linker. */
   readonly msvc?: () => MsvcLinker;
+  /** Windows, source mode: finds clang-cl, in MSVC's environment. */
+  readonly clang?: (env: NodeJS.ProcessEnv) => FoundClang;
   /** Finds the prebuilt adapter (adapter.ts). */
   readonly adapter?: typeof resolveAdapter;
   /** Builds the adapter from source (adapter.ts). */
@@ -724,21 +736,48 @@ function windowsNinjaCheck(
       };
 }
 
+/** Source mode on Windows: the clang-cl builds use, as compilerEnvironment() finds it. */
+function windowsClangCheck(
+  probe: CommandProbe,
+  env: NodeJS.ProcessEnv,
+  find: (env: NodeJS.ProcessEnv) => FoundClang,
+): DoctorReport['checks'][number] {
+  const suggestion =
+    'Add "C++ Clang Compiler for Windows" under Individual components in the Visual Studio Installer, or install LLVM (winget install LLVM.LLVM), and leave CC and CXX unset or name clang-cl in them.';
+  const cc = getVariable(env, 'CC');
+  const cxx = getVariable(env, 'CXX');
+  if (cc && cxx) return clangCheck(probe, [cc, cxx], suggestion);
+  try {
+    const clang = find(env);
+    return {
+      label: CLANG_LABEL,
+      status: 'ok',
+      detail: `${clang.version}: ${clang.path}`,
+    };
+  } catch (error) {
+    return {
+      label: CLANG_LABEL,
+      status: 'fail',
+      detail: error instanceof Error ? error.message : String(error),
+      suggestion,
+    };
+  }
+}
+
+const CLANG_LABEL = 'Clang (source mode)';
+
 /**
- * Source mode on Linux: the C and C++ compilers CMake will use (CC and CXX,
- * else clang and clang++) are Clang, the only one the engine and the adapter
- * build with.
+ * Source mode: the C and C++ compilers CMake will use are Clang, the only one
+ * the engine and the adapter build with.
  */
 function clangCheck(
   probe: CommandProbe,
-  env: NodeJS.ProcessEnv = process.env,
+  compilers: readonly (string | undefined)[],
+  suggestion: string,
 ): DoctorReport['checks'][number] {
-  const label = 'Clang (source mode)';
-  const suggestion =
-    'Install Clang (Debian, Ubuntu: sudo apt install clang. Fedora: sudo dnf install clang), and leave CC and CXX unset or name it in them.';
-  const compilers = compilerEnvironment(env, 'linux');
+  const label = CLANG_LABEL;
   const versions: string[] = [];
-  for (const compiler of [compilers['CC'], compilers['CXX']]) {
+  for (const compiler of compilers) {
     if (compiler === undefined) continue;
     const result = probe(compiler, ['--version']);
     if (!result.ok)
@@ -921,14 +960,38 @@ export async function vst3Doctor(
           : { label, status: 'fail', detail: result.error, suggestion },
       );
     }
-    if (target === 'windows-x64')
+    if (target === 'windows-x64') {
       checks.push(
         windowsNinjaCheck(
           msvcEnv ?? deps.env ?? process.env,
           deps.exists ?? existsSync,
         ),
       );
-    if (target === 'linux-x64') checks.push(clangCheck(probe, deps.env));
+      // Without MSVC, whose environment it runs in, the linker's check says so.
+      if (msvcEnv !== undefined)
+        checks.push(
+          windowsClangCheck(
+            probe,
+            msvcEnv,
+            deps.clang ??
+              ((env) =>
+                findClangCl({
+                  env,
+                  toolsDir: getVariable(env, 'VCToolsInstallDir') ?? '',
+                })),
+          ),
+        );
+    }
+    if (target === 'linux-x64') {
+      const compilers = compilerEnvironment(deps.env ?? process.env, 'linux');
+      checks.push(
+        clangCheck(
+          probe,
+          [compilers['CC'], compilers['CXX']],
+          'Install Clang (Debian, Ubuntu: sudo apt install clang. Fedora: sudo dnf install clang), and leave CC and CXX unset or name it in them.',
+        ),
+      );
+    }
   } else if (target !== undefined) {
     let manifest: ReturnType<typeof adapterManifest>;
     try {

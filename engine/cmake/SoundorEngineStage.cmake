@@ -56,8 +56,8 @@ elseif(WIN32)
   if(CMAKE_VS_PLATFORM_NAME)
     set(soundor_stage_archs ${CMAKE_VS_PLATFORM_NAME})
   endif()
-  if(NOT MSVC)
-    message(FATAL_ERROR "A Windows prebuilt engine is built with MSVC")
+  if(NOT CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC" OR NOT CMAKE_CXX_SIMULATE_VERSION)
+    message(FATAL_ERROR "A Windows prebuilt engine is built with clang-cl, in MSVC's environment")
   endif()
 else()
   set(soundor_stage_os linux)
@@ -245,6 +245,7 @@ set(soundor_stage_metadata [=[{
   "toolchain": {
     "compiler": "@CMAKE_CXX_COMPILER_ID@",
     "compilerVersion": "@CMAKE_CXX_COMPILER_VERSION@",
+    "msvcVersion": "@CMAKE_CXX_SIMULATE_VERSION@",
     "msvcRuntime": "@soundor_stage_crt@"
   },
   "features": {

@@ -2255,7 +2255,7 @@ build excludes PDF, ICU, HarfBuzz and Chromium's PartitionAlloc.
 - **Prerequisites:** git, Python 3 and ninja. `soundor doctor` checks them.
 - **Using your own build:** set `SOUNDOR_SKIA_DIR` to a Skia install made by
   that script.
-- **Flavours:** Windows gets one library per C runtime: `/MD` and `/MDd`, or `/MT` and `/MTd` (`SoundorWindowsCrt.cmake`), built with the project's MSVC.
+- **Flavours:** Windows gets one library per C runtime: `/MD` and `/MDd`, or `/MT` and `/MTd` (`SoundorWindowsCrt.cmake`), built with the project's `clang-cl` against its MSVC. Skia's CPU drawing uses SIMD only when Clang compiles it.
   macOS universal builds get one per architecture, merged with `lipo`.
 - **Hiding symbols:** Skia's own symbols are hidden. libwebp exports its API
   unless `WEBP_EXTERN` is redefined, which the build does; the symbol test
@@ -2380,8 +2380,8 @@ compositor and WebGL (see "The GPU").
   executing it.
 - **The build:** gn decides what ANGLE is made of for the platform
   (`gn gen --ide=json`), and `cmake/angle/targets.py` turns that into a CMake
-  project that Soundor compiles with its own compiler, not Chromium's: Clang
-  (the project's) on Linux and macOS, MSVC on Windows. So
+  project that Soundor compiles with its own compiler, not Chromium's
+  (`clang-cl` on Windows). So
   ANGLE gets the plugin's C runtime on Windows (`SoundorWindowsCrt.cmake`) and hidden
   visibility like everything else. gn itself is the version ANGLE's `DEPS`
   pins, downloaded from CIPD and checked against a SHA-256 per host platform.
@@ -2572,12 +2572,13 @@ CI runs them on Linux, macOS and Windows, and validates the test plugin and
 the controller example with pluginval.
 
 Requires CMake ≥ 3.25 for the presets (the library itself needs 3.22) and
-Clang (Apple Clang on macOS) or MSVC on Windows: one compiler for the engine
-and the dependencies it compiles. Configuring with another, GCC included,
-stops with an error (`cmake/SoundorCompilerOptions.cmake`); on Linux,
-`engine()` and the VST3 runtime's source builds pass `clang` and `clang++`
-unless `CC` and `CXX` name a compiler. CI builds with Clang 18 on Linux,
-Apple Clang on macOS, and MSVC on Windows, and runs the sanitizer preset on
+Clang (Apple Clang on macOS, `clang-cl` in MSVC's environment on Windows): one
+compiler for the engine and the dependencies it compiles. Configuring with
+another, GCC and MSVC's `cl` included, stops with an error
+(`cmake/SoundorCompilerOptions.cmake`); `engine()` and the VST3 runtime's source
+builds pass `clang` and `clang++` on Linux and `clang-cl` on Windows unless `CC`
+and `CXX` name a compiler. CI builds with Clang 18 on Linux, Apple Clang on
+macOS, and `clang-cl` 20 on Windows, and runs the sanitizer preset on
 Linux.
 
 ## Prebuilt engines
@@ -2589,11 +2590,11 @@ for Linux and macOS, and both configurations for each Windows C runtime; and
 one of the WebAssembly core, which the web runtime serves
 ([below](#the-webassembly-cores-archive)).
 
-| Target            | Architectures    | Toolchain                                   |
-| ----------------- | ---------------- | ------------------------------------------- |
-| `macos-universal` | arm64 and x86_64 | Apple Clang, macOS 12.0+                    |
-| `linux-x64`       | x86_64 (glibc)   | Clang 18 (Ubuntu 24.04)                     |
-| `windows-x64`     | x64              | MSVC 19.44 (VS 2022 17.14), both C runtimes |
+| Target            | Architectures    | Toolchain                                                        |
+| ----------------- | ---------------- | ---------------------------------------------------------------- |
+| `macos-universal` | arm64 and x86_64 | Apple Clang, macOS 12.0+                                         |
+| `linux-x64`       | x86_64 (glibc)   | Clang 18 (Ubuntu 24.04)                                          |
+| `windows-x64`     | x64              | clang-cl 20.1.8 with MSVC 14.44 (VS 2022 17.14), both C runtimes |
 
 | Variant   | Configuration                             | Hermes                         | DevTools | Windows C runtime |
 | --------- | ----------------------------------------- | ------------------------------ | -------- | ----------------- |

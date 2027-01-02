@@ -50,7 +50,7 @@ runs:
           xcrun metal --version
         }
 
-    # Ninja everywhere; on Windows, the MSVC toolset releases are built with.
+    # Ninja everywhere; on Windows, the Clang and MSVC releases are built with.
     - name: Native toolchain
       uses: ./.github/actions/native-toolchain
 

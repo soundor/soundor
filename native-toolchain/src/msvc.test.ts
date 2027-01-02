@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   compilerEnvironment,
+  findClangCl,
   findMsvc,
   generatorArguments,
   isNativeToolchainError,
   msvcLibraryPaths,
   msvcLinker,
-  toolEnvironment,
   withNinja,
   withVariables,
   type MsvcDeps,
@@ -15,18 +15,36 @@ import {
 
 const VS = 'C:\\Program Files\\Microsoft Visual Studio\\18\\Community';
 const TOOLS = `${VS}\\VC\\Tools\\MSVC\\14.44.35207\\`;
+const VS_CLANG = `${VS}\\VC\\Tools\\Llvm\\x64\\bin`;
+const LLVM = 'C:\\Program Files\\LLVM\\bin';
 const VSWHERE =
   'C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe';
 
 /** A Visual Studio whose vcvars64.bat prepends to PATH and sets the rest. */
 function visualStudio(
-  options: { versions?: string[]; calls?: string[][] } = {},
+  options: {
+    versions?: string[];
+    calls?: string[][];
+    /** clang-cl.exe's directories, and the version each has. */
+    clang?: Record<string, string>;
+  } = {},
 ): MsvcDeps {
   const versions = options.versions ?? ['14.44'];
+  const clang = new Map(
+    Object.entries(options.clang ?? {}).map(([directory, version]) => [
+      `${directory}\\clang-cl.exe`,
+      version,
+    ]),
+  );
   return {
-    exists: (path) => path === VSWHERE,
+    exists: (path) => path === VSWHERE || clang.has(path),
     run: (command, args, env) => {
       options.calls?.push([command, ...args]);
+      if (clang.has(command))
+        return {
+          status: 0,
+          stdout: `clang version ${clang.get(command)}\r\nTarget: x86_64-pc-windows-msvc\r\n`,
+        };
       if (command.endsWith('vswhere.exe'))
         return { status: 0, stdout: `${VS}\r\n` };
       const line = args.at(-1) ?? '';
@@ -167,9 +185,86 @@ describe('compilerEnvironment', () => {
     expect(compilerEnvironment(env, 'darwin')).toBe(env);
   });
 
-  it("is MSVC's on Windows", () => {
-    const env = compilerEnvironment(BASE, 'win32', { deps: visualStudio() });
+  it("is clang-cl in MSVC's on Windows", () => {
+    const env = compilerEnvironment(BASE, 'win32', {
+      deps: visualStudio({ clang: { [VS_CLANG]: '20.1.8' } }),
+    });
     expect(env['VCToolsInstallDir']).toBe(TOOLS);
+    expect(env['CC']).toBe('clang-cl');
+    expect(env['CXX']).toBe('clang-cl');
+    expect(env['PATH']).toBe(
+      `${VS_CLANG};${TOOLS}bin\\Hostx64\\x64;C:\\Windows\\system32`,
+    );
+  });
+
+  it('keeps the compilers CC and CXX name on Windows', () => {
+    const env = compilerEnvironment(
+      { ...BASE, CC: 'my-clang-cl', CXX: 'my-clang-cl' },
+      'win32',
+      { deps: visualStudio() },
+    );
+    expect(env['CC']).toBe('my-clang-cl');
+    expect(env['CXX']).toBe('my-clang-cl');
+    expect(env['VCToolsInstallDir']).toBe(TOOLS);
+  });
+
+  it('takes empty CC and CXX as unset', () => {
+    const env = compilerEnvironment({ ...BASE, CC: '', CXX: '' }, 'win32', {
+      deps: visualStudio({ clang: { [VS_CLANG]: '20.1.8' } }),
+    });
+    expect(env['CC']).toBe('clang-cl');
+    expect(env['CXX']).toBe('clang-cl');
+  });
+});
+
+describe('findClangCl', () => {
+  const find = (
+    clang: Record<string, string>,
+    version?: string,
+    variables: NodeJS.ProcessEnv = {},
+  ) => {
+    const deps = visualStudio({ clang });
+    const msvc = findMsvc({ ...BASE, ...variables }, { deps });
+    return findClangCl(msvc, { deps, ...(version ? { version } : {}) });
+  };
+
+  it("prefers Visual Studio's, then LLVM's, then PATH's", () => {
+    const onPath = 'C:\\Windows\\system32';
+    const all = { [VS_CLANG]: '20.1.8', [LLVM]: '21.1.0', [onPath]: '22.0.0' };
+    expect(find(all)).toEqual({
+      path: `${VS_CLANG}\\clang-cl.exe`,
+      directory: VS_CLANG,
+      version: '20.1.8',
+    });
+    expect(find({ [onPath]: '22.0.0', [LLVM]: '21.1.0' }).directory).toBe(LLVM);
+    expect(find({ [onPath]: '22.0.0' }).directory).toBe(onPath);
+  });
+
+  it('takes the first of the version asked for', () => {
+    const both = { [VS_CLANG]: '19.1.5', [LLVM]: '20.1.8' };
+    expect(find(both, '20.1.8').directory).toBe(LLVM);
+    expect(
+      find(both, undefined, { SOUNDOR_CLANG_VERSION: '20.1.8' }).directory,
+    ).toBe(LLVM);
+  });
+
+  it('names what it found when that version is missing', () => {
+    expect(() => find({ [VS_CLANG]: '19.1.5' }, '20.1.8')).toThrow(
+      /Clang 20\.1\.8 \(SOUNDOR_CLANG_VERSION\).*found 19\.1\.5 in/,
+    );
+  });
+
+  it('fails, saying what to install, without Clang', () => {
+    let error: unknown;
+    try {
+      find({});
+    } catch (caught) {
+      error = caught;
+    }
+    expect(isNativeToolchainError(error)).toBe(true);
+    expect((error as Error).message).toMatch(
+      /C\+\+ Clang Compiler for Windows.*LLVM/,
+    );
   });
 });
 
@@ -194,18 +289,6 @@ describe('withNinja', () => {
     });
     const env = { CMAKE_GENERATOR: 'Unix Makefiles' };
     expect(withNinja(env)).toBe(env);
-  });
-});
-
-describe('toolEnvironment', () => {
-  it("is MSVC's on Windows and chooses no compiler elsewhere", () => {
-    const env = { PATH: '/bin' };
-    expect(toolEnvironment(env, 'linux')).toBe(env);
-    expect(
-      toolEnvironment(BASE, 'win32', { deps: visualStudio() })[
-        'VCToolsVersion'
-      ],
-    ).toBe('14.44.35207');
   });
 });
 

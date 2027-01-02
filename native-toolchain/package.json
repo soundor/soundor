@@ -2,7 +2,7 @@
   "name": "@soundor/native-toolchain",
   "version": "0.0.0",
   "private": true,
-  "description": "Finds the compilers Soundor's native builds use and sets up their environment (MSVC's on Windows). Never published or built: its TypeScript source is what the packages that build native code inline.",
+  "description": "Finds the compilers Soundor's native builds use and sets up their environment (clang-cl in MSVC's on Windows). Never published or built: its TypeScript source is what the packages that build native code inline.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,

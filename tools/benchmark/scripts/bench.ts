@@ -717,7 +717,15 @@ if (!options['no-build']) {
   // build them first, or a change to one would not be measured.
   run(
     'pnpm',
-    ['turbo', 'run', 'build', '--filter=soundor-benchmark^...'],
+    // Not `soundor-benchmark^...`: cmd.exe drops the ^, which would build the
+    // benchmark's own plugin too.
+    [
+      'turbo',
+      'run',
+      'build',
+      '--filter=soundor-benchmark...',
+      '--filter=!soundor-benchmark',
+    ],
     benchmark,
   );
   run('pnpm', ['exec', 'soundor', 'build', 'web'], benchmark);

@@ -214,12 +214,18 @@ export function checkStage(stage, expected) {
       metadata.target.architectures?.join(','),
       'arm64,x64',
     );
-  if (metadata.target?.os === 'windows')
+  if (metadata.target?.os === 'windows') {
+    expect('toolchain.compiler', metadata.toolchain?.compiler, 'Clang');
+    if (!/^19\.\d+/.test(metadata.toolchain?.msvcVersion ?? ''))
+      throw new Error(
+        `toolchain.msvcVersion is ${metadata.toolchain?.msvcVersion}, not the MSVC the engine is compiled against`,
+      );
     expect(
       'toolchain.msvcRuntime',
       metadata.toolchain?.msvcRuntime,
       `MultiThreaded${debug ? 'Debug' : ''}${staticCrt ? '' : 'DLL'}`,
     );
+  }
   const link = metadata.link ?? {};
   // Reject retired or unknown metadata instead of silently omitting a library.
   for (const [section, allowed] of [
@@ -556,7 +562,7 @@ export async function assemble(directory, out, planned) {
 export function releaseNotes(info) {
   const rows = info.artifacts.map(
     (a) =>
-      `| \`${a.file}\` | ${a.target} (${a.architectures.join(', ')}${a.minimumOsVersion ? `, macOS ${a.minimumOsVersion}+` : ''}) | ${a.variant} | ${a.toolchain.compiler} ${a.toolchain.compilerVersion}${a.toolchain.msvcRuntime ? `, ${a.toolchain.msvcRuntime}` : ''} | \`${a.sha256}\` |`,
+      `| \`${a.file}\` | ${a.target} (${a.architectures.join(', ')}${a.minimumOsVersion ? `, macOS ${a.minimumOsVersion}+` : ''}) | ${a.variant} | ${a.toolchain.compiler} ${a.toolchain.compilerVersion}${a.toolchain.msvcVersion ? `, MSVC ${a.toolchain.msvcVersion}` : ''}${a.toolchain.msvcRuntime ? `, ${a.toolchain.msvcRuntime}` : ''} | \`${a.sha256}\` |`,
   );
   return `Native libraries and the WebAssembly core of \`@soundor/engine\` ${info.engineVersion}: what the VST3 runtime's plugins link, and the \`soundor-core.wasm\` the web runtime serves (\`engine({ target })\` in Node prepares either). Not an npm release: the engine's package release is separate.
 
